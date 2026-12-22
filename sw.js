@@ -1,21 +1,25 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v1';
-const ARQUIVOS = ['./', 'index.html', 'app.js', 'motor.js', 'leitor.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
+const VERSAO = 'dietas-v2';
+const ARQUIVOS = ['./', 'index.html', 'app.js', 'motor.js', 'leitor.js', 'nuvem.js', 'msal-browser.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 self.addEventListener('install', e => {
+  self.skipWaiting(); // a versão nova vale na próxima vez que o app abrir
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)));
 });
 
+// Só apaga versões antigas deste app: o Estoque guarda os arquivos dele no mesmo lugar.
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k))))
+    caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('dietas-') && k !== VERSAO).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('message', e => {
   if (e.data === 'atualizar') self.skipWaiting();
+  // O app de Estoque fica no mesmo endereço e, ao se atualizar, pode limpar a cópia guardada deste. Se sumiu, guarda de novo.
+  if (e.data === 'conferir') e.waitUntil(caches.open(VERSAO).then(async c => { if ((await c.keys()).length < ARQUIVOS.length) await c.addAll(ARQUIVOS); }));
 });
 
 self.addEventListener('fetch', e => {

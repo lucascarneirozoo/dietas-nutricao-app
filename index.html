@@ -29,6 +29,7 @@ h2{font-size:18px;margin:0;color:var(--verde)}
 .topo h2{flex:1}
 .muted{color:var(--cinza);font-size:14px}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linha);background:#fff;font-weight:600}
+.btn.erro{color:var(--erro);border-color:var(--erro)}
 .btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}
 .lnk{border:0;background:none;color:var(--verde);font-weight:600;text-decoration:underline;padding:8px 0;min-height:40px;text-align:left}
 .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
@@ -81,17 +82,19 @@ dialog .corpo{padding:4px 16px 16px}
 h3{font-size:15px;margin:14px 0 2px;color:var(--oliva)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw}
 .centro{max-width:520px;margin:6vh auto;text-align:center}
-@media(max-width:520px){main{padding:10px}.card{padding:12px}.lin{grid-template-columns:minmax(0,1fr) auto 72px;gap:6px}.pct{grid-template-columns:36px 50px 36px}.item{grid-template-columns:1fr 1fr}header .tit small{display:none}}
+@media(max-width:520px){main{padding:10px}.card{padding:12px}.lin{grid-template-columns:minmax(0,1fr) auto 72px;gap:6px}.pct{grid-template-columns:36px 50px 36px}.item{grid-template-columns:1fr 1fr}header .tit{display:none}header{gap:6px}header .btn{padding:0 10px;font-size:14px}#bNuvem{margin-left:auto}#bSalvar{flex-shrink:0}}
 </style>
 </head>
 <body>
 <header><img src="logo.png" alt="Zoo São Paulo"><div class="tit">Dietas<br><small class="muted" id="sub">Formulação</small></div>
-<button class="btn" id="bLista">Minhas dietas</button><button class="btn pri" id="bSalvar">Salvar</button></header>
+<button class="btn hidden" id="bNuvem">Entrar</button><button class="btn" id="bLista">Minhas dietas</button><button class="btn pri" id="bSalvar">Salvar</button></header>
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
 <div id="toast" class="hidden" role="status"></div>
 <script src="motor.js"></script>
 <script src="leitor.js"></script>
+<script src="msal-browser.min.js"></script>
+<script src="nuvem.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -5,8 +5,11 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `index.html` e `app.js`: a tela
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
+- `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive
 - `sw.js` e `manifest.webmanifest`: uso sem internet. Ao publicar uma versão nova, mude o número em `VERSAO`, no `sw.js`
 
-**O Banco de alimentos e as fichas não ficam neste repositório.** O usuário escolhe o arquivo do Banco no app.
+**O Banco de alimentos e as fichas não ficam neste repositório.** Eles ficam na pasta `Nutri SP/Sistema formulação SP` do OneDrive: o app lê o arquivo mais recente cujo nome começa com "Banco" e guarda cada dieta em um arquivo na subpasta `Dietas`.
+
+O login usa o mesmo registro do app de Estoque no Entra. O endereço `https://lucascarneirozoo.github.io/dietas-nutricao-app/` precisa estar na lista de URIs de redirecionamento (plataforma SPA) desse registro.
 
 Regra do setor: na dúvida, errar para mais. As quantidades são sempre arredondadas para cima.
