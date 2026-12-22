@@ -1,9 +1,9 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas".
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas". As marcas em uso ficam em "Marcas.json".
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
-  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas";
+  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", ARQ_MARCAS = "Marcas.json";
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
@@ -48,6 +48,18 @@ const Nuvem = (() => {
   const arquivo = d => `${d.nome.replace(/[\\/:*?"<>|#%]/g, "-").replace(/[. ]+$/, "").slice(0, 80)} [${d.id}].json`;
   const idDe = nome => /\[([a-z0-9]+)\]\.json$/i.exec(nome)?.[1];
   const conteudo = d => { const { od, pend, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
+
+  async function marcas(tok, drive, raiz, i) {
+    const m = app.marcas;
+    if (i && i.cTag !== m.tag()) {
+      try { m.junta(await (await baixa(tok, drive, i)).json(), i.cTag); }
+      catch (e) { if (e.status) throw e; return app.aviso("Não consegui ler o arquivo Marcas.json da pasta. As marcas daqui não foram enviadas."); } // não escreve por cima
+    }
+    if (!m.pend()) return;
+    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${ARQ_MARCAS}:/content`;
+    m.enviado(corpo, (await graph(tok, url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo })).cTag);
+    if (m.pend()) denovo = true;
+  }
 
   async function sincronizar() {
     if (!conta || !navigator.onLine) return avisa();
@@ -99,6 +111,7 @@ const Nuvem = (() => {
       // 4. o que foi apagado lá
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       if (app.lista().some(x => x.pend)) denovo = true;
+      await marcas(tok, drive, raiz.id, dentro.find(i => i.file && i.name === ARQ_MARCAS));
       muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
     } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
     finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } }

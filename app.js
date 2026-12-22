@@ -48,6 +48,8 @@ function precisaoBoa(r) {
   const vale = p => { let k = 0; for (const x of r.itens) { const q = Motor.pesavel(x.idealG, x.item.precisao || p); k += q / x.idealG * x.item.inc * x.em; if (x.item.inc >= 5 && q / x.idealG > 1.3) return false; } const t = r.itens.reduce((s, x) => s + x.item.inc * x.em, 0); return k / t <= 1.1; };
   return vale(D.precisao) ? D.precisao : PREC.filter(p => p < D.precisao).reverse().find(vale) || (D.precisao > 1 ? 1 : D.precisao);
 }
+// Calcula com outra dieta no lugar da aberta, sem mudar a tela.
+function comDieta(d, f) { const antes = D; D = d; try { return f(); } finally { D = antes; } }
 const itensDe = c => D.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] === c);
 const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
@@ -136,12 +138,12 @@ function novaCat(c) {
   if (c.media && ALIM[c.media]) return mudou(() => D.itens.push({ alimento: c.media, inc, come: 100 }));
   pegaAlimento(c, v => D.itens.push({ alimento: v, inc, come: 100 }));
 }
-const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` })), por);
+const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
 function linhaCat(c, r, calado) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
   const g = rs.reduce((t, x) => t + x.pesadoG, 0), soMedia = l.length === 1 && l[0].alimento === c.media;
   const passo = d => mudou(() => { const s = soma(itensDe(c.id)); mudaCat(c.id, +(d > 0 ? Math.floor(s + 1 + 1e-9) : Math.ceil(s - 1 - 1e-9)).toFixed(2)); });
-  const avisos = [];
+  const avisos = l.map(Marcas.aviso);
   rs.forEach(x => {
     const dif = x.pesadoG / x.idealG - 1, prox = PREC.filter(p => p <= x.idealG / 4).pop() || 1, atual = x.item.precisao || D.precisao;
     if (!calado && dif > .3 && prox < atual) avisos.push(el("div", { cls: "aviso" }, `${soMedia ? c.nome : x.item.alimento}: o ideal é ${nf(x.idealG, 1)} g e o arredondamento dá ${peso(x.pesadoG)}. `, el("button", { onclick: () => mudou(() => x.item.precisao = prox) }, `Pesar este de ${rotP(prox)} em ${rotP(prox)}`)));
@@ -184,9 +186,10 @@ function semDado(r, n) {
 /* ---------- janelas ---------- */
 function janela(tit, busca, corpo) { const d = $("#dlg"); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, el("h2", {}, tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), busca), corpo); if (!d.open) d.showModal(); return d; }
 const limpa = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-function escolher(tit, ops, por) {
+// solto: a escolha não faz parte da dieta aberta.
+function escolher(tit, ops, por, solto) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
-  const mostra = () => { const p = limpa(q.value).split(/\s+/).filter(Boolean), l = ops.filter(o => p.every(x => limpa(o.t).includes(x))); corpo.replaceChildren(...(l.length ? l.map(o => el("button", { cls: "op", onclick: () => { d.close(); mudou(() => por(o.v)); } }, o.t, o.s ? el("small", {}, o.s) : null)) : [el("p", { cls: "muted" }, "Nada encontrado.")])); };
+  const mostra = () => { const p = limpa(q.value).split(/\s+/).filter(Boolean), l = ops.filter(o => p.every(x => limpa(o.t).includes(x))); corpo.replaceChildren(...(l.length ? l.map(o => el("button", { cls: "op", onclick: () => { d.close(); solto ? por(o.v) : mudou(() => por(o.v)); } }, o.t, o.s ? el("small", {}, o.s) : null)) : [el("p", { cls: "muted" }, "Nada encontrado.")])); };
   mostra(); const d = janela(tit, q, corpo); if (matchMedia("(pointer:fine)").matches) q.focus();
 }
 function escolheNuts() {
@@ -206,12 +209,12 @@ function abre(d) { D = { ...nova(), ...structuredClone(d) }; delete D.data; dele
 function verLista() {
   const l = salvas(), sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
-  janela("Dietas salvas", null, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)" }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco")),
+  janela("Dietas salvas", null, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)" }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: Marcas.tela }, "Marcas em uso")),
     l.length ? l.map(x => el("div", { style: "display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--linha)" }, el("button", { cls: "op", style: "border:0", onclick: sai(() => abre(x)) }, x.nome, el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo")), el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => { if (confirm("Apagar a dieta " + x.nome + "?" + (x.od ? " Ela sai do OneDrive para todos." : ""))) { const at = salvas().find(y => y.id === x.id); if (at?.od) guarda.por("apagadas", { ...guarda.ler("apagadas", {}), [x.id]: at.od.tag }); guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(); Nuvem.sincronizar(); } } }, "✕"))) : el("p", { cls: "muted" }, "Nenhuma dieta salva ainda.")));
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length;
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); if (!DB) desenha();
@@ -227,6 +230,7 @@ const ponte = {
   // Só dá por enviada se ninguém salvou outra vez durante o envio.
   enviada(id, data, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data }]); },
   recebida(d) { const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
+  marcas: Marcas,
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
