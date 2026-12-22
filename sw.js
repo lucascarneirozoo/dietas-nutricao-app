@@ -1,7 +1,7 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v2';
-const ARQUIVOS = ['./', 'index.html', 'app.js', 'motor.js', 'leitor.js', 'nuvem.js', 'msal-browser.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
+const VERSAO = 'dietas-v3';
+const ARQUIVOS = ['./', 'index.html', 'app.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'msal-browser.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting(); // a versão nova vale na próxima vez que o app abrir
@@ -24,7 +24,7 @@ self.addEventListener('message', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return; // o cadastro do Estoque vem sempre da rede
   // Páginas: sempre o index guardado (funciona offline). Demais arquivos: primeiro o que está guardado.
   if (req.mode === 'navigate') {
     e.respondWith(caches.match('index.html').then(r => r || fetch(req)));

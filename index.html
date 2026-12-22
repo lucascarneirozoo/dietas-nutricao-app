@@ -79,6 +79,11 @@ dialog .corpo{padding:4px 16px 16px}
 .op small{display:block;color:var(--cinza)}
 .chk{display:flex;gap:10px;align-items:center;min-height:42px}
 .chk input{width:22px;height:22px;accent-color:var(--verde)}
+.marca{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--linha);padding:8px 0;min-height:60px}
+.marca div{flex:1}.marca small,.troca small{display:block;color:var(--cinza);font-size:14px}
+.uso{background:var(--verde);color:#fff;border-radius:20px;padding:6px 12px;font-weight:700;font-size:14px}
+.troca{align-items:flex-start;border-bottom:1px solid var(--linha);padding:10px 0}.troca input{flex:none;margin:0}
+.marca small.baixo,.troca small.baixo{color:var(--erro);font-weight:700}
 h3{font-size:15px;margin:14px 0 2px;color:var(--oliva)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw}
 .centro{max-width:520px;margin:6vh auto;text-align:center}
@@ -95,6 +100,7 @@ h3{font-size:15px;margin:14px 0 2px;color:var(--oliva)}
 <script src="leitor.js"></script>
 <script src="msal-browser.min.js"></script>
 <script src="nuvem.js"></script>
+<script src="marcas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
