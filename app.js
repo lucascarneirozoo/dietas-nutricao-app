@@ -86,11 +86,14 @@ const lista = (rot, f, ops, val, por) => el("label", { cls: "c" }, rot, el("sele
 
 function telaBanco() {
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => carregaBanco(e.target.files[0]) });
+  const nuv = Nuvem.disponivel(), con = Nuvem.conectado(), es = Nuvem.estado();
+  if (nuv) return el("div", { cls: "card centro" }, el("h2", {}, "Dietas da Nutrição Animal"), el("p", {}, con ? (es.erro ? es.t + "." : "Buscando o Banco e as dietas no OneDrive…") : "Entre com a conta Microsoft para abrir o Banco e as dietas."), inp,
+    !con ? el("button", { cls: "btn pri", onclick: Nuvem.entrar }, "Entrar") : es.erro && el("button", { cls: "btn pri", onclick: Nuvem.sincronizar }, "Tentar de novo"), el("p", {}, el("button", { cls: "lnk", onclick: () => inp.click() }, "Usar um arquivo do Banco deste computador")));
   return el("div", { cls: "card centro" }, el("h2", {}, "Escolha o seu Banco de alimentos"), el("p", {}, "Use o arquivo Banco.xlsm. Ele fica guardado só neste computador."), inp, el("button", { cls: "btn pri", onclick: () => inp.click() }, "Escolher arquivo"));
 }
 async function carregaBanco(arq) {
   if (!arq) return;
-  try { toast("Lendo o Banco…"); const b = await Leitor.lerBanco(await arq.arrayBuffer()); b.arquivo = arq.name; prepara(b); if (!guarda.por("banco", b)) toast("Banco lido, mas não coube na memória deste navegador."); else toast(b.al.linhas.length + " alimentos carregados."); desenha(); }
+  try { toast("Lendo o Banco…"); const b = await Leitor.lerBanco(await arq.arrayBuffer()); b.arquivo = arq.name; b.tag = DB?.tag; prepara(b); if (!guarda.por("banco", b)) toast("Banco lido, mas não coube na memória deste navegador."); else toast(b.al.linhas.length + " alimentos carregados."); desenha(); }
   catch (e) { toast(e.message || "Não consegui ler este arquivo."); }
 }
 
@@ -195,17 +198,38 @@ function escolheNuts() {
 const salvas = () => guarda.ler("lista", []);
 function salvar() {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
-  const l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, data: new Date().toISOString() });
+  const l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: salvas().find(x => x.id === D.id)?.od, data: new Date().toISOString(), pend: true });
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
-  sujo = false; guarda.por("rascunho", D); desenha(); toast("Dieta salva neste computador.");
+  sujo = false; guarda.por("rascunho", D); desenha(); toast(Nuvem.conectado() ? (navigator.onLine ? "Dieta salva." : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar();
 }
-function abre(d) { D = { ...nova(), ...structuredClone(d) }; delete D.data; aberta = nutAberto = null; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
+function abre(d) { D = { ...nova(), ...structuredClone(d) }; delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
 function verLista() {
   const l = salvas(), sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
   janela("Dietas salvas", null, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)" }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco")),
-    l.length ? l.map(x => el("div", { style: "display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--linha)" }, el("button", { cls: "op", style: "border:0", onclick: sai(() => abre(x)) }, x.nome, el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo")), el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => { if (confirm("Apagar a dieta " + x.nome + "?")) { guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(); } } }, "✕"))) : el("p", { cls: "muted" }, "Nenhuma dieta salva ainda.")));
+    l.length ? l.map(x => el("div", { style: "display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--linha)" }, el("button", { cls: "op", style: "border:0", onclick: sai(() => abre(x)) }, x.nome, el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo")), el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => { if (confirm("Apagar a dieta " + x.nome + "?" + (x.od ? " Ela sai do OneDrive para todos." : ""))) { const at = salvas().find(y => y.id === x.id); if (at?.od) guarda.por("apagadas", { ...guarda.ler("apagadas", {}), [x.id]: at.od.tag }); guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(); Nuvem.sincronizar(); } } }, "✕"))) : el("p", { cls: "muted" }, "Nenhuma dieta salva ainda.")));
 }
+/* ---------- OneDrive ---------- */
+function mostraNuvem() {
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length;
+  b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
+  b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
+  b.title = Nuvem.quem(); if (!DB) desenha();
+}
+$("#bNuvem").onclick = () => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
+const trocaNaLista = (id, f) => guarda.por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
+const ponte = {
+  aoMudar: mostraNuvem, aviso: toast, lista: salvas,
+  bancoTag: () => DB?.tag,
+  async trocaBanco(buf, nome, tag) { const b = await Leitor.lerBanco(buf); b.arquivo = nome; b.tag = tag; const tinha = !!DB; prepara(b); if (!guarda.por("banco", b)) toast("O Banco não coube na memória deste navegador: será baixado de novo a cada abertura."); else if (tinha) toast("Banco atualizado pela pasta."); pedeDesenho(); },
+  apagadas: () => guarda.ler("apagadas", {}),
+  esqueceApagada(id) { const a = guarda.ler("apagadas", {}); delete a[id]; guarda.por("apagadas", a); },
+  // Só dá por enviada se ninguém salvou outra vez durante o envio.
+  enviada(id, data, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data }]); },
+  recebida(d) { const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
+  retira(id) { trocaNaLista(id, () => []); },
+  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
+};
 $("#bLista").onclick = verLista; $("#bSalvar").onclick = salvar;
 
 /* ---------- início ---------- */
@@ -215,5 +239,6 @@ $("#bLista").onclick = verLista; $("#bSalvar").onclick = salvar;
   if (ex && !guarda.ler("lista", null)) guarda.por("lista", ex.dietas);
   const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = { ...nova(), ...d }; animalAberto = !D.taxa && !D.kcalFixa; }
   desenha();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active.postMessage("conferir"));
+  Nuvem.iniciar(ponte);
 })();

@@ -1,0 +1,107 @@
+"use strict";
+// Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas".
+const Nuvem = (() => {
+  const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
+  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas";
+  // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
+  const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
+  const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
+  let pca = null, conta = null, rodando = false, denovo = false, estado = { t: "" }, avisa = () => {}, app = null;
+  const muda = (t, erro) => { estado = { t, erro: !!erro }; avisa(); };
+
+  async function iniciar(a) {
+    app = a; avisa = a.aoMudar;
+    if (!window.msal || !window.isSecureContext) return;
+    try {
+      pca = new msal.PublicClientApplication({ auth: { clientId: CLIENT_ID, authority: "https://login.microsoftonline.com/common", redirectUri: redirect, postLogoutRedirectUri: redirect, navigateToLoginRequestUrl: false }, cache: { cacheLocation: "localStorage" } });
+      await pca.initialize();
+      const r = await pca.handleRedirectPromise();
+      if (r?.account) pca.setActiveAccount(r.account);
+      conta = pca.getActiveAccount() || pca.getAllAccounts()[0] || null;
+      if (conta) pca.setActiveAccount(conta);
+    } catch (e) { console.warn("login", e); muda("Não consegui iniciar o login", true); }
+    avisa(); sincronizar();
+    addEventListener("online", () => sincronizar());
+    addEventListener("offline", () => avisa());
+  }
+  const entrar = () => pca && pca.loginRedirect({ scopes: ESCOPOS, prompt: "select_account" }).catch(() => muda("Não consegui abrir o login", true));
+  async function graph(tok, url, opt = {}) {
+    const r = await fetch(GRAPH + url, { ...opt, headers: { Authorization: "Bearer " + tok, ...(opt.headers || {}) } });
+    if (!r.ok) { const e = new Error("Graph " + r.status); e.status = r.status; throw e; }
+    return r.status === 204 ? null : r.json();
+  }
+  const cam = p => p.split("/").map(encodeURIComponent).join("/");
+  const json = (metodo, o) => ({ method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
+  async function filhos(tok, drive, id) {
+    const l = []; let url = `/drives/${drive}/items/${id}/children?$top=200`;
+    while (url) { const r = await graph(tok, url); l.push(...r.value); url = r["@odata.nextLink"]?.replace(GRAPH, "") || null; }
+    return l;
+  }
+  async function baixa(tok, drive, i) {
+    const u = i["@microsoft.graph.downloadUrl"];
+    if (u) try { const r = await fetch(u); if (r.ok) return r; } catch { /* tenta pelo Graph */ }
+    const r = await fetch(`${GRAPH}/drives/${drive}/items/${i.id}/content`, { headers: { Authorization: "Bearer " + tok } });
+    if (!r.ok) { const e = new Error("download " + r.status); e.status = r.status; throw e; }
+    return r;
+  }
+  const arquivo = d => `${d.nome.replace(/[\\/:*?"<>|#%]/g, "-").replace(/[. ]+$/, "").slice(0, 80)} [${d.id}].json`;
+  const idDe = nome => /\[([a-z0-9]+)\]\.json$/i.exec(nome)?.[1];
+  const conteudo = d => { const { od, pend, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
+
+  async function sincronizar() {
+    if (!conta || !navigator.onLine) return avisa();
+    if (rodando) { denovo = true; return; }
+    rodando = true; muda("Sincronizando…");
+    try {
+      let tok;
+      try { tok = (await pca.acquireTokenSilent({ scopes: ESCOPOS, account: conta })).accessToken; }
+      catch { conta = null; return muda("Entre de novo", true); }
+      let raiz;
+      try { raiz = await graph(tok, `/me/drive/root:/${cam(PASTA)}`); }
+      catch (e) { if (e.status === 404) return muda("Pasta não encontrada nesta conta", true); throw e; }
+      const drive = raiz.parentReference.driveId, dentro = await filhos(tok, drive, raiz.id);
+
+      const banco = dentro.filter(i => i.file && /^banco.*\.xls[mx]$/i.test(i.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
+      if (banco && banco.cTag !== app.bancoTag()) {
+        try { await app.trocaBanco(await (await baixa(tok, drive, banco)).arrayBuffer(), banco.name, banco.cTag); }
+        catch (e) { console.warn(e); app.aviso("Não consegui ler o Banco da pasta. O app segue com o que já tinha."); }
+      }
+
+      let sub = dentro.find(i => i.folder && i.name === SUBPASTA);
+      if (!sub) sub = await graph(tok, `/drives/${drive}/items/${raiz.id}/children`, json("POST", { name: SUBPASTA, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
+      const la = {}; (await filhos(tok, drive, sub.id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = i; });
+
+      // 1. o que foi apagado aqui (vai para a lixeira do OneDrive), se ninguém mudou lá depois
+      for (const [id, tag] of Object.entries(app.apagadas())) {
+        const i = la[id];
+        if (i && i.cTag === tag) { try { await graph(tok, `/drives/${drive}/items/${i.id}`, { method: "DELETE" }); } catch (e) { if (e.status !== 404) throw e; } delete la[id]; }
+        app.esqueceApagada(id);
+      }
+      // 2. o que mudou aqui
+      for (const d of app.lista().filter(x => x.pend)) {
+        let i = la[d.id];
+        if (i && i.cTag !== d.od?.tag) { app.separaConflito(d.id); continue; } // mudou nos dois lados: ficam as duas
+        const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d);
+        if (i) {
+          if (i.name !== nome) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome }));
+          i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
+        } else i = await graph(tok, `/drives/${drive}/items/${sub.id}:/${encodeURIComponent(nome)}:/content`, corpo);
+        la[d.id] = i; app.enviada(d.id, d.data, { id: i.id, tag: i.cTag });
+      }
+      // 3. o que mudou lá
+      for (const [id, i] of Object.entries(la)) {
+        const d = app.lista().find(x => x.id === id);
+        if (d && (d.pend || d.od?.tag === i.cTag)) continue;
+        try { const { versao, ...x } = await (await baixa(tok, drive, i)).json(); if (x.id !== id || !Array.isArray(x.itens)) throw new Error("formato"); app.recebida({ ...x, od: { id: i.id, tag: i.cTag } }); }
+        catch (e) { if (e.status) throw e; console.warn("arquivo ignorado", i.name); }
+      }
+      // 4. o que foi apagado lá
+      app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
+      if (app.lista().some(x => x.pend)) denovo = true;
+      muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
+    } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
+    finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } }
+  }
+  return { iniciar, entrar, sincronizar, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
+})();
