@@ -487,8 +487,10 @@ const ponte = {
   async trocaBanco(buf, nome, tag) { const b = await Leitor.lerBanco(buf); b.arquivo = nome; b.tag = tag; const tinha = !!DB; prepara(b); if (!guarda.por("banco", b)) toast("O Banco não coube na memória deste navegador: será baixado de novo a cada abertura."); else if (tinha) toast("Banco atualizado pela pasta."); pedeDesenho(); },
   apagadas: () => guarda.ler("apagadas", {}),
   esqueceApagada(id) { const a = guarda.ler("apagadas", {}); delete a[id]; guarda.por("apagadas", a); },
+  // O que está sendo enviado de cada dieta, até a pasta confirmar. Com a marca, guarda; sem ela, diz qual é.
+  enviando(id, marca) { const e = guarda.ler("enviando", {}); if (marca) { e[id] = marca; guarda.por("enviando", e); } return e[id]; },
   // Só dá por enviada se ninguém salvou outra vez durante o envio.
-  enviada(d, fora, od) { trocaNaLista(d.id, x => [{ ...x, od, pend: x.data !== d.data || !!x.fora !== fora || JSON.stringify(x.alt) !== JSON.stringify(d.alt) }]); },
+  enviada(d, fora, od) { const { [d.id]: _, ...e } = guarda.ler("enviando", {}); guarda.por("enviando", e); trocaNaLista(d.id, x => [{ ...x, od, pend: x.data !== d.data || !!x.fora !== fora || JSON.stringify(x.alt) !== JSON.stringify(d.alt) }]); },
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
