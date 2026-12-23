@@ -9,6 +9,7 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
 - `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive
+- Alimento que muda de nome no Banco: acrescente em `RENOMEADOS`, no `base.js`. O Banco, as dietas e as marcas com o nome antigo passam a ser lidos com o novo
 - `marcas.js`: ligação de cada produto do Estoque com as marcas do Banco e a marca em uso (guardada em `Marcas.json`, na pasta de dados)
 - `perfis.js`: categorias sugeridas em "Adicionar" (lê o `Perfis.json` da pasta de dados)
 - `Especies.json`, na pasta de dados: espécie das dietas que vieram das fichas, usada na busca da lista, e bancada sugerida para cada uma (`bancadas`), que vale até a dieta ser salva com a dela. As dietas salvas pelo app guardam a própria espécie

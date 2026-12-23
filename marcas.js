@@ -5,7 +5,7 @@
 // rende: kg na dieta para cada kg do Estoque. peso: kg de uma unidade do Estoque. falta: marca usada hoje que ainda não está no Banco.
 const Marcas = (() => {
   const VAZIO = { produtos: {} };
-  const tudo = () => guarda.ler("marcas", VAZIO);
+  const tudo = () => { const m = guarda.ler("marcas", VAZIO); Object.values(m.produtos).forEach(p => { p.marcas = p.marcas.map(nomeAtual); p.uso = nomeAtual(p.uso); }); return m; };
   const ligados = () => Object.entries(tudo().produtos).filter(([, p]) => p.marcas.length).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
   const doAlimento = a => ligados().find(([, p]) => p.marcas.includes(a))?.[1];
   function grava(cod, muda) {
