@@ -215,8 +215,9 @@ const Manejo = (() => {
     const en = D.refeicoes.map((_, k) => TODOS.map(d => kcal(k, d))), linhaEn = (rot, v, cls) => [el("div", { cls: "nm " + cls }, rot), v.map(e => el("div", { cls: "en " + cls }, nf(e) + "%"))];
     const refs = D.refeicoes.map((o, k) => {
       const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), fora = l.filter(x => !vezes(x.item)[k]);
-      return el("div", { cls: "rf " + (o.tipo || "") }, o.tipo ? el("div", { cls: "tipo" }, el("b", {}, rot(k)), el("span", {}, "preparo separado")) : null,
-        el("div", { cls: "ref" }, so ? el("b", {}, o.tipo ? "" : "1ª") : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), o.tipo ? "" : rot(k)),
+      return el("div", { cls: "rf " + (o.tipo || "") },
+        el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null),
+        el("div", { cls: "ref" },
           hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
           so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕")),
         el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
