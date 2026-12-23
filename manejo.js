@@ -1,0 +1,329 @@
+"use strict";
+// Manejo alimentar: em que dias e refeições, com que corte e em quantas vasilhas a dieta sai da cozinha.
+// Junta o que na planilha fica nas abas Energia (dias, vezes, vasilhas) e Manejo Alimentar (horários, apresentação).
+// Na refeição: prep, oferta, vasilhas (1 é uma só, para o grupo todo) e tipo ("enriquecimento" ou "condicionamento"
+// quando é preparada separada das dietas; conta na dieta como as outras).
+// No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte (forma de preparo);
+// parte (quanto do total da semana vai em cada refeição, como [.33, .67]; sem ela, a divisão é igual);
+// un (servido em unidade), gUn (peso de uma, em g) e med (g ou kg, como a pessoa digitou);
+// revisto (como estava o Animal quando o formulador decidiu as porções do item; enquanto não mudar, a sugestão não volta). Sem grade: todos os dias, na 1ª refeição.
+const Manejo = (() => {
+  const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], TODOS = [0, 1, 2, 3, 4, 5, 6];
+  // Os nomes curtos são os da lista "Apresentação" da planilha.
+  const CORTES = [["Inteiro", "Inteiro"], ["1/2", "Metade"], ["1/3", "Um terço"], ["1/4", "Um quarto"], ["Pic. Grd.", "Picado grande"], ["Pic. Méd.", "Picado médio"], ["Pic. Peq.", "Picado pequeno"], ["Moído", "Moído"], ["Seco", "Seco"], ["Úmido", "Úmido"], ["Pó", "Pó"], ["Polvilhado", "Polvilhado"]];
+  // O mais usado em cada categoria nas fichas atuais.
+  const COMUM = { "Ração": "Seco", "Legumes": "Pic. Méd.", "Frutas": "Pic. Méd.", "Suplementos": "Polvilhado", "Carnes": "Pic. Grd.", "Gorduras": "Polvilhado", "Bebidas": "Úmido", "Sucedâneo": "Úmido" };
+  const TIPOS = { enriquecimento: "Enriquecimento", condicionamento: "Condicionamento" };
+  const NOMEDIA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+
+  const grupo = i => ALIM[i.alimento]?.["Grupo alimentar"];
+  const monta = (h, d, n = Math.max(...h)) => Array.from({ length: n }, (_, k) => h.includes(k + 1) ? d.slice() : []);
+  // Versões de teste guardavam dias e horas separados.
+  const normal = () => Math.max(0, D.refeicoes.findIndex(o => !o.tipo)); // onde entra o item que ainda não tem refeição
+  // Nome da refeição k: "1ª" conta só as comuns; as separadas têm o próprio nome.
+  function rot(k) {
+    const t = D.refeicoes[k]?.tipo, n = D.refeicoes.slice(0, k + 1).filter(o => o.tipo === t).length; if (!t) return n + "ª";
+    return TIPOS[t] + (D.refeicoes.filter(o => o.tipo === t).length > 1 ? " " + n : "");
+  }
+  const longo = k => D.refeicoes[k]?.tipo ? rot(k) : rot(k) + " refeição";
+  const gradeDe = i => i.grade || monta(i.horas?.length ? i.horas : [1], i.dias?.length ? i.dias : TODOS);
+  function grade(i) {
+    const g = (i.grade || i.dias || i.horas ? gradeDe(i) : []).slice(0, D.refeicoes.length).map(d => d.slice()); while (g.length < D.refeicoes.length) g.push([]);
+    if (!g.some(d => d.length)) g[normal()] = TODOS.slice(); return g;
+  }
+  const vezes = i => grade(i).map(d => d.length);
+  // Quanto do total da semana vai em cada refeição (soma 1), ou null quando a divisão é igual.
+  // Refeição em que o item acabou de entrar recebe a parte que teria na divisão igual, e as outras cedem na mesma proporção.
+  function partes(i, g = grade(i)) {
+    const v = g.map(d => d.length), n = v.reduce((a, b) => a + b, 0), tem = k => v[k] && i.parte[k] > 0; if (!i.parte || v.filter(Boolean).length < 2) return null;
+    const soma = v.reduce((s, _, k) => s + (tem(k) ? i.parte[k] : 0), 0), novas = v.reduce((s, d, k) => s + (d && !tem(k) ? d / n : 0), 0);
+    return v.map((d, k) => !d ? 0 : tem(k) && soma ? i.parte[k] / soma * (1 - novas) : d / n);
+  }
+  const partesOuIgual = (i, g = grade(i)) => { const n = g.reduce((s, d) => s + d.length, 0); return partes(i, g) || g.map(d => d.length / n); };
+  function poeGrade(i, g) { const p = partes(i, g); i.grade = g; if (p) i.parte = p; else delete i.parte; }
+  const dias = i => TODOS.filter(k => grade(i).some(d => d.includes(k)));
+  const horas = i => grade(i).flatMap((d, k) => d.length ? [k + 1] : []);
+  const vas = n => +D.refeicoes[n - 1]?.vasilhas || +D.vasilhas || 1;
+  const vasilhas = () => D.refeicoes.map((_, k) => vas(k + 1));
+  // Dois itens que viram um só (troca de marca): vale a soma dos dias.
+  const une = (a, b) => { const x = gradeDe(a), y = gradeDe(b); return Array.from({ length: Math.max(x.length, y.length) }, (_, k) => TODOS.filter(d => x[k]?.includes(d) || y[k]?.includes(d))); };
+  function normaliza(d) {
+    d.refeicoes = d.refeicoes.map(o => ({ ...o, vasilhas: +o.vasilhas || +d.vasilhas || 1 })); delete d.vasilhas;
+    d.itens.forEach(i => { if (i.dias || i.horas) i.grade = gradeDe(i); delete i.dias; delete i.horas; delete i.ciente; }); return d;
+  }
+  const corte = i => i.corte || COMUM[grupo(i)] || "Inteiro";
+  const nomeItem = i => { const c = CAT[grupo(i)]; return c?.media === i.alimento ? c.nome + " (média)" : i.alimento; };
+  const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0];
+  const rotDias = d => d.length === 7 ? "todo dia" : d.length === 6 ? "todo dia, menos " + DIAS[TODOS.find(k => !d.includes(k))] : lista(d.map(k => DIAS[k]));
+  const media = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg";
+  const quanto = (g, i) => i.gUn > 0 ? nf(g / i.gUn, 1) + " un" : peso(g);
+  // "2×16 g": duas refeições de 16 g. Quando muda de uma para outra: "1ª 500 g, 2ª 1 kg".
+  function porcoes(l, i) {
+    const u = l.map((p, k) => [p, k]).filter(x => x[0] > 0);
+    return u.every(x => x[0] === u[0][0]) ? (u.length > 1 ? u.length + "×" : "") + quanto(u[0][0], i) : u.map(([p, k]) => rot(k) + " " + quanto(p, i)).join(", ");
+  }
+  const cada = g => g.some((d, k) => d.length && vas(k + 1) > 1) ? " por vasilha" : D.animais > 1 ? " para o grupo" : "";
+  const resumo = x => { const g = grade(x.item), v = g.filter(d => d.length).map(d => d.length); return porcoes(x.porcoes, x.item) + cada(g) + (v.every(n => n === 7) ? "" : v.every(n => n === v[0]) ? `, ${v[0]}x na semana` : `, ${v.reduce((a, b) => a + b)} vezes na semana`); };
+
+  // A sugestão de arredondamento aparece até o formulador decidir o item, aceitando uma opção ou mexendo no quadro da semana.
+  // Só volta se algo mudar no quadro 1, fora o nome. Mudar a proporção não a traz de volta.
+  const doAnimal = () => JSON.stringify(["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom"].map(k => String(D[k] ?? "")));
+  const revisa = i => { i.revisto = doAnimal(); };
+
+  /* ---------- conta ---------- */
+  // O que seria pesado com outra precisão ou outra grade: { porcoes, media por dia }.
+  const passoDe = (i, prec) => i.gUn > 0 ? i.gUn / 2 : i.precisao || prec;
+  const simula = (x, prec, g = grade(x.item)) => Motor.porcoes(x.idealG, g.map(d => d.length), vasilhas(), passoDe(x.item, prec), partes(x.item, g));
+  const pesado = (x, prec) => simula(x, prec).media;
+  // O mesmo, com a porção arredondada para baixo. Só para itens servidos por unidade, até 10% abaixo do ideal.
+  function abaixo(x, g) {
+    const t = partesOuIgual(x.item, g), p = passoDe(x.item), v = vasilhas(), l = g.map((d, k) => d.length ? Math.floor(+(x.idealG * 7 * t[k] / d.length / v[k] / p).toFixed(9)) * p : 0);
+    return { porcoes: l, media: l.reduce((s, q, k) => s + q * v[k] * g[k].length, 0) / 7, ok: l.every((q, k) => q > 0 || !g[k].length) };
+  }
+  // Escolhe os dias mais vazios, para que os itens pequenos se alternem na semana.
+  function escolheDias(i, n) {
+    const ops = { 1: [[2], [4], [1], [3], [0]], 2: [[1, 4], [0, 3], [2, 5]], 3: [[1, 3, 5], [0, 2, 4]] }[n];
+    const carga = TODOS.map(k => D.itens.filter(o => o !== i && o.inc > 0 && dias(o).length < 7 && dias(o).includes(k)).length);
+    const peso = d => d.reduce((s, k) => s + carga[k], 0);
+    return ops.reduce((a, b) => peso(b) < peso(a) ? b : a);
+  }
+  // Muda a parte do item para que o ideal seja alvoG por dia. A energia total fica igual e os outros cedem ou sobem na mesma proporção.
+  function proporcao(x, r, alvoG) {
+    const an = +D.animais || 1, come = y => (y.item.come || 100) / 100, c = y => y.idealG / an * come(y);
+    const alvo = alvoG / an * come(x) * .998, K = r.itens.reduce((s, y) => s + c(y) * y.em, 0), resto = K - c(x) * x.em; // .998: folga para não cair no degrau de cima
+    const f = resto > 0 ? (K - alvo * x.em) / resto : 0;
+    if (!(f >= .9)) return null; // mexeria demais no restante da dieta
+    const novo = r.itens.map(y => y === x ? alvo : c(y) * f), t = novo.reduce((s, v) => s + v, 0), tot = r.itens.reduce((s, y) => s + y.item.inc, 0);
+    return novo.map(v => v / t * tot);
+  }
+  // Como ficam a energia e os nutrientes com uma opção, sem mudar a dieta. Mostra os que faltam agora ou passariam a faltar.
+  function efeito(muda) {
+    const d = structuredClone(D), ref = NUTS.filter(n => D.nuts.includes(n.col) && refNut(n) > 0 && !/Ca\/P|EM\/PB/.test(n.col)), a = calcula();
+    return comDieta(d, () => {
+      muda(d); const b = calcula(), t = v => nf(v, casas(v));
+      const l = ref.filter(n => Math.min(a.nutriente(n.col), b.nutriente(n.col)) < refNut(n) * .995).slice(0, 3);
+      return el("small", {}, [`energia ${nf(b.kcal / energia() * 100)}%`, ...l.map(n => { const x = t(a.nutriente(n.col)), y = t(b.nutriente(n.col)); return `${n.nome.toLowerCase()} ${x === y ? "" : x + " → "}${y}${n.un}`; })].join(" · "));
+    });
+  }
+  // O arredondamento pesa demais neste item: propõe o que se faz na prática, servir em menos dias ou acertar a proporção.
+  // Item por unidade (feixe, ovo): se a meia unidade de baixo fica até 10% abaixo do ideal, ela vem primeiro. Suplemento nunca é reduzido.
+  function sugestao(x, r) {
+    const i = x.item, un = i.gUn > 0, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3) || i.revisto === doAnimal()) return null;
+    const g0 = grade(i), h0 = horas(i), n0 = dias(i).length, N = D.refeicoes.length, uma = [h0.reduce((a, b) => vas(b) < vas(a) ? b : a)], varias = h0.length > 1 && !i.parte && !h0.some(h => D.refeicoes[h - 1].tipo); // enriquecimento e divisão escolhida não somem por sugestão
+    const op = (n, h) => ({ d: n < n0 ? escolheDias(i, n) : null, junta: h.length < h0.length, h, g: n < n0 ? monta(h, escolheDias(i, n), N) : h.length < h0.length ? monta(h, dias(i), N) : g0 });
+    const ops = [...(varias ? [op(n0, uma)] : []), ...(i.inc > 20 ? [] : [3, 2, 1].filter(n => n < n0).flatMap(n => varias ? [op(n, h0), op(n, uma)] : [op(n, h0)]))];
+    const desvio = q => q.media / x.idealG - 1, pc = s => `${nf(Math.abs(s) * 100)}% ${s < 0 ? "abaixo" : "acima"} do ideal`;
+    const texto = (o, q) => `Servir ${porcoes(q.porcoes, i)}${cada(o.g)}` + (o.junta ? ` só na ${longo(o.h[0] - 1)}` : "") + (o.d ? `, ${o.d.length === 1 ? "1 vez" : o.d.length + " vezes"} na semana (${rotDias(o.d)})` : "");
+    const poe = (d, o, p, q) => { const it = d.itens.filter(y => y.inc > 0 && ALIM[y.alimento]), k = r.itens.indexOf(x); if (o && o.g !== g0) poeGrade(it[k], o.g.map(d => d.slice()));
+      if (q && it[k].parte) it[k].parte = q.porcoes.map((b, z) => b * vas(z + 1) * o.g[z].length / 7 / q.media); // a divisão acompanha as unidades inteiras
+      if (p) it.forEach((y, z) => y.inc = p[z]); };
+    const bt = (f, t, por, ver) => el("div", {}, el("button", { "data-f": f + i.alimento, onclick: () => mudou(() => { por(D); revisa(D.itens.find(y => y.alimento === i.alimento)); }) }, t), ver && efeito(por));
+    const cima = ops.map(o => ({ ...o, q: simula(x, D.precisao, o.g) })).map(o => ({ ...o, s: desvio(o.q) }));
+    const m = cima.find(o => o.s <= .15) || cima.filter(o => o.s < atual - .1).sort((a, b) => a.s - b.s)[0], l = [];
+    if (un && grupo(i) !== "Suplementos") {
+      const b = [{ g: g0, h: h0 }, ...ops].map(o => ({ ...o, q: abaixo(x, o.g) })).find(o => o.q.ok && desvio(o.q) >= -.1 && desvio(o.q) <= 0), p = b && proporcao(x, r, b.q.media);
+      if (p) l.push(bt("su", `${texto(b, b.q)}: ${pc(desvio(b.q))}`, d => poe(d, b, p, b.q), true));
+    }
+    if (m && !(l.length && m.s > .15)) l.push(bt("sd", texto(m, m.q) + (un ? ": " + pc(m.s) : ""), d => poe(d, m), un));
+    if (un) l.push(bt("sc", `Deixar ${porcoes(x.porcoes, i)}: ${pc(atual)}`, () => {}, true));
+    else {
+      const v = vasilhas(), nv = vezes(i), t = partesOuIgual(i); // nenhuma refeição passa do que já é pesado
+      const cabe = Math.min(...x.porcoes.map((p, k) => nv[k] ? p * v[k] * nv[k] / t[k] : Infinity)) / 7, p = cabe > x.idealG && proporcao(x, r, cabe);
+      if (p) l.push(bt("sp", `Manter ${porcoes(x.porcoes, i)}${cada(g0)} e subir para ${nf(p[r.itens.indexOf(x)], 1)}% da dieta`, d => poe(d, null, p)));
+    }
+    return l.length ? aviso(`${nomeItem(i)}: ${atual >= 2 ? nf(1 + atual) + " vezes o ideal" : nf(atual * 100) + "% acima do ideal"}`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${media(x.pesadoG)} por dia`), ` ${D.animais > 1 ? `para os ${D.animais} animais ` : ""}e o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)}.`, l) : null;
+  }
+
+  /* ---------- mudanças, sempre com desfazer ---------- */
+  function muda(f, msg) {
+    const antes = JSON.stringify([D.itens, D.refeicoes]), id = D.id; mudou(f);
+    toast(typeof msg === "function" ? msg() : msg, () => { if (D.id === id) mudou(() => [D.itens, D.refeicoes] = JSON.parse(antes)); });
+  }
+  function marca(alimento, k, ds, liga) {
+    const i = D.itens.find(y => y.alimento === alimento), g = grade(i), p = () => { const x = calcula()?.itens.find(y => y.item === i); return x ? porcoes(x.porcoes, i) : ""; }, a = p();
+    g[k] = TODOS.filter(d => ds.includes(d) ? liga : g[k].includes(d));
+    if (!g.some(d => d.length)) { pedeDesenho(); return toast("Deixe pelo menos um dia. Para tirar da dieta, use o quadro 2."); }
+    muda(() => { poeGrade(i, g); revisa(i); }, () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
+  }
+  // ordem: posição atual de cada refeição, já na ordem nova. Itens e divisão acompanham.
+  function reordena(ordem, msg) {
+    const passa = l => ordem.map(k => l[k]);
+    muda(() => { dividindo = null; D.itens.forEach(i => { i.grade = passa(grade(i)); if (i.parte) i.parte = passa(D.refeicoes.map((_, k) => i.parte[k] || 0)); }); D.refeicoes = passa(D.refeicoes); }, msg);
+  }
+  function moveRefeicao(de, para) { const o = D.refeicoes.map((_, k) => k); o.splice(para, 0, o.splice(de, 1)[0]); reordena(o, "Ordem alterada."); }
+  // Pelo preparo e, no empate, pela oferta. Sem horário vai para o fim.
+  function ordenaPreparo() {
+    const h = (k, c) => D.refeicoes[k][c] || "99", o = D.refeicoes.map((_, k) => k).sort((a, b) => h(a, "prep").localeCompare(h(b, "prep")) || h(a, "oferta").localeCompare(h(b, "oferta")) || a - b);
+    if (o.every((k, z) => k === z)) toast("As refeições já estão na ordem de preparo."); else reordena(o, "Refeições na ordem de preparo.");
+  }
+  // Refeições fora da ordem de preparo: { posição: aviso }. Aponta o menor número delas; as outras já formam uma sequência certa.
+  function foraDeOrdem() {
+    const l = D.refeicoes.flatMap((o, k) => o.prep ? [{ k, h: o.prep }] : []), melhor = (a, b) => b.length > a.length || b.length === a.length && b.length && b.at(-1).h < a.at(-1).h ? b : a;
+    const de = k => D.refeicoes[k].tipo ? "do " + rot(k).toLowerCase() : "da " + longo(k), fim = []; l.forEach((x, z) => fim.push([...fim.slice(0, z).filter(s => s.at(-1).h <= x.h).reduce(melhor, []), x]));
+    const certas = fim.reduce(melhor, []), r = {};
+    l.filter(x => !certas.includes(x)).forEach(x => { const d = l.find(y => y.k > x.k && y.h < x.h), a = l.find(y => y.k < x.k && y.h > x.h); r[x.k] = `Preparo ${d ? "depois" : "antes"} ${de((d || a).k)}`; });
+    return r;
+  }
+  // Quem só estava na refeição retirada passa para a primeira que sobrar.
+  function tiraRefeicao(k) {
+    const nome = longo(k), gs = D.itens.map(grade);
+    muda(() => { dividindo = null; D.refeicoes = D.refeicoes.filter((_, z) => z !== k); D.itens.forEach((i, z) => { const g = gs[z], [d] = g.splice(k, 1); if (!g.some(q => q.length)) g[normal()] = d; i.parte?.splice(k, 1); poeGrade(i, g); }); }, nome + ": retirado do manejo.");
+  }
+
+  /* ---------- quanto de cada item em cada refeição ---------- */
+  let dividindo = null; // { id, a: alimento, k: refeição em que foi aberto, mao: refeições já digitadas, da mais antiga para a mais nova }
+  // O valor digitado vale. A diferença vai para as refeições ainda não digitadas; se não couber, para a digitada há mais tempo.
+  function divide(i, k, v) {
+    const at = horas(i).map(h => h - 1), p = partesOuIgual(i), min = .01; if (!(v > 0)) return toast("Para tirar o item da refeição, use o ✕.");
+    p[k] = Math.min(v, 1 - min * (at.length - 1)); const mao = dividindo.mao.filter(z => z !== k && at.includes(z)), solta = at.filter(z => z !== k && !mao.includes(z));
+    const resta = () => 1 - p[k] - mao.reduce((s, z) => s + p[z], 0);
+    while (!solta.length || resta() < min * solta.length - 1e-9) solta.push(mao.shift());
+    const r = resta(), s = solta.reduce((t, z) => t + p[z], 0), folga = r - min * solta.length;
+    solta.forEach(z => p[z] = min + folga * p[z] / s); dividindo.mao = [...mao, k];
+    muda(() => { i.grade = grade(i); i.parte = p; revisa(i); }, () => `${nomeItem(i)}: ${porcoes(calcula().itens.find(x => x.item === i).porcoes, i)}.`);
+  }
+  function painel(x, k) {
+    const i = x.item, p = partesOuIgual(i), at = horas(i).map(h => h - 1);
+    return el("div", { cls: "divide", role: "group", "aria-label": `Quanto de ${nomeItem(i)} vai em cada refeição` },
+      el("div", { cls: "partes" }, at.map(z => el("label", {}, rot(z), el("span", { cls: "pc" }, el("input", { cls: "sel", "data-f": `parte${z}${i.alimento}`, inputmode: "decimal", autocomplete: "off", value: nf(p[z] * 100, 1), onchange: e => { divide(i, z, lerNum(e.target.value) / 100); pedeDesenho(); } }), "%")))),
+      el("div", { cls: "maisrf" }, i.parte ? el("button", { cls: "lnk", "data-f": "igual", onclick: () => { dividindo.mao = []; muda(() => { delete i.parte; revisa(i); }, `${nomeItem(i)}: partes iguais.`); } }, "Partes iguais") : null,
+        el("button", { cls: "lnk", "data-f": "fechaparte", onclick: () => { dividindo = null; pedeDesenho(); } }, "Fechar")));
+  }
+
+  /* ---------- arrastar ---------- */
+  // Refeições: durante o arraste só os cabeçalhos aparecem, para caber na tela. No teclado, setas para cima e para baixo.
+  function arrasta(ev, k) {
+    if (ev.button) return; ev.preventDefault();
+    const bl = ev.currentTarget.closest(".rf"), pai = bl.parentNode, pega = ev.currentTarget, y0 = ev.clientY; let on = false, folga = 0;
+    const segue = y => {
+      bl.style.transform = "";
+      for (let p; (p = bl.previousElementSibling) && y < p.getBoundingClientRect().top + p.offsetHeight / 2;) bl.after(p);
+      for (let n; (n = bl.nextElementSibling) && y > n.getBoundingClientRect().top + n.offsetHeight / 2;) bl.before(n);
+      bl.style.transform = `translateY(${y - folga - bl.getBoundingClientRect().top}px)`;
+    };
+    const move = e => {
+      if (e.pointerId !== ev.pointerId) return;
+      if (!on) { if (Math.abs(e.clientY - y0) < 6) return; on = true; const a = pega.getBoundingClientRect().top; folga = y0 - a + pega.getBoundingClientRect().top - bl.getBoundingClientRect().top; pai.classList.add("arrastando"); bl.classList.add("pego"); scrollBy(0, pega.getBoundingClientRect().top - a); }
+      const m = 70; if (e.clientY < m + 50) scrollBy(0, -12); else if (e.clientY > innerHeight - m) scrollBy(0, 12);
+      segue(e.clientY);
+    };
+    const fim = e => {
+      if (e.pointerId !== ev.pointerId) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim);
+      const para = [...pai.children].indexOf(bl); pai.classList.remove("arrastando"); bl.classList.remove("pego"); bl.style.transform = "";
+      if (on && para !== k && e.type === "pointerup") moveRefeicao(k, para); else if (on) desenha(); else toast("Segure e arraste para mudar a ordem.");
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
+  }
+  // Dias: um toque muda um dia; segurando e passando por cima, muda vários do mesmo item.
+  function pinta(ev, alimento, k, liga) {
+    if (ev.button) return; const linha = ev.currentTarget.parentNode, ds = new Set();
+    if (ev.currentTarget.hasPointerCapture?.(ev.pointerId)) ev.currentTarget.releasePointerCapture(ev.pointerId);
+    const por = b => { if (b?.dataset.d && b.parentNode === linha && b.dataset.k === String(k) && b.dataset.a === alimento) { ds.add(+b.dataset.d); b.setAttribute("aria-pressed", String(liga)); } }; por(ev.currentTarget);
+    const move = e => { if (e.pointerId === ev.pointerId) por(document.elementFromPoint(e.clientX, e.clientY)?.closest(".dia")); };
+    const fim = e => { if (e.pointerId !== ev.pointerId) return; removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim); if (e.type === "pointerup") marca(alimento, k, [...ds], liga); else desenha(); };
+    addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
+  }
+
+  /* ---------- tela ---------- */
+  const hora = (k, c, rot) => el("label", { cls: "c" }, rot, el("input", { type: "time", "data-f": c + k, value: D.refeicoes[k][c], onchange: e => mudou(() => D.refeicoes[k][c] = e.target.value) }));
+  let visto = { id: null, t: {} }; // porções da última tela, para destacar o que mudou
+  function quadro(l) {
+    const novo = {}, an = +D.animais || 1, antes = visto.id === D.id ? visto.t : null, so = D.refeicoes.length === 1;
+    const kcal = (k, d) => l.reduce((s, x) => s + (grade(x.item)[k].includes(d) ? x.porcoes[k] * vas(k + 1) / an * (x.item.come || 100) / 100 * x.em : 0), 0) / energia() * 100;
+    const en = D.refeicoes.map((_, k) => TODOS.map(d => kcal(k, d))), linhaEn = (rot, v, cls) => [el("div", { cls: "nm " + cls }, rot), v.map(e => el("div", { cls: "en " + cls }, nf(e) + "%"))];
+    const fora = foraDeOrdem(), refs = D.refeicoes.map((o, k) => {
+      const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), faltam = l.filter(x => !vezes(x.item)[k]);
+      return el("div", { cls: "rf " + (o.tipo || "") + (fora[k] ? " desordem" : "") },
+        el("div", { cls: "cabeca" }, el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? el("small", { cls: "fora" }, fora[k]) : null),
+        el("div", { cls: "ref" },
+          hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
+          so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕"))),
+        el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
+          el("div", { cls: "nm cab" }, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), DIAS.map(d => el("div", { cls: "en cab" }, d)),
+          dentro.map(x => {
+            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
+            const varias = horas(i).length > 1, aberto = varias && dividindo?.id === D.id && dividindo.a === i.alimento && dividindo.k === k;
+            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i)),
+              varias ? el("button", { cls: "parte", "data-f": `div${k}${i.alimento}`, "aria-expanded": String(aberto), "aria-label": `${nomeItem(i)}: ${nf(partesOuIgual(i)[k] * 100)}% em ${longo(k)}. Mudar a divisão`, onclick: () => { dividindo = aberto ? null : { id: D.id, a: i.alimento, k, mao: [] }; pedeDesenho(); } }, nf(partesOuIgual(i)[k] * 100) + "%") : null,
+              varias ? el("button", { cls: "tira", "data-f": `tira${k}${i.alimento}`, "aria-label": `Tirar ${nomeItem(i)} de: ${longo(k)}`, onclick: () => marca(i.alimento, k, TODOS, false) }, "✕") : null),
+              TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${longo(k)}` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); }), aberto ? painel(x, k) : null];
+          }),
+          dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
+        faltam.length ? el("div", { cls: "chips poe" }, el("span", {}, "Incluir"), faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
+    });
+    visto = { id: D.id, t: novo };
+    return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "btn", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
+      energiaDoDia(l, TODOS.map(d => en.reduce((s, e) => s + e[d], 0)))];
+  }
+  // Energia do item em cada dia, em % da necessidade: { v: total, sep: a parte em enriquecimento e condicionamento }.
+  function energiaItem(x) {
+    const f = (x.item.come || 100) / 100 * x.em / (+D.animais || 1) / energia() * 100, g = grade(x.item);
+    const conta = quais => TODOS.map(d => g.reduce((s, q, k) => s + (q.includes(d) && quais(D.refeicoes[k]) ? x.porcoes[k] * vas(k + 1) : 0), 0) * f);
+    return { v: conta(() => true), sep: conta(o => o.tipo) };
+  }
+  // Lucas: enriquecimento e condicionamento, somados, em geral não passam de 10% da energia do dia, para o animal não ser forçado a interagir.
+  const LIMITE = 10, passa = e => e > LIMITE + .05;
+  const separada = r => r ? TODOS.map(d => r.itens.reduce((s, x) => s + energiaItem(x).sep[d], 0)) : [];
+  // Uma barra por dia, em % do requerimento, com a parte de cada item. O que vai em enriquecimento ou condicionamento fica no começo, listrado: faz parte da dieta, e o que passa de 100% é excesso do dia todo.
+  // O nome entra no pedaço em que couber.
+  function energiaDoDia(l, total) {
+    const alt = Math.max(104, ...total) * 1.01, conta = {}, x100 = 100 / alt * 100;
+    const its = l.map(x => ({ x, nome: nomeItem(x.item), ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, n: n + 1, cor: tom(c.cor, t) }; });
+    const cx = el("div", { cls: "energia" });
+    const acende = n => cx.querySelectorAll("[data-n]").forEach(e => e.classList.toggle("apaga", n > 0 && +e.dataset.n !== n));
+    const mouse = f => e => { if (e.pointerType === "mouse") f(); };
+    const liga = o => ({ "data-n": o.n, onpointerenter: mouse(() => acende(o.n)), onpointerleave: mouse(() => acende(0)), onclick: e => { if (e.pointerType !== "mouse") acende(cx.querySelector(".apaga") && !cx.querySelector(`[data-n="${o.n}"].apaga`) ? 0 : o.n); } });
+    const pc = e => e < .05 ? "–" : e < 1 ? "<1%" : nf(e, passa(e) && e < LIMITE + .5 ? 1 : 0) + "%", tinta = c => `background-color:${c.fundo};color:${c.letra}`;
+    const barra = d => [true, false].flatMap(sep => its.map(o => {
+      const e = sep ? o.sep[d] : o.v[d] - o.sep[d]; if (e < .05) return null;
+      return el("i", { ...liga(o), cls: "pedaco" + (sep ? " listra" : ""), title: `${o.nome}${sep ? ", preparo separado" : ""}: ${pc(e)}`, style: `width:${e / alt * 100}%;${tinta(o.cor)}` }, el("span", { style: tinta(o.cor) }, el("em", {}, o.nome + " "), el("b", {}, pc(e))));
+    }));
+    const sep = TODOS.map(d => its.reduce((s, o) => s + o.sep[d], 0)), tem = sep.some(e => e >= .05), muito = sep.some(passa), req = energia();
+    const tipos = lista(Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t)).map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t]));
+    cx.append(el("div", { cls: "enTopo" }, el("b", {}, "Energia do dia"), el("span", {}, `% do requerimento, ${nf(req)} kcal por animal`)),
+      ...(tem && muito ? [el("div", { cls: "sepa" }, el("small", {}, `${tipos} acima de ${LIMITE}% do requerimento (${nf(req * LIMITE / 100)} kcal)`))] : []),
+      el("div", { cls: "dias" + (tem ? " comSep" : ""), style: `--cem:${x100}%` },
+        el("span"), el("div", { cls: "marca100" }, el("span", {}, "100%")), el("span", { cls: "ct" }, "Total"), tem ? el("span", { cls: "ct" }, el("i", { cls: "listra", title: tipos }), " " + (tipos.includes(" e ") ? "Enriq. e cond." : tipos === TIPOS.enriquecimento ? "Enriq." : "Condic.")) : null,
+        TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, barra(d)), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
+      el("div", { cls: "legenda" }, its.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome))));
+    // Mostra o nome e o valor só onde cabem inteiros.
+    new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c);
+      // O texto sai de baixo da linha dos 100%, quando há espaço no pedaço.
+      const cem = cx.querySelector(".marca100").getBoundingClientRect(), x = cem.left + cem.width * x100 / 100, cruza = () => { const q = p.firstChild.getBoundingClientRect(); return q.left - 2 < x && q.right + 2 > x; };
+      const desvia = () => ["", "flex-start", "flex-end"].some(lado => { p.style.justifyContent = lado; return !cruza(); });
+      if (!desvia()) { p.classList.add("so"); if (!desvia()) p.style.justifyContent = ""; }
+    })).observe(cx);
+    return cx;
+  }
+  // Itens da mesma categoria: a cor dela, depois mais escura, depois mais clara. A letra é a que contrasta mais.
+  function tom(cor, t) {
+    const [alvo, f] = [[0, 0], [0, .35], [255, .4]][t % 3], c = [1, 3, 5].map(k => Math.round(parseInt(cor.slice(k, k + 2), 16) * (1 - f) + alvo * f));
+    const lum = c.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, k) => s + v * [.2126, .7152, .0722][k], 0);
+    return { fundo: `rgb(${c})`, letra: 1.05 / (lum + .05) >= (lum + .05) / .0616 ? "#fff" : "#1E2A1D" };
+  }
+  /* Peso da unidade: guardado em gramas, mostrado como a pessoa escolheu. */
+  const emUn = i => i.un ?? i.gUn > 0, med = i => i.med || (i.gUn >= 1000 ? "kg" : "g"), num = i => i.gUn / (med(i) === "kg" ? 1000 : 1);
+  function marcaUn(i, liga) { i.un = liga; if (liga) { if (i.gAntes) i.gUn = i.gAntes; } else if (i.gUn) { i.med = med(i); i.gAntes = i.gUn; delete i.gUn; } }
+  // Trocar g por kg vale para o número digitado (10 g vira 10 kg). Só converte quando manter o número não faria sentido (10.000 g vira 10 kg; 0,5 kg vira 500 g).
+  function trocaMed(i, m) { if (i.gUn > 0 && m !== med(i)) { const n = num(i); if (m === "kg" ? n < 1000 : n >= 1) i.gUn = n * (m === "kg" ? 1000 : 1); } i.med = m; }
+  function cartao(r) {
+    if (!r) return null;
+    const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
+    return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, tituloEtapa(3, "Manejo alimentar"), D.refeicoes.length > 1 ? el("button", { cls: "btn", "data-f": "ordena", onclick: ordenaPreparo }, "Ordenar pelo preparo") : null),
+      quadro(l),
+      el("h3", { cls: "sec" }, "Forma de preparo e unidades"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
+        l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeItem(i)),
+          el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Forma de preparo de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
+          el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
+          emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (i.gUn > 0 ? "" : " falta"), "data-f": "un" + i.alimento, "aria-label": `Peso de uma unidade de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
+            el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m)))) : el("div", { cls: "pun vazio" })])),
+      el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)));
+  }
+  function resumoEtapa(r) {
+    const q = separada(r).filter(passa).length;
+    const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
+    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
+  }
+  return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
+})();
