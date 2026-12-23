@@ -79,17 +79,17 @@ function versaoSalva(r) {
   return composicao(D, r) === guardada.c ? null : guardada;
 }
 // Desfaz só o que mudou na composição. Véspera, horários, corte, recinto e o resto do teste ficam.
-const DA_COMPOSICAO = ["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "precisao"], DO_PREPARO = ["corte", "vespera"], DOS_HORARIOS = ["prep", "oferta", "vespera", "tipo"];
+const DA_COMPOSICAO = ["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "precisao"], DO_PREPARO = ["corte", "vespera"], DOS_HORARIOS = ["prep", "oferta", "tipo"];
 function comoSalva(s) {
   const d = structuredClone(D), poe = (de, em, ks) => ks.forEach(k => { if (de && k in de) em[k] = structuredClone(de[k]); else if (de) delete em[k]; });
   poe(s, d, DA_COMPOSICAO);
   const alvo = composicao(s, comDieta(s, calcula)), igual = x => composicao(x, comDieta(x, calcula)) === alvo;
-  const junta = comGrade => structuredClone(s.itens).map(i => { const m = D.itens.find(o => o.alimento === i.alimento); poe(m, i, comGrade ? [...DO_PREPARO, "grade"] : DO_PREPARO); return i; });
+  const junta = comGrade => structuredClone(s.itens).map(i => { const m = D.itens.find(o => o.alimento === i.alimento); poe(m, i, comGrade ? [...DO_PREPARO, "grade"] : D.refeicoes.length >= s.refeicoes.length ? DO_PREPARO : ["corte"]); return i; });
   const mesmas = D.refeicoes.length === s.refeicoes.length;
   // Primeiro, com os dias e as refeições de agora. Se a conta não fechar com a salva, eles voltam também.
   d.itens = junta(true); if (mesmas && s.itens.every(i => D.itens.some(o => o.alimento === i.alimento)) && igual(d)) return d;
   d.itens = junta(false); d.refeicoes = structuredClone(s.refeicoes); if (mesmas) d.refeicoes.forEach((o, k) => poe(D.refeicoes[k], o, DOS_HORARIOS));
-  return d;
+  return Manejo.normaliza(d);
 }
 function voltaAoSalvo() {
   const s = salvas().find(x => x.id === D.id), teste = structuredClone(D); if (!s) return;
