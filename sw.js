@@ -1,7 +1,7 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v8';
-const ARQUIVOS = ['./', 'index.html', 'app.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'msal-browser.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
+const VERSAO = 'dietas-v9';
+const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'base.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting(); // a versão nova vale na próxima vez que o app abrir
@@ -25,9 +25,9 @@ self.addEventListener('message', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return; // o cadastro do Estoque vem sempre da rede
-  // Páginas: sempre o index guardado (funciona offline). Demais arquivos: primeiro o que está guardado.
+  // Páginas: as fichas de preparo ou o index, sempre os guardados (funciona offline). Demais arquivos: primeiro o que está guardado.
   if (req.mode === 'navigate') {
-    e.respondWith(caches.match('index.html').then(r => r || fetch(req)));
+    e.respondWith(caches.match(new URL(req.url).pathname.endsWith('/preparo.html') ? 'preparo.html' : 'index.html').then(r => r || fetch(req)));
     return;
   }
   e.respondWith(

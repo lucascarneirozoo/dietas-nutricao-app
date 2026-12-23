@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="ficha.css">
 <style>
 :root{--verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--erro:#B3261E;--ambar:#8A5A00;--ambar-cl:#FFF0C2;--alerta:#E39A00;--alerta-t:#4A3000}
 *{box-sizing:border-box;min-width:0}
@@ -153,6 +154,8 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;background:var(--tinta);color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw}
 .centro{max-width:520px;margin:6vh auto;text-align:center}
 @media(max-width:520px){.ref{grid-template-columns:1fr 1fr}main{padding:10px}.card{padding:12px}.item{grid-template-columns:1fr 1fr}header .tit{display:none}.aviso{padding-left:14px}.aviso::before{position:static;margin-right:6px}header{gap:6px}header .btn{padding:0 10px;font-size:14px}#bNuvem{margin-left:auto}#bSalvar{flex-shrink:0}}
+.ficha4 .topo{margin-bottom:0}.ficha4 .situ{font-size:16px;margin:8px 0 0 44px}.ficha4 .botoes{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0 44px}dialog.larga{width:min(860px,calc(100vw - 24px))}
+@media(max-width:520px){.ficha4 .situ,.ficha4 .botoes{margin-left:0}}
 </style>
 </head>
 <body>
@@ -161,6 +164,7 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
 <div id="toast" class="hidden" role="status"></div>
+<script src="base.js"></script>
 <script src="motor.js"></script>
 <script src="leitor.js"></script>
 <script src="msal-browser.min.js"></script>
@@ -168,6 +172,8 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 <script src="marcas.js"></script>
 <script src="manejo.js"></script>
 <script src="perfis.js"></script>
+<script src="ficha.js"></script>
+<script src="liberacao.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

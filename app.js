@@ -1,18 +1,8 @@
 "use strict";
-const $ = s => document.querySelector(s);
-const el = (t, a = {}, ...f) => {
-  const e = document.createElement(t);
-  for (const k in a) { if (k.startsWith("on")) e.addEventListener(k.slice(2), a[k]); else if (k === "cls") e.className = a[k]; else if (k === "style") e.style.cssText = a[k]; else if (a[k] === true) e.setAttribute(k, ""); else if (a[k] !== false && a[k] != null) e.setAttribute(k, a[k]); }
-  e.append(...f.flat(Infinity).filter(x => x != null && x !== false)); return e;
-};
-const nf = (v, d = 0) => v.toLocaleString("pt-BR", { maximumFractionDigits: d });
-const lerNum = t => { const s = String(t).trim(), n = parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return isFinite(n) ? n : 0; };
-const peso = (g, p) => g >= 1000 ? nf(g / 1000, 3) + " kg" : nf(g, p && p < 1 ? 2 : 0) + " g";
 function toast(t, desfaz) {
   const x = $("#toast"), some = () => x.classList.add("hidden"); x.replaceChildren(t, ...(desfaz ? [el("button", { onclick: () => { some(); desfaz(); } }, "Desfazer")] : []));
   x.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(some, desfaz ? 8000 : 3500);
 }
-const guarda = { ler(k, p) { try { return JSON.parse(localStorage.getItem("dietas." + k)) ?? p; } catch { return p; } }, por(k, v) { try { localStorage.setItem("dietas." + k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 /* ---------- cadastros ---------- */
 // Categorias na ordem da tela. "media" é o alimento do Banco que representa a categoria inteira.
@@ -92,7 +82,7 @@ function desenha() {
   const r = calcula();
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm)), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), r && D.itens.length ? Liberacao.cartao(r, pontos.length) : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -275,7 +265,6 @@ function fontes(r, n, v, ref) {
 
 /* ---------- janelas ---------- */
 function janela(tit, busca, corpo) { const d = $("#dlg"); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, el("h2", {}, tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), busca), corpo); if (!d.open) d.showModal(); return d; }
-const limpa = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // solto: a escolha não faz parte da dieta aberta.
 function escolher(tit, ops, por, solto) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
@@ -289,13 +278,18 @@ function escolheNuts() {
   mostra(); janela("Nutrientes desta formulação", null, corpo);
 }
 const salvas = () => guarda.ler("lista", []);
-function salvar() {
+// O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
+const arruma = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) });
+const essencia = d => { const { data, od, pend, fora, ficha, elaborada, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
+// Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
+const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
+function salvar(msg) {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
-  const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
+  D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
-  sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? "Dieta salva." + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar();
+  sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
-function abre(d) { D = Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; atTodos = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
+function abre(d) { D = arruma(d); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; atTodos = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
@@ -323,21 +317,21 @@ function poeEmUso(x, uso) {
 }
 function verLista(busca = "", filtro = "") {
   const { dietas: esp = {}, bancadas: sug = {} } = guarda.ler("especies", {}), banc = x => x.bancada || sug[x.id], falta = x => pendencias({ ...x, especie: x.especie || esp[x.id] });
-  let l = salvas();
+  let l = salvas(); const jaVi = new Map(), mudou = x => { if (!x.ficha || x.fora) return false; if (!jaVi.has(x)) jaVi.set(x, Liberacao.mudou(x)); return jaVi.get(x); };
   const sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
   const q = el("input", { type: "search", placeholder: "Procurar por nome, espécie ou recinto", "aria-label": "Procurar por nome, espécie ou recinto", autocomplete: "off", value: busca, oninput: () => mostra() });
   const conta = el("div", { cls: "muted conta", "aria-live": "polite" }), achadas = el("div");
-  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["fora", "Fora de uso", () => true]];
+  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["lib", "Na bancada (liberadas)", x => x.ficha], ["mudou", "Mudou depois de liberada", mudou], ["nlib", "Ainda não liberadas", x => !x.ficha], ["fora", "Fora de uso", () => true]];
   const passa = ([id, , f]) => l.filter(x => !!x.fora === (id === "fora") && f(x));
   const sf = el("select", { cls: "sel", "aria-label": "Mostrar", onchange: () => { filtro = sf.value; mostra(); } });
   const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
   const avisoUso = (x, uso) => { recado.replaceChildren(`${x.nome}: ${uso ? "de volta ao uso." : "fora de uso."} `, el("button", { cls: "lnk", onclick: () => { recado.replaceChildren(); poeEmUso(x, !uso); l = salvas(); mostra(); } }, "Desfazer")); };
   const recado = el("div", { cls: "recado", role: "status" });
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
-    x.vet || !x.fora && falta(x).length ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null) : null,
+    x.vet || !x.fora && (falta(x).length || mudou(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null) : null,
     el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
-    el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo")),
+    el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
     el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: () => muda(x, !!x.fora) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => apaga(x) }, "✕"));
   const apaga = x => {
@@ -354,7 +348,7 @@ function verLista(busca = "", filtro = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus();
 }
@@ -380,7 +374,7 @@ const ponte = {
   recebida(d) { const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   marcas: Marcas, perfis: Perfis, especies: Especies,
   retira(id) { trocaNaLista(id, () => []); },
-  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
+  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
 $("#bLista").onclick = () => verLista(); $("#bSalvar").onclick = salvar;
 

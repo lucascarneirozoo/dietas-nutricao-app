@@ -1,0 +1,15 @@
+/* Folha de papel da ficha de preparo (A4 em pé), na tela e na impressão. */
+.folha{--v:#30582F;--o:#767E45;background:#fff;color:#111;font:calc(10.5pt*var(--l,1))/1.25 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.folha *{box-sizing:border-box}
+.fcab{display:flex;align-items:center;gap:12px;border-bottom:2.5pt solid var(--o);padding-bottom:6px}.fcab img{height:34px}.fcab>div:nth-child(2){flex:1}.fcab b,.fcab small{display:block}.fcab b{color:var(--v);font-size:13pt}
+.fvet{border:2pt solid #1F5F8B;color:#1F5F8B;font-weight:800;padding:4px 10px;border-radius:6px}
+.folha h1{font-size:20pt;line-height:1.15;margin:8px 0 6px;color:var(--v)}.folha h1 small{font-size:13pt;color:#111;margin-left:10px;font-weight:600}
+.fdados{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:8px}.fdados small{display:block;color:#444;font-size:8.5pt}.fdados b{font-size:12pt}
+.folha table{width:100%;border-collapse:collapse;table-layout:fixed}.folha th,.folha td{border:.5pt solid #9aa08a;padding:3px 4px;text-align:left}
+.folha thead th{background:var(--v);color:#fff;text-align:center;width:9.1%}.folha thead th:first-child{width:auto;text-align:left}.folha thead th:last-child{width:15.5%}
+.folha .fref th{background:#E6E9D3;font-weight:500;padding:4px}.folha .fref b{font-size:1.1em}.folha tbody.enriquecimento .fref th{background:#DFE0F2}.folha tbody.condicionamento .fref th{background:#F6E2D0}
+.folha td.n{text-align:center;padding:3px 1px;font-weight:600;font-variant-numeric:tabular-nums}.folha td small{color:#444}.folha tr{break-inside:avoid}.folha .fref{break-after:avoid}
+.fobs{border:1pt solid var(--o);border-radius:6px;padding:6px 10px;margin-top:8px;break-inside:avoid}.fobs p{margin:2px 0 0;white-space:pre-line}.frod{font-size:8pt;color:#555;margin:6px 0 0}
+#papel{display:none}
+@page{size:A4 portrait;margin:10mm}
+@media print{html,body{background:#fff!important}body>*:not(#papel){display:none!important}body>#papel{display:block!important}.folha{break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}.folha:last-child{break-after:auto}}

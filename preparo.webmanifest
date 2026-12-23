@@ -1,0 +1,16 @@
+{
+  "id": "preparo",
+  "name": "Fichas de preparo · Nutrição Animal",
+  "short_name": "Fichas",
+  "description": "Fichas de preparo do dia, por bancada. Funciona sem internet.",
+  "lang": "pt-BR",
+  "start_url": "./preparo.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#ffffff",
+  "theme_color": "#30582F",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
