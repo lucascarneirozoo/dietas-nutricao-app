@@ -249,7 +249,7 @@ const Manejo = (() => {
               varias ? el("button", { cls: "tira", "data-f": `tira${k}${i.alimento}`, "aria-label": `Tirar ${nomeItem(i)} de: ${longo(k)}`, onclick: () => marca(i.alimento, k, TODOS, false) }, "✕") : null),
               TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${longo(k)}` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); }), aberto ? painel(x, k) : null];
           }),
-          dentro.length && !so ? linhaEn("Energia da refeição", en[k], "") : null),
+          dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
         faltam.length ? el("div", { cls: "chips" }, faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
     });
     visto = { id: D.id, t: novo };
