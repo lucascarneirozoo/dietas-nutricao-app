@@ -17,8 +17,8 @@ let lista = [], pos = 0;
 
 /* ---------- ficha ---------- */
 const LINHAS = ["c1", "c2", "c3", "c4"]; // altura da linha, da folgada à apertada. A letra é a mesma em todas as fichas; só na c4 ela diminui um pouco.
-const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", {}, u)); };
-const forma = x => x.forma + (x.un ? ", un de " + Ficha.pesa(x.un) : "");
+const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", {}, i.med ? `${u} de ${Ficha.pesa(i.un)}` : u)); };
+const forma = x => x.forma + (x.un && !x.med ? ", " + Ficha.uma(x) : "");
 const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));

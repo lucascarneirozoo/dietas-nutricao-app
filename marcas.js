@@ -37,10 +37,10 @@ const Marcas = (() => {
 
   /* ---------- troca ---------- */
   function trocaAlimento(d, de, para) {
-    const novo = [];
+    const novo = []; d = Manejo.normaliza(structuredClone(d));
     for (const i of d.itens) {
       const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = x.alimento === para && novo.find(y => y.alimento === para);
-      if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.grade = Manejo.une(ja, x); delete ja.dias; delete ja.horas; } else novo.push(x === i ? { ...i } : x);
+      if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.grade = Manejo.une(ja, x); Manejo.poeVespera(ja, [...(ja.vespera || []), ...(x.vespera || [])], ja.grade); delete ja.dias; delete ja.horas; } else novo.push(x === i ? { ...i } : x);
     }
     return { ...d, itens: novo };
   }
@@ -122,7 +122,7 @@ const Marcas = (() => {
   function aviso(i) {
     const p = doAlimento(i.alimento);
     if (!p?.uso || p.uso === i.alimento || !ALIM[p.uso]) return null;
-    return el("div", { cls: "aviso", "data-curto": `${p.nome}: marca diferente da em uso` }, `${p.nome}: a marca em uso é ${p.uso}, e esta dieta está com ${i.alimento}. `, el("button", { onclick: () => mudou(() => D = trocaAlimento(D, [i.alimento], p.uso)) }, "Trocar nesta dieta"));
+    return el("div", { cls: "aviso", "data-curto": `${p.nome}: marca diferente da em uso`, "data-breve": "Outra marca" }, `${p.nome}: a marca em uso é ${p.uso}, e esta dieta está com ${i.alimento}. `, el("button", { onclick: () => mudou(() => D = trocaAlimento(D, [i.alimento], p.uso)) }, "Trocar nesta dieta"));
   }
   const rotulo = a => { const p = doAlimento(a); return p?.uso ? p.uso === a ? " · marca em uso" : " · fora de uso" : ""; };
   return { tela, aviso, rotulo, conteudo, junta, enviado, pend: () => !!tudo().pend, tag: () => tudo().tag };

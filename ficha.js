@@ -3,7 +3,7 @@
 // Ao liberar uma dieta, o app guarda nela esta ficha pronta, com as quantidades já calculadas. A bancada só vê a ficha liberada:
 // mudanças na dieta, no Banco ou na marca em uso só chegam lá quando o formulador libera de novo.
 // Formato: { v: 1, nome, comum, setor, recinto, bancada, animais, vet, obs, elaborada, liberada,
-//   refeicoes: [{ nome, tipo, prep, oferta, vasilhas, vesp (preparada um dia antes), itens: [{ nome, g (em cada vasilha), un (peso de uma unidade, se for contado),
+//   refeicoes: [{ nome, tipo, prep, oferta, vasilhas, vesp (preparada inteira um dia antes), itens: [{ nome, g (em cada vasilha), un (peso de uma unidade, se for contado), med (é uma medida de suplemento),
 //     forma, dias em que é servido (segunda é 0), ant (o item é preparado um dia antes) }] }] }
 const Ficha = (() => {
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], NOMEDIA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
@@ -12,7 +12,8 @@ const Ficha = (() => {
   // Na ficha, kg sempre com duas casas, para cima. O toFixed tira o resíduo da conta: 1,57 não vira 1,58.
   const acima = v => Math.ceil(+(v * 100).toFixed(4)) / 100;
   const pesa = g => g >= 1000 ? acima(g / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kg" : nf(acima(g), 2) + " g";
-  const quanto = i => i.un ? nf(i.g / i.un, 1) + " un" : pesa(i.g);
+  const quanto = i => { const n = i.g / i.un; return !i.un ? pesa(i.g) : nf(n, 1) + (i.med ? n >= 2 ? " medidas" : " medida" : " un"); };
+  const uma = i => i.un ? (i.med ? "medida de " : "un de ") + pesa(i.un) : ""; // quanto pesa uma
   // Nome da dieta e, depois, a espécie, quando o nome já não a diz. "Veterinária" sai do nome porque a ficha tem aviso próprio.
   const plano = x => limpa(x).replace(/[^a-z0-9]+/g, " ").trim();
   const titulo = f => {
@@ -25,8 +26,8 @@ const Ficha = (() => {
     const l = CATS.flatMap(c => r.itens.filter(x => ALIM[x.item.alimento]["Grupo alimentar"] === c.id)), v = Manejo.vasilhas();
     const nome = i => { const c = CAT[ALIM[i.alimento]["Grupo alimentar"]]; return c.media === i.alimento && VARIADOS[c.id] || i.alimento; };
     return { v: 1, nome: D.nome, comum: (D.especie || "").replace(/\s*\([^)]*\)/g, "").trim(), setor: D.setor || "", recinto: D.recinto || "", bancada: D.bancada || "", animais: +D.animais || 1, vet: !!D.vet, obs: (D.obs || "").trim(),
-      refeicoes: D.refeicoes.map((o, k) => ({ nome: Manejo.rot(k) + (o.tipo ? "" : " refeição"), tipo: o.tipo || "", prep: o.prep || "", oferta: o.oferta || "", vasilhas: v[k], ...(o.vespera && { vesp: 1 }),
-        itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length ? [{ nome: nome(x.item), g: +x.porcoes[k].toFixed(3), un: x.item.gUn > 0 ? x.item.gUn : 0, forma: Manejo.forma(x.item), dias, ...((o.vespera || x.item.vespera) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) };
+      refeicoes: D.refeicoes.map((o, k) => ({ nome: Manejo.rot(k) + (o.tipo ? "" : " refeição"), tipo: o.tipo || "", prep: o.prep || "", oferta: o.oferta || "", vasilhas: v[k], ...(Manejo.todaVespera(k) && { vesp: 1 }),
+        itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length ? [{ nome: nome(x.item), g: +x.porcoes[k].toFixed(3), un: x.item.gUn > 0 ? x.item.gUn : 0, ...(x.item.gUn > 0 && ALIM[x.item.alimento]["Grupo alimentar"] === "Suplementos" && { med: 1 }), forma: Manejo.forma(x.item), dias, ...(Manejo.naVespera(x.item, k) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) };
   }
   const igual = (a, b) => { const s = f => { const { elaborada, liberada, ...x } = f; return JSON.stringify(x); }; return s(a) === s(b); };
   // O que se serve no dia e o que se adianta nele para o dia seguinte: as refeições que têm algum item.
@@ -45,7 +46,7 @@ const Ficha = (() => {
     const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))));
     f.refeicoes.forEach(o => { const k = cols.indexOf(o); o.itens.forEach(i => {
       const am = !!amanha(i); if (!am && !hoje(i)) return;
-      let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, cels: cols.map(() => null) });
+      let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, med: i.med, cels: cols.map(() => null) });
       x.cels[k] = { i, am };
     }); });
     const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, itens: p, tudo: p.length === l.length }] : []; });
@@ -78,8 +79,8 @@ const Ficha = (() => {
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" }, vasilhas(cols, f),
         el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
-          el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome),
-            el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, u), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un ? el("small", {}, " un de " + pesa(x.un)) : null)); })))),
+          el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome, x.med ? el("small", { cls: "med" }, " " + uma(x)) : null),
+            el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, x.med ? el("small", {}, "med.") : u), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? el("small", {}, " " + uma(x)) : null)); })))),
       el("div", { cls: "fpe" },
         el("table", {}, el("thead", {}, el("tr", {}, ["Refeição", "Preparo", "Oferta"].map(x => el("th", {}, x)))),
           el("tbody", {}, cols.map(o => el("tr", {}, el("td", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : el("b", {}, curto(o))), el("td", {}, el("b", {}, o.prep || "–"), o.vesp ? V() : null), el("td", {}, o.oferta || "–"))))),
@@ -98,5 +99,5 @@ const Ficha = (() => {
     const h = f => horas(f).map(o => o.prep || "99").sort()[0] || "99", c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
     return l.slice().sort((a, b) => b.vet - a.vet || c(h(a), h(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
   }
-  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, titulo, data, quanto, NOMEDIA };
+  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, titulo, data, quanto, uma, NOMEDIA };
 })();
