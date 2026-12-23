@@ -390,14 +390,20 @@ function verLista(busca = "", filtro = "") {
   const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
   const avisoUso = (x, uso) => { recado.replaceChildren(`${x.nome}: ${uso ? "de volta ao uso." : "fora de uso."} `, el("button", { cls: "lnk", onclick: () => { recado.replaceChildren(); poeEmUso(x, !uso); l = salvas(); mostra(); } }, "Desfazer")); };
   const recado = el("div", { cls: "recado", role: "status" });
+  // A pergunta abre na própria linha. O Cancelar já vem escolhido e fica à direita, onde o botão estava: um segundo clique sem querer não faz nada.
+  const confirma = (x, ev, texto, acao, faz) => {
+    const lin = ev.currentTarget.closest(".salva"), sai = () => lin.replaceWith(linha(x)), nao = el("button", { cls: "btn", onclick: sai }, "Cancelar");
+    lin.classList.add("pergunta"); lin.onmousedown = e => { if (!e.target.closest("button")) e.preventDefault(); }; lin.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); sai(); } };
+    lin.replaceChildren(el("div", { role: "alert" }, texto), el("div", { cls: "resp" }, el("button", { cls: "btn faz", onclick: faz }, acao), nao)); nao.focus({ preventScroll: true });
+    lin.scrollIntoView({ block: "nearest" });
+  };
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
     x.vet || !x.fora && (falta(x).length || mudou(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null) : null,
     el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
     el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
-    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: () => muda(x, !!x.fora) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
-    el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => apaga(x) }, "✕"));
+    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, [el("b", {}, `Tirar ${x.nome} de uso?`), x.ficha ? " Ela sai da lista e a bancada deixa de ver a ficha." : " Ela sai da lista.", " Continua guardada em Fora de uso e pode voltar."], "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
+    el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
-    if (!confirm("Apagar a dieta " + x.nome + "?" + (x.od ? " Ela sai do OneDrive para todos." : ""))) return;
     const at = salvas().find(y => y.id === x.id);
     if (at?.od) guarda.por("apagadas", { ...guarda.ler("apagadas", {}), [x.id]: at.od.tag });
     guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(q.value, filtro); Nuvem.sincronizar();
