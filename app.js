@@ -106,6 +106,11 @@ function antesDe(as, inc, gAgora) { // as: alimentos; inc e gAgora: como estão 
   const p = [pctTela(s) !== pctTela(inc) && pctTela(s), g != null && gAgora != null && Manejo.media(g) !== Manejo.media(gAgora) && Manejo.media(g)].filter(Boolean);
   return p.length ? el("small", { cls: "antes" }, "antes " + p.join(" · ")) : null;
 }
+// O formulador viu o aviso da média e decidiu seguir assim: o aviso desta categoria não volta nesta dieta. Não muda a composição.
+function daCiencia(c) {
+  const id = D.id; mudou(() => D.ciente = [...(D.ciente || []), c.id]);
+  toast(`${c.nome}: aviso retirado desta dieta. Salve para guardar.`, () => { if (D.id === id) mudou(() => { D.ciente = D.ciente.filter(x => x !== c.id); if (!D.ciente.length) delete D.ciente; }); });
+}
 function mudaCat(c, v) {
   const l = itensDe(c), s = soma(l); v = Math.min(100, Math.max(0, v));
   l.forEach(i => i.inc = +(s > 0 ? i.inc * v / s : v / l.length).toFixed(4));
@@ -263,7 +268,7 @@ function linhaCat(c, r, calado) {
     if (!calado || c.id === "Suplementos" || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
     if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(aviso(x.item.alimento + ": sem energia no Banco", "Sem energia", `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
   });
-  if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(aviso(`${c.nome}: média acima de 20% da dieta`, "Média > 20%", `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
+  if (c.media && s > 20 && l.some(i => i.alimento === c.media) && !D.ciente?.includes(c.id)) avisos.push(aviso(`${c.nome}: média acima de 20% da dieta`, "Média > 20%", `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos"), " ", el("button", { title: "Já vi. Tirar este aviso desta dieta", "aria-label": "Ciente: tirar o aviso de " + c.nome, "data-f": "ciente" + c.id, onclick: () => daCiencia(c) }, "Ciente")));
   return el("div", { cls: "cat", style: "--cor:" + c.cor }, el("div", { cls: "lin" },
     el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", { cls: l.length > 1 ? "" : "um" }, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
     antesDe([...new Set([...l, ...(base ? base.d.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] === c.id) : [])].map(i => i.alimento))], s, r && g / an) || el("span", { cls: "antes" }),
@@ -352,8 +357,8 @@ const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) });
 const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
-// Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
-const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
+// Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada, ou só dar ciência de um aviso, não a altera.
+const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id), sem = d => essencia({ ...d, ciente: undefined }); return a && sem(a) === sem(D) ? a.elaborada || a.data : new Date().toISOString(); };
 // historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
 function salvar(msg, historico) {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
@@ -441,7 +446,7 @@ function verLista(busca = "", filtro = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; delete c.ficha; delete c.elaborada; delete c.ciente; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus();
 }
