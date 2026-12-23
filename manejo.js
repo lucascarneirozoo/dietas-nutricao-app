@@ -274,5 +274,9 @@ const Manejo = (() => {
             el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m)))) : el("div", { cls: "pun vazio" })])),
       el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)));
   }
-  return { cartao, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
+  function resumoEtapa() {
+    const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
+    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", p && (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade"] };
+  }
+  return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
 })();
