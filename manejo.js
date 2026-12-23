@@ -116,7 +116,7 @@ const Manejo = (() => {
     const g = grade(i).map(d => d.length), v = vasilhas(), conta = m => Motor.porcoes(x.idealG, g, v, m / 2, partes(i));
     if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= MEDIDAS[0] / 2) return null;
     const m = MEDIDAS.find(m => { const q = conta(m); return q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
-    return aviso(`${nomeItem(i)}: ${nf(vz, 1)} vezes a dose`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${nf(vz, 1)} vezes a dose calculada.`), ` São ${porcoes(x.porcoes, i)}${cada(grade(i))}. `,
+    return aviso(`${nomeItem(i)}: ${nf(vz, 1)} vezes a dose`, `Dose ${nf(vz, 1)}×`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${nf(vz, 1)} vezes a dose calculada.`), ` São ${porcoes(x.porcoes, i)}${cada(grade(i))}. `,
       m ? el("div", {}, el("button", { "data-f": "dose" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = m; i.med = "g"; revisa(i); }) }, "Servir " + porcoes(conta(m).porcoes, { ...i, gUn: m }))) : "Para acertar, use uma medida maior, em unidade, ou sirva em menos dias.");
   }
   // O arredondamento pesa demais neste item: propõe o que se faz na prática, servir em menos dias ou acertar a proporção.
@@ -146,7 +146,7 @@ const Manejo = (() => {
       const cabe = Math.min(...x.porcoes.map((p, k) => nv[k] ? p * v[k] * nv[k] / t[k] : Infinity)) / 7, p = cabe > x.idealG && proporcao(x, r, cabe);
       if (p) l.push(bt("sp", `Manter ${porcoes(x.porcoes, i)}${cada(g0)} e subir para ${nf(p[r.itens.indexOf(x)], 1)}% da dieta`, d => poe(d, null, p)));
     }
-    return l.length ? aviso(`${nomeItem(i)}: ${atual >= 2 ? nf(1 + atual) + " vezes o ideal" : nf(atual * 100) + "% acima do ideal"}`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${media(x.pesadoG)} por dia`), ` ${D.animais > 1 ? `para os ${D.animais} animais ` : ""}e o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)}.`, l) : null;
+    return l.length ? aviso(`${nomeItem(i)}: ${atual >= 2 ? nf(1 + atual) + " vezes o ideal" : nf(atual * 100) + "% acima do ideal"}`, atual >= 2 ? `Item ${nf(1 + atual)}× o ideal` : `Item +${nf(atual * 100)}%`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${media(x.pesadoG)} por dia`), ` ${D.animais > 1 ? `para os ${D.animais} animais ` : ""}e o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)}.`, l) : null;
   }
 
   /* ---------- mudanças, sempre com desfazer ---------- */
@@ -347,7 +347,7 @@ const Manejo = (() => {
   function resumoEtapa(r) {
     const q = separada(r).filter(passa).length;
     const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
-    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
+    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", b: "Ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", b: "Falta peso", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, b: `Enriq. > ${LIMITE}%`, s: ".sepa small" }].filter(Boolean) };
   }
   return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();
