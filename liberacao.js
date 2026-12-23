@@ -15,11 +15,11 @@ const Liberacao = (() => {
     d.classList.add("larga"); d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
   }
   function cartao(r, pontos) {
-    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D);
+    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D), kNovo = "liberar " + f?.liberada;
     const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
-    return el("section", { cls: "card ficha4" + (novo ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
+    return el("section", { cls: "card ficha4" + (novo && !jaViu(kNovo) ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
       el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "Ainda não liberada para a bancada."),
-      D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? el("div", {}, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? el("div", {}, `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? el("div", {}, faltaTexto(falta)) : null) : null,
+      D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? linhaPende(kNovo, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? linhaPende("pontos", `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? linhaPende(chaveCadastro(D), faltaTexto(falta)) : null) : null,
       !D.fora && (!f || novo) ? Historico.campoMotivo() : null,
       el("div", { cls: "botoes" }, !D.fora && (!f || novo) ? bt(f ? "Liberar de novo" : "Liberar para a bancada" + (D.bancada ? " " + D.bancada : ""), "libera", () => libera(r), "pri") : null,
         bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })),
