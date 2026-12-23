@@ -52,6 +52,18 @@ const Nuvem = (() => {
   const idDe = nome => /\[([a-z0-9]+)\]\.json$/i.exec(nome)?.[1];
   const conteudo = d => { const { od, pend, fora, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
 
+  // O arquivo da pasta mudou desde a última vez, mas pode ter sido este aparelho: o envio chegou lá e a resposta se perdeu
+  // (internet caiu, app fechado). Só é conflito se o que está lá não for igual ao daqui nem ao último envio daqui.
+  const marcaDe = d => {
+    const { versao, data, od, pend, fora, ...x } = d; // a hora em que foi salva não conta
+    const t = JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
+    let h = 5381; for (let k = 0; k < t.length; k++) h = h * 33 + t.charCodeAt(k) >>> 0; return t.length + "-" + h;
+  };
+  async function outroMudou(tok, drive, i, d) {
+    const r = await baixa(tok, drive, i); let m; try { m = marcaDe(await r.json()); } catch { return true; }
+    return m !== marcaDe(d) && m !== app.enviando(d.id);
+  }
+
   async function marcas(tok, drive, raiz, i) {
     const m = app.marcas;
     if (i && i.cTag !== m.tag()) {
@@ -128,8 +140,9 @@ const Nuvem = (() => {
       // 2. o que mudou aqui
       for (const d of app.lista().filter(x => x.pend)) {
         let i = la[d.id];
-        if (i && i.cTag !== d.od?.tag) { app.separaConflito(d.id); continue; } // mudou nos dois lados: ficam as duas
+        if (i && i.cTag !== d.od?.tag && await outroMudou(tok, drive, i, d)) { app.separaConflito(d.id); continue; } // mudou nos dois lados: ficam as duas
         const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
+        app.enviando(d.id, marcaDe(d));
         if (i) {
           if (i.name !== nome || i.fora !== fora) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
           i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
