@@ -94,11 +94,13 @@ const Ficha = (() => {
     document.body.append(el("div", { id: "papel" }, l.map(folha)));
     Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
   }
-  // Prontas antes das outras: as da Veterinária. Depois, pela primeira hora de preparo do dia (sem o que já foi feito na véspera), o setor e o recinto.
+  // A primeira hora do que se prepara no próprio dia; sem dia, na semana. O que fica pronto na véspera não conta. "99": sem hora. Nada: a dieta só tem o que adiantar para o dia seguinte.
+  const cedo = l => l.map(o => o.prep || "99").sort()[0] || "";
+  const horaDoDia = (f, d) => cedo(soCom(f, i => !i.ant && (d == null || i.dias.includes(d))));
+  // Primeiro as que têm preparo no dia, com as da Veterinária na frente; por último, as que são só para adiantar. Em cada grupo: hora, setor e recinto.
   function ordena(l, d) {
-    const horas = f => d == null ? f.refeicoes : [...soCom(f, i => !i.ant && i.dias.includes(d)), ...adianta(f, d).filter(o => o.vesp)];
-    const h = f => horas(f).map(o => o.prep || "99").sort()[0] || "99", c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
-    return l.slice().sort((a, b) => b.vet - a.vet || c(h(a), h(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
+    const h = f => horaDoDia(f, d), v = f => h(f) || cedo(d == null ? f.refeicoes : adianta(f, d)), c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
+    return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
   }
-  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, titulo, data, quanto, uma, NOMEDIA };
+  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
 })();

@@ -22,7 +22,7 @@ const forma = x => x.forma + (x.un && !x.med ? ", " + Ficha.uma(x) : "");
 const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
-  return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA: preparar primeiro") : null,
+  return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
     el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada))));
 }
 function rodape(f, q) {
@@ -59,8 +59,9 @@ const faltam = () => lista.filter(f => !pronta(f));
 const guardaS = o => { S = { ...S, ...o }; guarda.por("prontas", S); };
 function marca(f, sim) { const m = { ...marcas() }; if (sim) m[f.id] = f.liberada; else delete m[f.id]; guardaS({ m: { ...S.m, [qual()]: m } }); }
 const paraEm = id => guardaS({ onde: { ...S.onde, [qual()]: id } });
+const horaHoje = f => Ficha.horaDoDia(f, nDia(dia()));
 // Depois da ficha f: a Veterinária que chegou no meio do dia; senão, a primeira da ordem que ainda falta.
-const depois = f => { const r = lista.filter(x => x !== f && !pronta(x)), k = lista.indexOf(f); return r.find(x => x.vet) || r.find(x => lista.indexOf(x) > k); };
+const depois = f => { const r = lista.filter(x => x !== f && !pronta(x)), k = lista.indexOf(f); return r.find(x => x.vet && horaHoje(x)) || r.find(x => lista.indexOf(x) > k); };
 // A ficha em que a sequência está. Nada: chegou ao fim da lista.
 function parou() {
   const id = S.onde?.[qual()]; if (id === "fim") return null;
@@ -119,7 +120,7 @@ function abre(f) {
   poe({ id: f.id, fora: p ? p !== f : pronta(f) }); desenha();
 }
 function linha(f) {
-  const p = parou(), aqui = p === f, ok = pronta(f), hora = Ficha.doDia(f, nDia(dia())).map(o => o.prep).filter(Boolean)[0] || "", { t, s } = Ficha.titulo(f);
+  const p = parou(), aqui = p === f, ok = pronta(f), h = horaHoje(f), hora = h === "99" ? "" : h || (Ficha.trabalho(f, nDia(dia())).linhas.length ? AMANHA() : "só mandar"), { t, s } = Ficha.titulo(f);
   return el("div", { cls: "ir" + (ok ? " ok" : "") + (aqui ? " aqui" : "") },
     el("button", { cls: "marca", "aria-pressed": String(ok), "aria-label": (ok ? "Desmarcar " : "Marcar como pronta: ") + t, onclick: () => { marca(f, !ok); desenha(); if ($("#dlg").open) indice(true); } }),
     el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), mudou(f) && el("span", { cls: "tagm" }, "Mudou, refazer "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · ")])), el("small", {}, hora)));
