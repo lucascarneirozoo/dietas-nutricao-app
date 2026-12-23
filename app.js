@@ -84,7 +84,7 @@ function desenha() {
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " (não salva)" : "");
   const r = calcula();
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", cartaoDieta(r), resumoDieta(r)), etapa("manejo", Manejo.cartao(r), Manejo.resumoEtapa())), el("div", { cls: "card fixo" }, resultado(r)));
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", cartaoDieta(r), resumoDieta(r)), etapa("manejo", Manejo.cartao(r), Manejo.resumoEtapa(r))), el("div", { cls: "card fixo" }, resultado(r)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
