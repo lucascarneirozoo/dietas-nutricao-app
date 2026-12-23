@@ -30,7 +30,7 @@ function rodape(f, q) { // [o que veio pronto de ontem, observações, datas]
   // Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
   const nova = q.feito.length && diaTxt(new Date(f.liberada)) === diaTxt(dia());
   return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, "✓ Pronto de ontem, mandar hoje: "), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
-    f.obs ? el("div", { cls: "obs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("p", {}, f.obs)) : null, el("div", { cls: "datas" }, `Dieta elaborada em ${Ficha.data(f.elaborada)} · Liberada em ${Ficha.data(f.liberada)}`)];
+    f.obs ? el("div", { cls: "obs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("p", {}, f.obs)) : null, el("div", { cls: "datas" }, "Liberada para o preparo em " + Ficha.data(f.liberada))];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
 // Tablet em pé: um alimento por linha, uma refeição por coluna. No alto só a hora do preparo e a refeição; oferta e vasilhas ficam no pé, na mesma coluna.

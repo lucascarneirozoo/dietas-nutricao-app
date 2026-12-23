@@ -72,7 +72,7 @@ const Ficha = (() => {
     return el("section", { cls: "folha", style: `--l:${linhas.length > 24 ? .8 : 1}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("h1", {}, t, s ? el("small", {}, s) : null),
-      el("div", { cls: "fdados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Dieta elaborada em", data(f.elaborada)), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não")),
+      el("div", { cls: "fdados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" }, el("p", { cls: "ftit" }, el("b", {}, "Quantidade por vasilha"), ", em cada refeição indicada"),
         el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
           el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome),
@@ -82,7 +82,7 @@ const Ficha = (() => {
           el("tbody", {}, cols.map(o => el("tr", {}, el("td", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : el("b", {}, curto(o))), el("td", {}, el("b", {}, o.prep || "–"), o.vesp ? V() : null), el("td", {}, o.oferta || "–"), el("td", {}, o.vasilhas === 1 && f.animais > 1 ? "1 (grupo)" : o.vasilhas))))),
         el("div", { cls: "fobs" }, el("b", {}, "Observações"), el("p", {}, f.obs || "–"))),
       linhas.some(x => x.refs.some(r => r.ant)) ? el("p", { cls: "fleg" }, V(), " Preparar um dia antes do dia marcado.") : null,
-      el("p", { cls: "frod" }, `Impressa em ${data(new Date().toISOString())}. Vale até a dieta ser liberada de novo.`));
+      el("p", { cls: "frod" }, "Vale até a dieta ser liberada de novo."));
   }
   function imprime(l) {
     document.getElementById("papel")?.remove();
