@@ -57,7 +57,9 @@ const Manejo = (() => {
   const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0];
   const rotDias = d => d.length === 7 ? "todo dia" : d.length === 6 ? "todo dia, menos " + DIAS[TODOS.find(k => !d.includes(k))] : lista(d.map(k => DIAS[k]));
   const media = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg";
-  const quanto = (g, i) => i.gUn > 0 ? nf(g / i.gUn, 1) + " un" : peso(g);
+  // Suplemento contado é em medidas: "1,5 medida de 0,5 g". No quadro da semana, curto: "1,5 med.".
+  const emMedida = i => i.gUn > 0 && grupo(i) === "Suplementos", medidas = (n, g) => `${nf(n, 1)} ${n >= 2 ? "medidas" : "medida"} de ${nf(g, 2)} g`;
+  const quanto = (g, i, curto) => emMedida(i) ? curto ? nf(g / i.gUn, 1) + " med." : medidas(g / i.gUn, i.gUn) : i.gUn > 0 ? nf(g / i.gUn, 1) + " un" : peso(g);
   // "2×16 g": duas refeições de 16 g. Quando muda de uma para outra: "1ª 500 g, 2ª 1 kg".
   function porcoes(l, i) {
     const u = l.map((p, k) => [p, k]).filter(x => x[0] > 0);
@@ -106,9 +108,21 @@ const Manejo = (() => {
       return el("small", {}, [`energia ${nf(b.kcal / energia() * 100)}%`, ...l.map(n => { const x = t(a.nutriente(n.col)), y = t(b.nutriente(n.col)); return `${n.nome.toLowerCase()} ${x === y ? "" : x + " → "}${y}${n.un}`; })].join(" · "));
     });
   }
+  // Suplemento em que o arredondamento dá 1,5 vez a dose ou mais. Fica até ser resolvido, mesmo com o item já revisto.
+  // Propõe a menor medida que não passe de 5 por vez. Quando o excesso é menor que meia medida, não há o que melhorar.
+  const MEDIDAS = [.5, 1];
+  function doseAlta(x) {
+    const i = x.item, vz = x.pesadoG / x.idealG; if (grupo(i) !== "Suplementos" || !(vz >= 1.5)) return null;
+    const g = grade(i).map(d => d.length), v = vasilhas(), conta = m => Motor.porcoes(x.idealG, g, v, m / 2, partes(i));
+    if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= MEDIDAS[0] / 2) return null;
+    const m = MEDIDAS.find(m => { const q = conta(m); return q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
+    return aviso(`${nomeItem(i)}: ${nf(vz, 1)} vezes a dose`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${nf(vz, 1)} vezes a dose calculada.`), ` São ${porcoes(x.porcoes, i)}${cada(grade(i))}. `,
+      m ? el("div", {}, el("button", { "data-f": "dose" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = m; i.med = "g"; revisa(i); }) }, "Servir " + porcoes(conta(m).porcoes, { ...i, gUn: m }))) : "Para acertar, use uma medida maior, em unidade, ou sirva em menos dias.");
+  }
   // O arredondamento pesa demais neste item: propõe o que se faz na prática, servir em menos dias ou acertar a proporção.
   // Item por unidade (feixe, ovo): se a meia unidade de baixo fica até 10% abaixo do ideal, ela vem primeiro. Suplemento nunca é reduzido.
   function sugestao(x, r) {
+    const dose = doseAlta(x); if (dose) return dose;
     const i = x.item, un = i.gUn > 0, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3) || i.revisto === doAnimal()) return null;
     const g0 = grade(i), h0 = horas(i), n0 = dias(i).length, N = D.refeicoes.length, uma = [h0.reduce((a, b) => vas(b) < vas(a) ? b : a)], varias = h0.length > 1 && !i.parte && !h0.some(h => D.refeicoes[h - 1].tipo); // enriquecimento e divisão escolhida não somem por sugestão
     const op = (n, h) => ({ d: n < n0 ? escolheDias(i, n) : null, junta: h.length < h0.length, h, g: n < n0 ? monta(h, escolheDias(i, n), N) : h.length < h0.length ? monta(h, dias(i), N) : g0 });
@@ -244,7 +258,7 @@ const Manejo = (() => {
         el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
           el("div", { cls: "nm cab" }, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), DIAS.map(d => el("div", { cls: "en cab" }, d)),
           dentro.map(x => {
-            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
+            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i, true), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
             const varias = horas(i).length > 1, aberto = varias && dividindo?.id === D.id && dividindo.a === i.alimento && dividindo.k === k;
             return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i)),
               varias ? el("button", { cls: "parte", "data-f": `div${k}${i.alimento}`, "aria-expanded": String(aberto), "aria-label": `${nomeItem(i)}: ${nf(partesOuIgual(i)[k] * 100)}% em ${longo(k)}. Mudar a divisão`, onclick: () => { dividindo = aberto ? null : { id: D.id, a: i.alimento, k, mao: [] }; pedeDesenho(); } }, nf(partesOuIgual(i)[k] * 100) + "%") : null,

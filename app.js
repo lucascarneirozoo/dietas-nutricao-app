@@ -227,7 +227,7 @@ function linhaCat(c, r, calado) {
   const pct = (rot, f, v, menos, mais, por, cls = "") => el("div", { cls: "pct " + cls }, el("button", { "aria-label": "Diminuir " + rot, "data-f": "menos" + f, onclick: menos }, "−"), el("input", { "aria-label": rot + " em % da dieta", "data-f": "pct" + f, inputmode: "decimal", value: nf(v, v < 1 ? 2 : 1) + "%", onfocus: e => e.target.select(), onchange: e => mudou(() => por(lerNum(e.target.value))) }), el("button", { "aria-label": "Aumentar " + rot, "data-f": "mais" + f, onclick: mais }, "+"));
   const avisos = l.map(Marcas.aviso);
   rs.forEach(x => {
-    if (!calado || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
+    if (!calado || c.id === "Suplementos" || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
     if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(aviso(x.item.alimento + ": sem energia no Banco", `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
   });
   if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(aviso(`${c.nome}: média acima de 20% da dieta`, `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
