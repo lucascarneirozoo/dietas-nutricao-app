@@ -254,7 +254,7 @@ const Manejo = (() => {
     });
     visto = { id: D.id, t: novo };
     return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "lnk", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
-      el("div", { cls: "grade total" }, linhaEn("Energia do dia", TODOS.map(d => en.reduce((s, e) => s + e[d], 0)), "forte"))];
+      el("div", { cls: "grade total" }, el("div", { cls: "nm cab" }), DIAS.map(d => el("div", { cls: "en cab" }, d)), linhaEn("Energia do dia", TODOS.map(d => en.reduce((s, e) => s + e[d], 0)), "forte"))];
   }
   /* Peso da unidade: guardado em gramas, mostrado como a pessoa escolheu. */
   const emUn = i => i.un ?? i.gUn > 0, med = i => i.med || (i.gUn >= 1000 ? "kg" : "g"), num = i => i.gUn / (med(i) === "kg" ? 1000 : 1);
