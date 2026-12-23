@@ -113,19 +113,20 @@ function cartaoAnimal() {
   if (pronto && !animalAberto) return el("section", { cls: "card" }, el("div", { cls: "topo", style: "margin:0" },
     el("div", { style: "flex:1" }, el("h2", {}, D.nome || "Animal"), D.setor || D.recinto ? el("div", { cls: "muted" }, [D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
-  const t = TAXA[D.taxa];
+  const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
+  const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
   return el("section", { cls: "card" }, el("div", { cls: "topo" }, el("h2", {}, "1. Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
-    el("div", { cls: "campos" },
-      campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" }),
-      campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" }),
-      campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" }),
-      campo("Peso de cada animal (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || ""),
+    el("div", { cls: "campos animal" },
+      meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
+      meia(campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" })),
+      meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" })),
+      campo("Peso referência (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || ""),
       campo("Quantos animais", "animais", D.animais, v => D.animais = Math.max(1, Math.round(lerNum(v)))),
       escolha("Gasto de energia: referência", "taxa", D.taxa, "Escolher espécie ou grupo", () => escolher("Gasto de energia", Object.values(TAXA).map(x => ({ v: x.Grupo, t: x.Grupo, s: x["Fórmula"] })), v => D.taxa = v)),
-      lista("Como o animal digere", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v),
-      t?.["Tipo de Taxa metabólica"] === "TMB" && campo("Multiplicar a taxa basal por", "tmb", nf(+D.tmb, 2), v => D.tmb = lerNum(v) || 1),
-      lista("Ajuste de energia", "ajuste", Array.from({ length: 30 }, (_, i) => (i - 9) * 10).map(p => [p, (p > 0 ? "+" : "") + p + "%"]), D.ajuste, v => D.ajuste = +v),
-      campo("Ou informar as kcal por dia", "kcal", D.kcalFixa, v => D.kcalFixa = lerNum(v) || "", { placeholder: "opcional" }),
+      tmb && meia(campo("Multiplicar a taxa basal por", "tmb", nf(+D.tmb, 2), v => D.tmb = lerNum(v) || 1)),
+      ajuste(lista("Ajuste de energia", "ajuste", Array.from({ length: 30 }, (_, i) => (i - 9) * 10).map(p => [p, (p > 0 ? "+" : "") + p + "%"]), D.ajuste, v => D.ajuste = +v)),
+      ajuste(campo("kcal pré-definida", "kcal", D.kcalFixa, v => D.kcalFixa = lerNum(v) || "", { placeholder: "opcional" })),
+      larga(lista("Fórmula para determinação de energia", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v)),
       escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))));
 }
 
@@ -177,7 +178,7 @@ function linhaCat(c, r, calado) {
   const avisos = l.map(Marcas.aviso);
   rs.forEach(x => {
     if (!calado || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
-    if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(el("div", { cls: "aviso" }, `${x.item.alimento} está sem energia no Banco para este tipo de digestão. A dieta pode sair maior do que deveria.`));
+    if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(el("div", { cls: "aviso" }, `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
   });
   if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(el("div", { cls: "aviso" }, `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
   return el("div", { cls: "cat", style: "--cor:" + c.cor }, el("div", { cls: "lin" },
@@ -196,7 +197,7 @@ function linhaCat(c, r, calado) {
 
 function resultado(r) {
   const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"));
-  if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e como o animal digere." : "Escolha as categorias da dieta.")];
+  if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta.")];
   const at = r.kcal / energia() * 100, an = +D.animais || 1;
   return [cab, el("div", { cls: "ener" }, el("div", {}, el("span", { cls: "muted" }, (r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia") + (an > 1 ? ", por animal" : "")), el("b", {}, Manejo.media(r.pesado / an)), an > 1 && el("span", { cls: "muted" }, `${Manejo.media(r.pesado)} para os ${an}`)),
     el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), el("span", { cls: "muted" }, `${nf(r.kcal)} de ${nf(energia())} kcal`))),
