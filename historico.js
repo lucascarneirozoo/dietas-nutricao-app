@@ -1,0 +1,128 @@
+"use strict";
+// Histórico de atualizações da dieta. Só entra o que foi liberado para a bancada: cada liberação é comparada com a anterior e vira um registro.
+// Fica no arquivo da própria dieta, em três campos que a dieta aberta (D) não carrega:
+//   historico: [{ id, em, por, mudou: ["Alfafa: 19% para 22,5%"], motivo, primeira }]
+//   ref: a dieta como foi liberada pela última vez ou, antes da primeira liberação, como veio da ficha antiga. É com ela que se compara.
+//   alt: { id do registro: [{ em, por, texto, naoValeu }] }, o que o responsável técnico alterou. O registro original não muda.
+// Os registros das fichas antigas ficam em "Fichas antigas.json", na pasta de dados, só para leitura:
+//   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
+// O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
+const Historico = (() => {
+  const DA_DIETA = ["nome", "especie", "setor", "recinto", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
+  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "parte"];
+  const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
+  const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
+  const daFicha = id => /^f.{10,}$/.test(id); // ids das dietas que vieram das fichas antigas; as criadas no app começam pela hora
+  const antigos = () => guarda.ler("antigos", {});
+
+  // Antes da primeira mudança em uma dieta que veio das fichas, guarda como ela era.
+  const comBase = d => d.ref || !daFicha(d.id) ? d : { ...d, ref: antigos().bases?.[d.id] || resume(arruma(d)) };
+  // O que a dieta guardada tem de histórico, para acompanhar a nova versão dela.
+  const leva = antes => { const { historico, ref, alt } = antes ? comBase(antes) : {}; return { historico, ref, alt }; };
+
+  /* ---------- o que mudou ---------- */
+  const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0] || "";
+  const curto = t => t.length > 160 ? t.slice(0, 157) + "…" : t;
+  // Cada refeição de antes e a que corresponde a ela agora: a de mesmo horário ou, se nenhuma tem, a que sobrou na mesma ordem.
+  function pares(a, b) {
+    const livres = b.map((_, k) => k), par = a.map(() => null), casa = f => a.forEach((o, k) => { if (par[k] != null) return; const z = livres.find(j => f(o, b[j], k, j)); if (z != null) { par[k] = z; livres.splice(livres.indexOf(z), 1); } });
+    const t = o => o.tipo || "", h = (o, c) => o[c] || "";
+    casa((o, n) => t(o) === t(n) && h(o, "prep") === h(n, "prep") && h(o, "oferta") === h(n, "oferta"));
+    casa((o, n) => t(o) === t(n) && (h(o, "prep") && h(o, "prep") === h(n, "prep") || h(o, "oferta") && h(o, "oferta") === h(n, "oferta")));
+    casa((o, n) => t(o) === t(n)); return { par, novas: livres };
+  }
+  // Como a dieta é vista por quem lê: nomes, dias e quantidades já resolvidos.
+  const olha = d => comDieta(d, () => { const r = calcula(), an = +d.animais || 1; return { d, kcal: energia(), dia: r && Manejo.media(r.pesado / an),
+    rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })) }; });
+  function compara(ref, agora) {
+    const cheia = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) });
+    const a = olha(cheia(ref)), b = olha(cheia(agora)), l = [], diz = (rot, x, y, vazio = "em branco") => { if (x !== y) l.push(`${rot}: ${x || vazio} para ${y || vazio}`); };
+    // Alimentos
+    const falta = a.its.filter(x => !b.its.some(y => y.i.alimento === x.i.alimento)), entra = b.its.filter(y => !a.its.some(x => x.i.alimento === y.i.alimento));
+    for (const y of entra) { const k = falta.findIndex(x => x.cat === y.cat && x.pct === y.pct); if (k < 0) l.push(`${y.nome}: entrou, ${y.pct}`); else l.push(`${y.nome}: entrou no lugar de ${falta.splice(k, 1)[0].nome}, ${y.pct}`); }
+    falta.forEach(x => l.push(`${x.nome}: saiu (era ${x.pct})`));
+    const juntos = b.its.flatMap(y => { const x = a.its.find(q => q.i.alimento === y.i.alimento); return x ? [[x, y]] : []; });
+    juntos.forEach(([x, y]) => diz(y.nome, x.pct, y.pct));
+    juntos.forEach(([x, y]) => diz(`${y.nome}, quanto come`, (x.i.come || 100) + "%", (y.i.come || 100) + "%"));
+    // Animal e quantidade
+    const A = a.d, B = b.d, txt = v => String(v ?? "").trim(), kcal = v => v > 0 ? nf(v) + " kcal" : "", mod = v => MODELOS.find(m => m[0] === v)?.[1] || v;
+    diz("Peso do animal", A.peso ? nf(+A.peso, 3) + " kg" : "", B.peso ? nf(+B.peso, 3) + " kg" : ""); diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
+    diz("Energia necessária por dia, por animal", kcal(a.kcal), kcal(b.kcal)); diz("Total por dia, por animal", a.dia, b.dia);
+    diz("Fórmula de energia", mod(A.modelo), mod(B.modelo)); diz("Recomendação de nutrientes", A.recom, B.recom);
+    // Refeições
+    const { par, novas } = pares(A.refeicoes, B.refeicoes), ha = o => [o.prep && "preparo " + o.prep, o.oferta && "oferta " + o.oferta].filter(Boolean).map(t => ", " + t).join(""), quem = (v, k) => { const n = v.its.filter(x => x.grade[k].length).map(x => x.nome); return n.length ? ", com " + lista(n) : ""; };
+    novas.forEach(k => l.push(`${b.rot[k]}: entrou${ha(B.refeicoes[k])}${quem(b, k)}`)); par.forEach((z, k) => { if (z == null) l.push(`${a.rot[k]} de antes: saiu${ha(A.refeicoes[k])}`); });
+    par.forEach((z, k) => {
+      if (z == null) return; const o = A.refeicoes[k], n = B.refeicoes[z], r = b.rot[z];
+      diz(`${r}, preparo`, o.prep, n.prep); diz(`${r}, oferta`, o.oferta, n.oferta); diz(`${r}, vasilhas`, txt(+o.vasilhas || 1), txt(+n.vasilhas || 1));
+      juntos.forEach(([x, y]) => { const p = x.grade[k], q = y.grade[z], v = i => !!i.vespera; if (p.join() !== q.join()) l.push(`${y.nome}, ${r}: ` + (!p.length ? "entrou, " + Manejo.rotDias(q) : !q.length ? "saiu" : `${Manejo.rotDias(p)} para ${Manejo.rotDias(q)}`));
+        const va = v(x.i) && x.i.vespera.includes(k), vb = v(y.i) && y.i.vespera.includes(z); if (va !== vb && p.length && q.length) l.push(`${y.nome}, ${r}: ${vb ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
+    });
+    juntos.forEach(([x, y]) => {
+      const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
+      diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
+      const u = i => i.gUn > 0 ? (y.cat === "Suplementos" ? "medida de " : "unidade de ") + peso(i.gUn, .1) : ""; diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
+      const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
+    });
+    diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
+    [["Nome", "nome"], ["Espécie", "especie"], ["Setor", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => diz(r, txt(A[k]), txt(B[k])));
+    if (!!A.vet !== !!B.vet) l.push(B.vet ? "Está na Veterinária" : "Saiu da Veterinária");
+    if (txt(A.obs) !== txt(B.obs)) l.push(txt(B.obs) ? `Observações: ${curto(txt(B.obs).replace(/\s+/g, " "))}` : "Observações: retiradas");
+    return l;
+  }
+
+  /* ---------- registro, ao liberar ---------- */
+  let motivo = { id: null, t: "" };
+  const campoMotivo = () => el("label", { cls: "c motivo" }, "Motivo da mudança (opcional)", el("input", { "data-f": "motivo", value: motivo.id === D.id ? motivo.t : "", autocomplete: "off", maxlength: 300, placeholder: "Vai para o histórico", oninput: e => motivo = { id: D.id, t: e.target.value } }));
+  // Os campos que a liberação acrescenta à dieta. antes: a versão guardada; fichaAntes: a que estava na bancada.
+  function libera(antes, fichaAntes) {
+    const h = leva(antes), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
+    // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
+    if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push("Quantidades recalculadas com o Banco atual");
+    if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
+    h.ref = resume(D); return h;
+  }
+  const liberou = () => { motivo = { id: null, t: "" }; };
+
+  /* ---------- tela ---------- */
+  let aberto = null, todos = false, editando = null; // aberto: id da dieta com o histórico à vista; editando: { id do registro, texto, nao }
+  // Hoje só o responsável técnico usa o app. Quando houver perfis, é aqui que se confere se a pessoa pode alterar.
+  const podeAlterar = () => true;
+  const VALIDA = /^\d{4}-\d\d-\d\d$/, dia = t => VALIDA.test(t) ? t.split("-").reverse().join("/") : t ? `${t} (data como estava na ficha)` : "Sem data na ficha";
+  // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
+  function registros(d) {
+    const alt = r => ({ ...r, alt: d.alt?.[r.id]?.at(-1) });
+    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, titulo: r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
+    let ult = ""; const velhos = (antigos().registros?.[d.id] || []).map(([data, texto], k) => { if (VALIDA.test(data)) ult = data; return { ordem: ult, k, ...alt({ id: "a" + k, quando: dia(data), duvida: !VALIDA.test(data), texto, antigo: true }) }; });
+    return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k)];
+  }
+  function altera(r, texto, naoValeu) {
+    const id = D.id, igual = texto === r.texto && !naoValeu;
+    if (!trocaNaLista(id, x => { const alt = { ...x.alt }; if (igual) delete alt[r.id]; else alt[r.id] = [...(alt[r.id] || []), { em: new Date().toISOString(), por: Nuvem.quem(), texto, ...(naoValeu && { naoValeu: true }) }]; return [{ ...x, alt, pend: true }]; })) return toast("Não consegui salvar neste navegador.");
+    editando = null; desenha(); toast(igual ? "Registro de volta ao original." : "Registro alterado."); Nuvem.sincronizar();
+  }
+  const linhas = t => t.split("\n").filter(Boolean).map(x => el("div", {}, x));
+  function linha(r) {
+    const a = r.alt, texto = a ? a.texto : r.texto;
+    if (editando?.id === r.id) return el("div", { cls: "reg" }, el("b", {}, r.quando),
+      el("textarea", { "data-f": "regTexto", "aria-label": "Texto do registro", rows: Math.min(8, Math.max(2, editando.texto.split("\n").length)), oninput: e => editando.texto = e.target.value }, editando.texto),
+      el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "regNao", checked: editando.nao, onchange: e => editando.nao = e.target.checked }), "Esta mudança não valeu na prática"),
+      el("div", { cls: "botoes" }, el("button", { cls: "btn pri", "data-f": "regSalva", onclick: () => altera(r, editando.texto.trim(), editando.nao) }, "Salvar alteração"), el("button", { cls: "btn", onclick: () => { editando = null; desenha(); } }, "Cancelar")));
+    return el("div", { cls: "reg" + (a?.naoValeu ? " nao" : "") },
+      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? "Liberada por " + r.por : ""),
+        podeAlterar() ? el("button", { cls: "lnk", "data-f": "reg" + r.id, "aria-label": "Alterar o registro de " + r.quando, onclick: () => { editando = { id: r.id, texto, nao: !!a?.naoValeu }; desenha(); $('[data-f="regTexto"]').focus({ preventScroll: true }); } }, "Alterar") : null),
+      a?.naoValeu ? el("span", { cls: "selo" }, "Não valeu na prática") : null, r.titulo ? el("div", { cls: "regTit" }, r.titulo) : null,
+      el("div", { cls: "regTxt" }, linhas(texto)), r.motivo ? el("div", {}, el("b", {}, "Motivo: "), r.motivo) : null,
+      a ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(a.em)}. `, a.texto !== r.texto ? el("details", {}, el("summary", {}, "Ver o original"), linhas(r.texto || "Sem texto")) : null) : null);
+  }
+  function cartao() {
+    const d = salvas().find(x => x.id === D.id), l = d ? registros(d) : [], ab = aberto === D.id, vistos = todos ? l : l.slice(0, 10), n = l.length;
+    return el("section", { cls: "card historico" }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, el("h2", {}, "Histórico de atualizações"),
+      el("div", { cls: "muted" }, n ? `${n > 1 ? n + " registros" : "1 registro"}. O mais novo: ${l[0].quando}` : "Ainda sem registros. O primeiro entra quando a ficha for liberada para a bancada.")),
+      n ? el("button", { cls: "btn", "data-f": "historico", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : D.id; todos = false; editando = null; desenha(); } }, ab ? "Fechar" : "Ver") : null),
+      ab && n ? el("div", { cls: "regs" }, el("p", { cls: "muted" }, "Só entra o que foi liberado para a bancada. O responsável técnico (RT) pode alterar um registro."), vistos.map(linha),
+        n > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${n})`) : null) : null);
+  }
+  return { cartao, campoMotivo, libera, liberou, leva, comBase, compara, resume,
+    tag: () => antigos().tag, recebe(p, tag) { if (!p?.registros || typeof p.registros !== "object") throw new Error("formato"); if (!guarda.por("antigos", { registros: p.registros, bases: p.bases || {}, tag })) throw new Error("sem espaço"); pedeDesenho(); } };
+})();

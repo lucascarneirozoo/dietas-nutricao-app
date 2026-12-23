@@ -57,7 +57,7 @@ const Marcas = (() => {
   const usam = (p, para) => { const de = p.marcas.filter(m => m !== para); return salvas().filter(d => !d.fora && d.itens.some(i => de.includes(i.alimento))); };
   function aplica(cod, para, ids) {
     const p = tudo().produtos[cod], de = p.marcas.filter(m => m !== para), agora = new Date().toISOString();
-    if (ids.length && !guarda.por("lista", salvas().map(d => ids.includes(d.id) ? { ...trocaAlimento(d, de, para), data: agora, pend: true } : d))) return toast("Não consegui salvar neste navegador. Nada foi trocado.");
+    if (ids.length && !guarda.por("lista", salvas().map(d => ids.includes(d.id) ? { ...trocaAlimento(Historico.comBase(d), de, para), data: agora, pend: true } : d))) return toast("Não consegui salvar neste navegador. Nada foi trocado.");
     if (ids.includes(D.id)) { if (sujo) { D = trocaAlimento(D, de, para); guarda.por("rascunho", D); } else abre(salvas().find(d => d.id === D.id)); }
     grava(cod, x => { x.trocas = [...(x.trocas || []), { data: agora, de: x.uso, para, quem: Nuvem.quem(), dietas: ids.length }].slice(-20); x.uso = para; delete x.falta; });
     toast(ids.length ? `Marca trocada em ${ids.length === 1 ? "1 dieta" : ids.length + " dietas"}.` : "Marca em uso atualizada.");

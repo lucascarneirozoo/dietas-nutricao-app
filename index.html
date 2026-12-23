@@ -163,7 +163,10 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 .centro{max-width:520px;margin:6vh auto;text-align:center}
 @media(max-width:520px){.ref{grid-template-columns:1fr 1fr}main{padding:10px}.card{padding:12px}.item{grid-template-columns:1fr 1fr}header .tit{display:none}.aviso{padding-left:14px}.aviso::before{position:static;margin-right:6px}header{gap:6px}header .btn{padding:0 10px;font-size:14px}#bNuvem{margin-left:auto}#bSalvar{flex-shrink:0}}
 .ficha4 .topo{margin-bottom:0}.ficha4 .situ{font-size:16px;margin:8px 0 0 44px}.ficha4 .botoes{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0 44px}dialog.larga{width:min(860px,calc(100vw - 24px))}
-@media(max-width:520px){.ficha4 .situ,.ficha4 .botoes{margin-left:0}}
+.ficha4 .motivo{margin:14px 0 0 44px;max-width:560px}
+.historico .topo .muted{margin-left:0}.regs{margin-top:10px;display:grid}.regs>p{margin:0 0 6px}.regs>.btn{margin-top:12px;justify-self:start}.reg{border-top:1px solid var(--linha);padding:10px 0;display:grid;gap:4px;font-size:15px}.regCab{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}.regCab .lnk{margin-left:auto;padding:0;min-height:32px;font-size:14px}.regCab .duvida{color:var(--ambar)}.regTit{font-weight:600;color:var(--verde)}.reg .selo{justify-self:start;margin:0}.reg.nao .regTxt{color:var(--cinza);text-decoration:line-through}
+.reg textarea{width:100%;border:1px solid #A9AE9C;border-radius:10px;padding:8px 12px;font:inherit;font-size:16px;color:inherit}.reg .botoes{display:flex;flex-wrap:wrap;gap:10px}.reg details{display:inline}.reg summary{display:inline;cursor:pointer;color:var(--verde);font-weight:600;text-decoration:underline}.reg details[open]{display:block}
+@media(max-width:520px){.ficha4 .situ,.ficha4 .botoes,.ficha4 .motivo{margin-left:0}}
 </style>
 </head>
 <body>
@@ -182,6 +185,7 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 <script src="perfis.js"></script>
 <script src="ficha.js"></script>
 <script src="liberacao.js"></script>
+<script src="historico.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

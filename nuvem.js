@@ -134,7 +134,7 @@ const Nuvem = (() => {
           if (i.name !== nome || i.fora !== fora) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
           i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
         } else i = await graph(tok, `/drives/${drive}/items/${sub.id}:/${encodeURIComponent(nome)}:/content`, corpo);
-        la[d.id] = { ...i, fora }; app.enviada(d.id, d.data, fora, { id: i.id, tag: i.cTag });
+        la[d.id] = { ...i, fora }; app.enviada(d, fora, { id: i.id, tag: i.cTag });
       }
       // 3. o que mudou lá
       for (const [id, i] of Object.entries(la)) {
@@ -148,7 +148,7 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       if (app.lista().some(x => x.pend)) denovo = true;
       await marcas(tok, drive, raiz.id, dentro.find(i => i.file && i.name === ARQ_MARCAS));
-      for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies]]) { // só leitura
+      for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
