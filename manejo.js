@@ -131,7 +131,7 @@ const Manejo = (() => {
       const cabe = Math.min(...x.porcoes.map((p, k) => nv[k] ? p * v[k] * nv[k] / t[k] : Infinity)) / 7, p = cabe > x.idealG && proporcao(x, r, cabe);
       if (p) l.push(bt("sp", `Manter ${porcoes(x.porcoes, i)}${cada(g0)} e subir para ${nf(p[r.itens.indexOf(x)], 1)}% da dieta`, d => poe(d, null, p)));
     }
-    return l.length ? el("div", { cls: "aviso" }, `${nomeItem(i)}: o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)} por dia${D.animais > 1 ? ` para os ${D.animais} animais` : ""}, mas o arredondamento dá ${media(x.pesadoG)}. `, l) : null;
+    return l.length ? aviso(`${nomeItem(i)}: ${atual >= 2 ? nf(1 + atual) + " vezes o ideal" : nf(atual * 100) + "% acima do ideal"}`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${media(x.pesadoG)} por dia`), ` ${D.animais > 1 ? `para os ${D.animais} animais ` : ""}e o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)}.`, l) : null;
   }
 
   /* ---------- mudanças, sempre com desfazer ---------- */
@@ -235,10 +235,10 @@ const Manejo = (() => {
     const fora = foraDeOrdem(), refs = D.refeicoes.map((o, k) => {
       const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), faltam = l.filter(x => !vezes(x.item)[k]);
       return el("div", { cls: "rf " + (o.tipo || "") + (fora[k] ? " desordem" : "") },
-        el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? el("small", { cls: "fora" }, "⚠ " + fora[k]) : null),
+        el("div", { cls: "cabeca" }, el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? el("small", { cls: "fora" }, fora[k]) : null),
         el("div", { cls: "ref" },
           hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
-          so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕")),
+          so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕"))),
         el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
           el("div", { cls: "nm cab" }, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), DIAS.map(d => el("div", { cls: "en cab" }, d)),
           dentro.map(x => {
@@ -250,10 +250,10 @@ const Manejo = (() => {
               TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${longo(k)}` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); }), aberto ? painel(x, k) : null];
           }),
           dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
-        faltam.length ? el("div", { cls: "chips" }, faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
+        faltam.length ? el("div", { cls: "chips poe" }, el("span", {}, "Incluir"), faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
     });
     visto = { id: D.id, t: novo };
-    return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "lnk", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
+    return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "btn", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
       energiaDoDia(l, TODOS.map(d => en.reduce((s, e) => s + e[d], 0)), linhaEn)];
   }
   // Energia do item em cada dia, em % da necessidade: { v: total, sep: a parte em enriquecimento e condicionamento }.
@@ -285,7 +285,7 @@ const Manejo = (() => {
     };
     const sep = TODOS.map(d => its.reduce((s, o) => s + o.sep[d], 0)), tipos = Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t)), muito = sep.some(passa);
     cx.append(...[el("div", { cls: "nm cab" }), DIAS.map(d => el("div", { cls: "en cab" }, d)), linhaEn("Energia do dia", total, "forte"),
-      sep.some(e => e >= .05) ? [el("div", { cls: "nm sepa" }, el("i", { cls: "listra" }), el("span", {}, lista(tipos.map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t])), muito ? el("small", {}, `⚠ acima de ${LIMITE}% da energia`) : null)), sep.map(e => el("div", { cls: "en sepa" + (passa(e) ? " muito" : "") }, pc(e)))] : null,
+      sep.some(e => e >= .05) ? [el("div", { cls: "nm sepa" }, el("i", { cls: "listra" }), el("span", {}, lista(tipos.map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t])), muito ? el("small", {}, `acima de ${LIMITE}% da energia`) : null)), sep.map(e => el("div", { cls: "en sepa" + (passa(e) ? " muito" : "") }, pc(e)))] : null,
       el("div", { cls: "nm aux cem", style: `margin-top:${(1 - 100 / alt) * H}px` }, el("i"), el("span", {}, "100%")),
       TODOS.map(d => el("div", { cls: "coluna", "aria-hidden": "true", style: `height:${H}px;--cem:${100 / alt * 100}%` }, el("div", {}, coluna(d)))),
       its.map(o => [el("div", { cls: "nm parteEn", ...liga(o) }, el("i", { style: tinta(o.cor) }, String(o.n)), el("span", {}, nomeItem(o.x.item))), o.v.map(e => el("div", { cls: "en parteEn", "data-n": o.n }, pc(e)))])].flat(Infinity).filter(Boolean));
@@ -305,9 +305,9 @@ const Manejo = (() => {
   function cartao(r) {
     if (!r) return null;
     const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
-    return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, el("h2", {}, "3. Manejo alimentar"), D.refeicoes.length > 1 ? el("button", { cls: "btn", "data-f": "ordena", onclick: ordenaPreparo }, "Ordenar pelo preparo") : null),
+    return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, tituloEtapa(3, "Manejo alimentar"), D.refeicoes.length > 1 ? el("button", { cls: "btn", "data-f": "ordena", onclick: ordenaPreparo }, "Ordenar pelo preparo") : null),
       quadro(l),
-      el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
+      el("h3", { cls: "sec" }, "Forma de preparo e unidades"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
         l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeItem(i)),
           el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Forma de preparo de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
@@ -318,7 +318,7 @@ const Manejo = (() => {
   function resumoEtapa(r) {
     const q = separada(r).filter(passa).length;
     const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
-    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", p && (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", q && `preparo separado acima de ${LIMITE}% da energia em ${q > 1 ? q + " dias" : "1 dia"}`] };
+    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% da energia em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
   }
   return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
 })();

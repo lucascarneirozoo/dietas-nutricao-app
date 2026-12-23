@@ -122,7 +122,7 @@ const Marcas = (() => {
   function aviso(i) {
     const p = doAlimento(i.alimento);
     if (!p?.uso || p.uso === i.alimento || !ALIM[p.uso]) return null;
-    return el("div", { cls: "aviso" }, `${p.nome}: a marca em uso é ${p.uso}, e esta dieta está com ${i.alimento}. `, el("button", { onclick: () => mudou(() => D = trocaAlimento(D, [i.alimento], p.uso)) }, "Trocar nesta dieta"));
+    return el("div", { cls: "aviso", "data-curto": `${p.nome}: marca diferente da em uso` }, `${p.nome}: a marca em uso é ${p.uso}, e esta dieta está com ${i.alimento}. `, el("button", { onclick: () => mudou(() => D = trocaAlimento(D, [i.alimento], p.uso)) }, "Trocar nesta dieta"));
   }
   const rotulo = a => { const p = doAlimento(a); return p?.uso ? p.uso === a ? " · marca em uso" : " · fora de uso" : ""; };
   return { tela, aviso, rotulo, conteudo, junta, enviado, pend: () => !!tudo().pend, tag: () => tudo().tag };

@@ -43,6 +43,7 @@ const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "R
 /* ---------- dieta ---------- */
 const nova = () => ({ id: Date.now().toString(36), nome: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
+let atTodos = false; // lista Atenção inteira
 let fechadas = {}; // etapas que o formulador fechou com o Pronto: { dieta, manejo }
 const energiaBase = () => { const t = TAXA[D.taxa]; return t && +D.peso > 0 ? Motor.requerimento(t, +D.peso, +D.tmb) : 0; };
 const energia = () => +D.kcalFixa > 0 ? +D.kcalFixa : energiaBase() * (1 + D.ajuste / 100);
@@ -82,9 +83,11 @@ function desenha() {
   const m = $("#tela");
   $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
-  m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " (não salva)" : "");
+  m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
   const r = calcula();
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", cartaoDieta(r), resumoDieta(r)), etapa("manejo", Manejo.cartao(r), Manejo.resumoEtapa(r))), el("div", { cls: "card fixo" }, resultado(r)));
+  const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
+  const pontos = !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm)), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -94,6 +97,11 @@ function desenha() {
 const campo = (rot, f, val, por, extra = {}) => el("label", { cls: "c" }, rot, el("input", { "data-f": f, value: val, inputmode: "decimal", autocomplete: "off", onchange: e => mudou(() => por(e.target.value)), ...extra }));
 const escolha = (rot, f, val, vazio, abre) => el("label", { cls: "c larga" }, rot, el("button", { cls: "sel" + (val ? "" : " vazio"), "data-f": f, type: "button", onclick: abre }, val || vazio));
 const lista = (rot, f, ops, val, por) => el("label", { cls: "c" }, rot, el("select", { "data-f": f, onchange: e => mudou(() => por(e.target.value)) }, ops.map(([v, t]) => el("option", { value: v, selected: String(v) === String(val) }, t))));
+
+// Título de uma etapa: o número em destaque e o nome.
+const tituloEtapa = (n, t) => el("h2", { cls: "etapa" }, el("span", { cls: "num" }, String(n)), " " + t);
+// Aviso: bloco que não passa despercebido. "curto" é o que aparece na lista Atenção do Resultado.
+const aviso = (curto, ...f) => el("div", { cls: "aviso", "data-curto": curto }, ...f);
 
 function telaBanco() {
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => carregaBanco(e.target.files[0]) });
@@ -111,11 +119,11 @@ async function carregaBanco(arq) {
 function cartaoAnimal() {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, el("div", { cls: "topo", style: "margin:0" },
-    el("div", { style: "flex:1" }, el("h2", {}, D.nome || "Animal"), D.setor || D.recinto ? el("div", { cls: "muted" }, [D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
+    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), D.setor || D.recinto ? el("div", { cls: "muted" }, [D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
-  return el("section", { cls: "card" }, el("div", { cls: "topo" }, el("h2", {}, "1. Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
+  return el("section", { cls: "card" }, el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
     el("div", { cls: "campos animal" },
       meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
       meia(campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" })),
@@ -135,27 +143,28 @@ function etapa(k, card, { t, falta }) {
   if (!card || !D.itens.length) return card;
   const bt = (rot, f) => el("button", { cls: "btn", "data-f": "abre" + k, onclick: () => { fechadas[k] = f; desenha(); } }, rot);
   if (!fechadas[k]) { card.querySelector(".topo").append(bt("Pronto", true)); return card; }
-  const n = card.querySelectorAll(".aviso").length, avisos = [...falta, n && (n > 1 ? n + " avisos" : "1 aviso")].filter(Boolean);
-  return el("section", { cls: "card " + k }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, el("h2", {}, card.querySelector("h2").textContent), el("div", { cls: "muted" }, t), avisos.length ? el("div", { cls: "pende" }, "⚠ " + avisos.join(" · ")) : null), bt("Alterar", false)));
+  const avisos = [...falta.map(x => x.t), ...[...card.querySelectorAll(".aviso")].map(a => a.dataset.curto)];
+  return el("section", { cls: `card ${k} ${avisos.length ? "pendente" : ""}` }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, card.querySelector("h2").cloneNode(true), el("div", { cls: "muted" }, t), avisos.length ? el("div", { cls: "pende" }, avisos.map(a => el("div", {}, a))) : null), bt("Alterar", false)));
 }
+const faltaPara100 = () => +(100 - +soma(D.itens).toFixed(1)).toFixed(1); // a conta com o total como aparece na tela
 const faltaTotal = d => d > 0.05 ? `, faltam ${nf(d, 1)}%` : d < -0.05 ? `, passou ${nf(-d, 1)}%` : "";
 function resumoDieta(r) {
-  const tot = soma(D.itens), d = faltaTotal(+(100 - tot).toFixed(2));
-  return { t: CATS.filter(c => itensDe(c.id).length).map(c => `${c.nome} ${nf(soma(itensDe(c.id)), 1)}%`).join(" · ") + (r ? ` · ${Manejo.media(r.pesado / (+D.animais || 1))} por dia${D.animais > 1 ? ", por animal" : ""}` : ""), falta: [d && `Total ${nf(tot, 1)}%${d}`] };
+  const tot = soma(D.itens), d = faltaTotal(faltaPara100());
+  return { t: CATS.filter(c => itensDe(c.id).length).map(c => { const s = soma(itensDe(c.id)); return `${c.nome} ${nf(s, s < 1 ? 2 : 1)}%`; }).join(" · ") + (r ? ` · ${Manejo.media(r.pesado / (+D.animais || 1))} por dia${D.animais > 1 ? ", por animal" : ""}` : ""), falta: d ? [{ t: `Total ${nf(tot, 1)}%${d}`, s: ".soma" }] : [] };
 }
 function cartaoDieta(r) {
   const tot = soma(D.itens), usadas = CATS.filter(c => itensDe(c.id).length), livres = CATS.filter(c => !itensDe(c.id).length && Object.values(ALIM).some(a => a["Grupo alimentar"] === c.id));
   const fora = D.itens.filter(i => !ALIM[i.alimento]);
-  const falta = +(100 - tot).toFixed(2);
+  const falta = faltaPara100();
   const boa = r ? precisaoBoa(r) : D.precisao, sug = Perfis.sugeridas(), vistas = livres.filter(c => maisCats || !sug || sug.has(c.id));
-  return el("section", { cls: "card" }, el("div", { cls: "topo" }, el("h2", {}, "2. Dieta"),
+  return el("section", { cls: "card dieta" }, el("div", { cls: "topo" }, tituloEtapa(2, "Dieta"),
     el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px" }, "Pesar de", el("select", { cls: "sel", style: "width:auto;margin:0", "data-f": "prec", onchange: e => mudou(() => D.precisao = +e.target.value) }, PREC.map(p => el("option", { value: p, selected: p === D.precisao }, `${rotP(p)} em ${rotP(p)}`))))),
-    boa < D.precisao ? el("div", { cls: "aviso", style: "margin:0 0 8px" }, `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
+    boa < D.precisao ? aviso("Precisão da balança ruim para esta dieta", `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
     r ? el("div", { cls: "muted pordia" }, D.animais > 1 ? "Média por dia, por animal" : "Média por dia") : null,
     usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
-    fora.length ? el("div", { cls: "aviso" }, "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
+    fora.length ? aviso("Alimento fora do Banco", "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
     usadas.length ? el("div", { style: "margin-top:10px" }, el("div", { cls: "barra", "aria-hidden": "true" }, usadas.map(c => el("i", { style: `width:${Math.min(100, soma(itensDe(c.id)) * 100 / Math.max(100, tot))}%;background:${c.cor}` }))),
-      el("div", { cls: "soma" }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"))) : null,
+      el("div", { cls: "soma" + (Math.abs(falta) > 0.05 ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"))) : null,
     livres.length ? [el("div", { cls: "muted", style: "margin-top:14px" }, "Adicionar"), el("div", { cls: "chips" }, vistas.map(c => el("button", { onclick: () => novaCat(c) }, "+ " + c.nome)),
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
 }
@@ -178,11 +187,11 @@ function linhaCat(c, r, calado) {
   const avisos = l.map(Marcas.aviso);
   rs.forEach(x => {
     if (!calado || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
-    if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(el("div", { cls: "aviso" }, `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
+    if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(aviso(x.item.alimento + ": sem energia no Banco", `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
   });
-  if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(el("div", { cls: "aviso" }, `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
+  if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(aviso(`${c.nome}: média acima de 20% da dieta`, `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
   return el("div", { cls: "cat", style: "--cor:" + c.cor }, el("div", { cls: "lin" },
-    el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", {}, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
+    el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", { cls: l.length > 1 ? "" : "um" }, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
     pct(c.nome, c.id, s, () => passo(-1), () => passo(1), v => mudaCat(c.id, v)),
     el("div", { cls: "g" }, r ? Manejo.media(g / an) : "–", l.length === 1 ? seta(l[0]) : null)),
     l.length > 1 && l.map((i, k) => { const x = rs.find(q => q.item === i), n = i.alimento === c.media ? "Média" : i.alimento, f = c.id + "_" + k, vai = d => () => mudou(() => i.inc = anda(+i.inc || 0, d));
@@ -195,18 +204,30 @@ function linhaCat(c, r, calado) {
     }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => D.itens.push({ alimento: v, inc: 0, come: 100 })) }, "+ Outro alimento em " + c.nome.toLowerCase())));
 }
 
-function resultado(r) {
+const estaBaixo = (r, n) => refNut(n) > 0 && r.nutriente(n.col) < refNut(n) * .995;
+function nutsBaixos(r) {
+  const l = r ? NUTS.filter(n => D.nuts.includes(n.col) && estaBaixo(r, n)) : [];
+  return l.length ? [{ k: "fixo", s: ".falta1", t: l.length > 1 ? l.length + " nutrientes abaixo do recomendado" : l[0].nome + " abaixo do recomendado" }] : [];
+}
+// Tudo o que pede atenção, sempre à vista ao lado. Um toque abre a etapa e mostra o lugar.
+function atencao(pontos) {
+  if (!pontos.length) return null;
+  const vai = p => () => { fechadas[p.k] = false; desenha(); const a = document.querySelectorAll(`.${p.k} ${p.s}`)[p.n || 0]; if (!a) return; a.scrollIntoView({ block: "center" }); a.classList.add("pisca"); setTimeout(() => a.classList.remove("pisca"), 1600); };
+  const cabem = atTodos || pontos.length <= 8 ? pontos : pontos.slice(0, 7), mais = pontos.length - cabem.length;
+  return el("div", { cls: "atencao" }, el("b", {}, `Atenção: ${pontos.length > 1 ? pontos.length + " pontos" : "1 ponto"} para conferir`), el("ul", {}, cabem.map((p, n) => el("li", {}, el("button", { "data-f": "ponto" + n, onclick: vai(p) }, p.t))), mais ? el("li", {}, el("button", { "data-f": "pontosMais", onclick: () => { atTodos = true; desenha(); } }, el("b", {}, `Mostrar mais ${mais}`))) : null));
+}
+function resultado(r, pontos) {
   const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"));
-  if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta.")];
+  if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta."), atencao(pontos)];
   const at = r.kcal / energia() * 100, an = +D.animais || 1;
-  return [cab, el("div", { cls: "ener" }, el("div", {}, el("span", { cls: "muted" }, (r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia") + (an > 1 ? ", por animal" : "")), el("b", {}, Manejo.media(r.pesado / an)), an > 1 && el("span", { cls: "muted" }, `${Manejo.media(r.pesado)} para os ${an}`)),
-    el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), el("span", { cls: "muted" }, `${nf(r.kcal)} de ${nf(energia())} kcal`))),
-    el("div", { cls: "muted" }, `Consumo de matéria seca: ${nf(r.msPV * 100, 2)}% do peso. Valores já arredondados para cima.`),
+  return [cab, atencao(pontos), el("div", { cls: "ener" }, el("div", {}, el("span", { cls: "muted" }, (r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia") + (an > 1 ? ", por animal" : "")), el("b", {}, Manejo.media(r.pesado / an)), an > 1 && el("span", { cls: "muted" }, `${Manejo.media(r.pesado)} para os ${an}`)),
+    el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), el("span", { cls: "muted" }, `${nf(r.kcal)} de ${nf(energia())} kcal`), at < 99.5 ? el("span", { cls: "selo ruim" }, `Faltam ${nf(100 - at, 1)}% da energia`) : at > 110 ? el("span", { cls: "selo" }, `Passa ${nf(at - 100)}% da necessidade`) : null)),
+    el("div", { cls: "muted" }, `Consumo de matéria seca: ${nf(r.msPV * 100, 2)}% do peso.`),
     el("div", { cls: "topo", style: "margin:14px 0 4px" }, el("h2", { style: "font-size:16px" }, "Nutrientes"), el("button", { cls: "btn", "data-f": "nuts", onclick: escolheNuts }, "Escolher")),
     !D.recom && el("div", { cls: "muted" }, "Sem recomendação escolhida: aparece só o teor."),
     NUTS.filter(n => D.nuts.includes(n.col)).map(n => {
-      const v = r.nutriente(n.col), base = n.un === "%" ? " (%MS)" : /\/k?g$/.test(n.un) ? ` (${n.un.trim()} MS)` : "", ref = refNut(n), dg = x => nf(x, x >= 100 ? 0 : x >= 10 ? 1 : 2), baixo = ref > 0 && v < ref * .995, ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col);
-      return [el("button", { cls: "nut", "aria-expanded": String(ab), "data-f": "n" + n.col, onclick: () => { nutAberto = ab ? null : n.col; desenha(); } }, el("span", {}, n.nome + (sm ? base : "")), el("b", {}, dg(v) + n.un), el("small", {}, ref ? "Recomendado " + dg(ref) + n.un : D.recom ? "Sem recomendação" : ""), el("small", { cls: baixo ? "baixo" : "" }, !ref ? "" : /Ca\/P|EM\/PB/.test(n.col) ? "" : baixo ? falta(v, ref, n.un) : `${nf(v / ref * 100)}% do recomendado`)),
+      const v = r.nutriente(n.col), base = n.un === "%" ? " (%MS)" : /\/k?g$/.test(n.un) ? ` (${n.un.trim()} MS)` : "", ref = refNut(n), dg = x => nf(x, x >= 100 ? 0 : x >= 10 ? 1 : 2), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col);
+      return [el("button", { cls: "nut" + (baixo ? " falta1" : ""), "aria-expanded": String(ab), "data-f": "n" + n.col, onclick: () => { nutAberto = ab ? null : n.col; desenha(); } }, el("span", {}, n.nome, sm && base ? el("i", { cls: "base" }, base) : null), el("b", {}, dg(v) + n.un), el("small", {}, ref ? "Recomendado " + dg(ref) + n.un : D.recom ? "Sem recomendação" : ""), el("small", { cls: baixo ? "baixo" : "" }, !ref ? "" : /Ca\/P|EM\/PB/.test(n.col) ? "" : baixo ? falta(v, ref, n.un) : `${nf(v / ref * 100)}% do recomendado`)),
         ab && sm && fontes(r, n, v, ref)];
     })];
 }
@@ -248,7 +269,7 @@ function salvar() {
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
   sujo = false; guarda.por("rascunho", D); desenha(); toast(Nuvem.conectado() ? (navigator.onLine ? "Dieta salva." : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar();
 }
-function abre(d) { D = Manejo.normaliza({ ...nova(), ...structuredClone(d) }); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
+function abre(d) { D = Manejo.normaliza({ ...nova(), ...structuredClone(d) }); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; atTodos = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
 function verLista() {
   const l = salvas(), sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
