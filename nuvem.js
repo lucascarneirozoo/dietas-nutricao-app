@@ -159,6 +159,7 @@ const Nuvem = (() => {
       }
       // 4. o que foi apagado lá
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
+      app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
       await marcas(tok, drive, raiz.id, dentro.find(i => i.file && i.name === ARQ_MARCAS));
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura

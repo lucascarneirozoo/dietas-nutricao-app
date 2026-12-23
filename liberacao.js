@@ -9,6 +9,19 @@ const Liberacao = (() => {
     const antes = D.ficha; D.ficha = { ...Ficha.monta(r), elaborada: elaboradaEm(), liberada: new Date().toISOString() };
     if (salvar(`Ficha liberada para a bancada ${D.bancada}.`, Historico.libera(salvas().find(x => x.id === D.id), antes))) Historico.liberou(); else { if (antes) D.ficha = antes; else delete D.ficha; desenha(); }
   }
+  // Dieta já liberada, de antes de os volumosos virem marcados para o tratador: tira só eles da ficha que está na bancada.
+  // O resto da ficha não muda, nem recebe o que foi salvo na dieta e ainda não liberado. Devolve a dieta nova, ou nada se não há o que fazer.
+  function poeTratador(d, guardar) {
+    if (d.fora || !d.ficha || d.volumosoVisto || !Object.keys(ALIM).length || !Manejo.temVolumoso(d)) return null;
+    const n = structuredClone(d), saiu = new Set();
+    n.itens.forEach(Manejo.doTratador); n.volumosoVisto = true;
+    n.ficha.refeicoes = n.ficha.refeicoes.flatMap(({ vesp, itens, ...o }) => {
+      const fica = itens.filter(i => !Manejo.volumoso(i.nome) || !saiu.add(i.nome));
+      return fica.length ? [{ ...o, ...(fica.every(i => i.ant) && { vesp: 1 }), itens: fica }] : [];
+    });
+    if (!guardar) return n;
+    return { ...Historico.poeTratador(n, [...saiu]), pend: true };
+  }
   function retira() { const b = D.ficha.bancada; delete D.ficha; salvar(`A bancada ${b} não vê mais esta ficha.`); }
   function ver(f) {
     const d = janela(f.liberada ? "Ficha de preparo" : "Ficha de preparo: prévia", null, el("div", { cls: "corpo" }, f.liberada ? el("button", { cls: "btn pri", style: "margin:10px 0", onclick: () => Ficha.imprime([f]) }, "Imprimir") : el("p", { cls: "muted" }, "A bancada só recebe depois que você liberar."), Ficha.folha(f)));
@@ -26,5 +39,5 @@ const Liberacao = (() => {
         (f && !novo ? f : agora).refeicoes.length ? bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })) : null,
         f && !D.fora ? bt("Retirar da bancada", "retiraFicha", retira) : null));
   }
-  return { cartao, mudou };
+  return { cartao, mudou, poeTratador };
 })();
