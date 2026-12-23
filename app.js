@@ -124,6 +124,7 @@ function desenha() {
   const m = $("#tela");
   $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
+  Manejo.marcaRacoes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
   const r = calcula(); base = versaoSalva(r);
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
@@ -145,7 +146,12 @@ const lista = (rot, f, ops, val, por) => el("label", { cls: "c" }, rot, el("sele
 const tituloEtapa = (n, t) => el("h2", { cls: "etapa" }, el("span", { cls: "num" }, String(n)), " " + t);
 // Aviso: bloco que não passa despercebido. "curto" é o que aparece na lista de pontos do Resultado; "breve", o que cabe em uma linha ao lado do título.
 // "chave" identifica o aviso para o Ciente.
-const aviso = (chave, curto, breve, ...f) => jaViu(chave) ? null : el("div", { cls: "aviso", "data-chave": chave, "data-curto": curto, "data-breve": breve }, ...f, " ", bCiente(chave));
+// O Ciente fica ao lado do botão do aviso. Quando há várias opções, uma por linha, ele vem depois delas.
+function aviso(chave, curto, breve, ...f) {
+  if (jaViu(chave)) return null;
+  const a = el("div", { cls: "aviso", "data-chave": chave, "data-curto": curto, "data-breve": breve }, ...f), l = a.querySelectorAll(":scope > div");
+  (l.length === 1 && l[0].children.length === 1 ? l[0] : a).append(" ", bCiente(chave)); return a;
+}
 // Ciente: o formulador viu o aviso e decidiu seguir assim. Vale até sair da dieta; não é gravado nem conta como mudança.
 let cientes = new Set();
 const jaViu = chave => cientes.has(chave);
@@ -251,10 +257,11 @@ function cartaoDieta(r) {
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
 }
 const rotP = p => p >= 1000 ? p / 1000 + " kg" : p + " g";
+const poeItem = (alimento, inc) => D.itens.push(Manejo.racaoNaVespera({ alimento, inc, come: 100 }));
 function novaCat(c) {
   const inc = Math.max(0, Math.min(10, +(100 - soma(D.itens)).toFixed(2)));
-  if (c.media && ALIM[c.media]) return mudou(() => D.itens.push({ alimento: c.media, inc, come: 100 }));
-  pegaAlimento(c, v => D.itens.push({ alimento: v, inc, come: 100 }));
+  if (c.media && ALIM[c.media]) return mudou(() => poeItem(c.media, inc));
+  pegaAlimento(c, v => poeItem(v, inc));
 }
 const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
 function linhaCat(c, r, calado) {
@@ -289,7 +296,7 @@ function linhaCat(c, r, calado) {
       return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "revisto"].forEach(k => delete i[k]); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
         campo("Quanto ele come (%)", "come" + f, i.come || 100, v => i.come = Math.min(100, Math.max(1, lerNum(v) || 100))),
         lista("Pesar de", "pr" + f, [["", "Igual ao geral"], ...PREC.map(p => [p, rotP(p)])], i.precisao || "", v => i.precisao = +v || null));
-    }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => D.itens.push({ alimento: v, inc: 0, come: 100 })) }, "+ Outro alimento em " + c.nome.toLowerCase())));
+    }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => poeItem(v, 0)) }, "+ Outro alimento em " + c.nome.toLowerCase())));
 }
 
 const estaBaixo = (r, n) => refNut(n) > 0 && r.nutriente(n.col) < refNut(n) * .995;
@@ -365,7 +372,7 @@ function escolheNuts() {
 const renomeia = d => ({ ...d, itens: d.itens.map(i => ({ ...i, alimento: nomeAtual(i.alimento) })) }); // a ficha já liberada não muda
 const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
-const arruma = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) });
+const arruma = d => Manejo.marcaRacoes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
 const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
 // Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
 const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
@@ -459,7 +466,7 @@ function verLista(busca = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus({ preventScroll: true });
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
