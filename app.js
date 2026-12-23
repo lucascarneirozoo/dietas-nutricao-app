@@ -8,7 +8,6 @@ const el = (t, a = {}, ...f) => {
 const nf = (v, d = 0) => v.toLocaleString("pt-BR", { maximumFractionDigits: d });
 const lerNum = t => { const s = String(t).trim(), n = parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return isFinite(n) ? n : 0; };
 const peso = (g, p) => g >= 1000 ? nf(g / 1000, 3) + " kg" : nf(g, p && p < 1 ? 2 : 0) + " g";
-const aprox = g => g >= 1000 ? nf(g / 1000, 1) + " kg" : nf(g) + " g";
 function toast(t, desfaz) {
   const x = $("#toast"), some = () => x.classList.add("hidden"); x.replaceChildren(t, ...(desfaz ? [el("button", { onclick: () => { some(); desfaz(); } }, "Desfazer")] : []));
   x.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(some, desfaz ? 8000 : 3500);
@@ -60,7 +59,7 @@ const itensDe = c => D.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] =
 const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
   const it = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento]);
-  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), gUn: i.gUn || 0 })) }, ALIM) : null;
+  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: i.gUn || 0 })) }, ALIM) : null;
   if (r) r.itens.forEach((x, k) => x.item = it[k]);
   return r;
 };
@@ -135,6 +134,7 @@ function cartaoDieta(r) {
   return el("section", { cls: "card" }, el("div", { cls: "topo" }, el("h2", {}, "2. Dieta"),
     el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px" }, "Pesar de", el("select", { cls: "sel", style: "width:auto;margin:0", "data-f": "prec", onchange: e => mudou(() => D.precisao = +e.target.value) }, PREC.map(p => el("option", { value: p, selected: p === D.precisao }, `${rotP(p)} em ${rotP(p)}`))))),
     boa < D.precisao ? el("div", { cls: "aviso", style: "margin:0 0 8px" }, `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
+    r ? el("div", { cls: "muted pordia" }, D.animais > 1 ? "Média por dia, por animal" : "Média por dia") : null,
     usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
     fora.length ? el("div", { cls: "aviso" }, "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
     usadas.length ? el("div", { style: "margin-top:10px" }, el("div", { cls: "barra", "aria-hidden": "true" }, usadas.map(c => el("i", { style: `width:${Math.min(100, soma(itensDe(c.id)) * 100 / Math.max(100, tot))}%;background:${c.cor}` }))),
@@ -151,7 +151,7 @@ function novaCat(c) {
 const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
 function linhaCat(c, r, calado) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
-  const g = rs.reduce((t, x) => t + x.pesadoG, 0), alguns = l.some(i => Manejo.dias(i).length < 7), soMedia = l.length === 1 && l[0].alimento === c.media;
+  const g = rs.reduce((t, x) => t + x.pesadoG, 0), an = +D.animais || 1, soMedia = l.length === 1 && l[0].alimento === c.media;
   const anda = (v, d) => +Math.min(100, Math.max(0, v + d * (v < 1 || v === 1 && d < 0 ? .1 : 1))).toFixed(4); // 1 ponto por clique; abaixo de 1%, 0,1
   const passo = d => mudou(() => mudaCat(c.id, anda(soma(itensDe(c.id)), d)));
   // Com um nutriente aberto no Resultado: o que acontece com ele se este alimento aumentar.
@@ -167,12 +167,12 @@ function linhaCat(c, r, calado) {
   return el("div", { cls: "cat", style: "--cor:" + c.cor }, el("div", { cls: "lin" },
     el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", {}, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
     pct(c.nome, c.id, s, () => passo(-1), () => passo(1), v => mudaCat(c.id, v)),
-    el("div", { cls: "g" }, r ? alguns ? Manejo.media(g) : peso(g) : "–", r && alguns ? el("small", {}, "média por dia") : null, r && D.animais > 1 ? el("small", {}, "para " + D.animais) : null, l.length === 1 ? seta(l[0]) : null)),
+    el("div", { cls: "g" }, r ? Manejo.media(g / an) : "–", l.length === 1 ? seta(l[0]) : null)),
     l.length > 1 && l.map((i, k) => { const x = rs.find(q => q.item === i), n = i.alimento === c.media ? "Média" : i.alimento, f = c.id + "_" + k, vai = d => () => mudou(() => i.inc = anda(+i.inc || 0, d));
-      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG) : "–"))); }),
+      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–"))); }),
     avisos, ab && el("div", { cls: "det" }, l.map((i, k) => {
       const x = rs.find(q => q.item === i), f = c.id + k;
-      return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; delete i.gUn; }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
+      return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "ciente"].forEach(k => delete i[k]); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
         campo("Quanto ele come (%)", "come" + f, i.come || 100, v => i.come = Math.min(100, Math.max(1, lerNum(v) || 100))),
         lista("Pesar de", "pr" + f, [["", "Igual ao geral"], ...PREC.map(p => [p, rotP(p)])], i.precisao || "", v => i.precisao = +v || null));
     }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => D.itens.push({ alimento: v, inc: 0, come: 100 })) }, "+ Outro alimento em " + c.nome.toLowerCase())));
@@ -182,7 +182,7 @@ function resultado(r) {
   const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"));
   if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e como o animal digere." : "Escolha as categorias da dieta.")];
   const at = r.kcal / energia() * 100, an = +D.animais || 1;
-  return [cab, el("div", { cls: "ener" }, el("div", {}, el("span", { cls: "muted" }, (r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia") + (an > 1 ? `, para ${an} animais` : "")), el("b", {}, r.pesado >= 1000 ? peso(Math.round(r.pesado)) : peso(r.pesado)), an > 1 && el("span", { cls: "muted" }, "cerca de " + aprox(r.pesado / an) + " cada")),
+  return [cab, el("div", { cls: "ener" }, el("div", {}, el("span", { cls: "muted" }, (r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia") + (an > 1 ? ", por animal" : "")), el("b", {}, Manejo.media(r.pesado / an)), an > 1 && el("span", { cls: "muted" }, `${Manejo.media(r.pesado)} para os ${an}`)),
     el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), el("span", { cls: "muted" }, `${nf(r.kcal)} de ${nf(energia())} kcal`))),
     el("div", { cls: "muted" }, `Consumo de matéria seca: ${nf(r.msPV * 100, 2)}% do peso. Valores já arredondados para cima.`),
     el("div", { cls: "topo", style: "margin:14px 0 4px" }, el("h2", { style: "font-size:16px" }, "Nutrientes"), el("button", { cls: "btn", "data-f": "nuts", onclick: escolheNuts }, "Escolher")),
