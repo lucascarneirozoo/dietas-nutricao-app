@@ -23,6 +23,7 @@ header .tit{flex:1;font-weight:700;color:var(--verde);line-height:1.15}
 main{max-width:1180px;margin:0 auto;padding:16px;display:grid;gap:16px}
 @media(min-width:900px){main.duas{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}.fixo{position:sticky;top:72px;max-height:calc(100vh - 84px);overflow:auto}}
 .col{display:grid;gap:16px}
+@media(max-width:899px){.duas .col{display:contents}.duas .manejo{order:2}.duas .fixo{order:1}}
 .card{background:#fff;border:1px solid var(--linha);border-radius:14px;padding:16px}
 h2{font-size:18px;margin:0;color:var(--verde)}
 .topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
@@ -85,6 +86,19 @@ dialog .corpo{padding:4px 16px 16px}
 .troca{align-items:flex-start;border-bottom:1px solid var(--linha);padding:10px 0}.troca input{flex:none;margin:0}
 .marca small.baixo,.troca small.baixo{color:var(--erro);font-weight:700}
 h3{font-size:15px;margin:14px 0 2px;color:var(--oliva)}
+.mj{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;border:0;border-top:1px solid var(--linha);background:none;padding:10px 0;min-height:52px;text-align:left}
+.mj b:last-of-type{text-align:right;font-variant-numeric:tabular-nums}.mj small{grid-column:1/-1;color:var(--cinza);font-size:14px}
+.tog{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.tog button{min-width:44px;min-height:44px;padding:0 8px;border:1px solid #A9AE9C;border-radius:10px;background:#fff;font-size:15px}
+.tog button[aria-pressed=true]{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:700}
+.rot{font-size:14px;font-weight:600}
+.ref{display:grid;grid-template-columns:34px 1fr 1fr 44px;gap:8px;align-items:end;margin-top:8px}.ref>b{align-self:center;padding-top:20px}
+textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;border-radius:10px;padding:10px 12px;font:inherit}
+.rolar{overflow-x:auto;margin-top:8px}
+.sem{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.sem th,.sem td{padding:6px 4px;border-bottom:1px solid var(--linha);text-align:right;white-space:nowrap}
+.sem th:first-child,.sem td:first-child{text-align:left;white-space:normal;min-width:104px}
+.sem th{color:var(--cinza)}.sem .tot td{font-weight:700;border-bottom:0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw}
 .centro{max-width:520px;margin:6vh auto;text-align:center}
 @media(max-width:520px){main{padding:10px}.card{padding:12px}.lin{grid-template-columns:minmax(0,1fr) auto 72px;gap:6px}.pct{grid-template-columns:36px 50px 36px}.item{grid-template-columns:1fr 1fr}header .tit{display:none}header{gap:6px}header .btn{padding:0 10px;font-size:14px}#bNuvem{margin-left:auto}#bSalvar{flex-shrink:0}}
@@ -101,6 +115,7 @@ h3{font-size:15px;margin:14px 0 2px;color:var(--oliva)}
 <script src="msal-browser.min.js"></script>
 <script src="nuvem.js"></script>
 <script src="marcas.js"></script>
+<script src="manejo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

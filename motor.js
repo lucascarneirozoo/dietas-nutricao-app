@@ -54,8 +54,10 @@
   // O que será pesado: sempre para cima, igual à planilha. Em nutrição, o erro é para mais, nunca para menos.
   function pesavel(v, p) { return v > 0 ? arredondaCima(v, p) : 0; }
 
-  // Formulação: calcula o ideal, arredonda o que será pesado para o grupo no dia e recalcula a dieta com o valor pesado.
-  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao }] }
+  // Formulação: calcula o ideal, arredonda cada porção que sai da cozinha e recalcula a dieta com o que foi pesado.
+  // d: { pesoKg, animais, vasilhas, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, dias, vezes, gUn }] }
+  // dias: quantos por semana. vezes: refeições no dia. gUn: peso de uma unidade, quando o item é contado (de meia em meia).
+  // idealG e pesadoG são a média por dia para o grupo; porcaoG é o que vai em cada vasilha, em cada refeição.
   function formular(d, banco) {
     var soma = d.itens.reduce(function (s, i) { return s + num(i.inclusao); }, 0);
     if (!(soma > 0) || !(d.kcal > 0) || !(d.pesoKg > 0)) return null;
@@ -64,10 +66,11 @@
     if (!(ideal.emDieta > 0)) return null;
     var animais = d.animais || 1, r = { ideal: ideal, soma: soma, pesado: 0, comido: 0, ms: 0, kcal: 0 };
     r.itens = ideal.itens.map(function (i, k) {
-      var g = i.ofertado * animais, p = pesavel(g, d.itens[k].precisao || d.precisao);
-      var c = p / animais * (d.itens[k].ingestao || 1);
+      var it = d.itens[k], g = i.ofertado * animais, fator = (it.dias || 7) / 7 * (it.vezes || 1) * (d.vasilhas || 1);
+      var porcao = pesavel(g / fator, it.gUn > 0 ? it.gUn / 2 : it.precisao || d.precisao), p = porcao * fator;
+      var c = p / animais * (it.ingestao || 1);
       r.pesado += p; r.comido += c; r.ms += c * i.ms; r.kcal += c * i.em;
-      return { a: i.a, em: i.em, idealG: g, pesadoG: p, comidoG: c, msG: c * i.ms };
+      return { a: i.a, em: i.em, idealG: g, pesadoG: p, porcaoG: porcao, comidoG: c, msG: c * i.ms };
     });
     r.msPV = r.ms / (d.pesoKg * 1000);
     // Teor na matéria seca do que o animal come de fato, na unidade do Banco.

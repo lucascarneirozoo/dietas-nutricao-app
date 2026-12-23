@@ -40,7 +40,7 @@ const Marcas = (() => {
     const novo = [];
     for (const i of d.itens) {
       const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = x.alimento === para && novo.find(y => y.alimento === para);
-      if (ja) ja.inc = +(ja.inc + x.inc).toFixed(4); else novo.push(x === i ? { ...i } : x);
+      if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.dias = [...new Set([...Manejo.dias(ja), ...Manejo.dias(x)])].sort(); } else novo.push(x === i ? { ...i } : x);
     }
     return { ...d, itens: novo };
   }
