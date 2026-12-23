@@ -6,7 +6,7 @@
 // No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte (forma de preparo);
 // parte (quanto do total da semana vai em cada refeição, como [.33, .67]; sem ela, a divisão é igual);
 // un (servido em unidade), gUn (peso de uma, em g) e med (g ou kg, como a pessoa digitou);
-// ciente (porção que o formulador decidiu manter, apesar do aviso). Sem grade: todos os dias, na 1ª refeição.
+// revisto (como estava o Animal quando o formulador decidiu as porções do item; enquanto não mudar, a sugestão não volta). Sem grade: todos os dias, na 1ª refeição.
 const Manejo = (() => {
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], TODOS = [0, 1, 2, 3, 4, 5, 6];
   // Os nomes curtos são os da lista "Apresentação" da planilha.
@@ -49,7 +49,7 @@ const Manejo = (() => {
   const une = (a, b) => { const x = gradeDe(a), y = gradeDe(b); return Array.from({ length: Math.max(x.length, y.length) }, (_, k) => TODOS.filter(d => x[k]?.includes(d) || y[k]?.includes(d))); };
   function normaliza(d) {
     d.refeicoes = d.refeicoes.map(o => ({ ...o, vasilhas: +o.vasilhas || +d.vasilhas || 1 })); delete d.vasilhas;
-    d.itens.forEach(i => { if (i.dias || i.horas) i.grade = gradeDe(i); delete i.dias; delete i.horas; }); return d;
+    d.itens.forEach(i => { if (i.dias || i.horas) i.grade = gradeDe(i); delete i.dias; delete i.horas; delete i.ciente; }); return d;
   }
   const corte = i => i.corte || COMUM[grupo(i)] || "Inteiro";
   const nomeItem = i => { const c = CAT[grupo(i)]; return c?.media === i.alimento ? c.nome + " (média)" : i.alimento; };
@@ -64,6 +64,11 @@ const Manejo = (() => {
   }
   const cada = g => g.some((d, k) => d.length && vas(k + 1) > 1) ? " por vasilha" : D.animais > 1 ? " para o grupo" : "";
   const resumo = x => { const g = grade(x.item), v = g.filter(d => d.length).map(d => d.length); return porcoes(x.porcoes, x.item) + cada(g) + (v.every(n => n === 7) ? "" : v.every(n => n === v[0]) ? `, ${v[0]}x na semana` : `, ${v.reduce((a, b) => a + b)} vezes na semana`); };
+
+  // A sugestão de arredondamento aparece até o formulador decidir o item, aceitando uma opção ou mexendo no quadro da semana.
+  // Só volta se algo mudar no quadro 1, fora o nome. Mudar a proporção não a traz de volta.
+  const doAnimal = () => JSON.stringify(["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom"].map(k => String(D[k] ?? "")));
+  const revisa = i => { i.revisto = doAnimal(); };
 
   /* ---------- conta ---------- */
   // O que seria pesado com outra precisão ou outra grade: { porcoes, media por dia }.
@@ -100,11 +105,10 @@ const Manejo = (() => {
       return el("small", {}, [`energia ${nf(b.kcal / energia() * 100)}%`, ...l.map(n => { const x = t(a.nutriente(n.col)), y = t(b.nutriente(n.col)); return `${n.nome.toLowerCase()} ${x === y ? "" : x + " → "}${y}${n.un}`; })].join(" · "));
     });
   }
-  const assina = x => x.porcoes.join() + "/" + vezes(x.item).join();
   // O arredondamento pesa demais neste item: propõe o que se faz na prática, servir em menos dias ou acertar a proporção.
   // Item por unidade (feixe, ovo): se a meia unidade de baixo fica até 10% abaixo do ideal, ela vem primeiro. Suplemento nunca é reduzido.
   function sugestao(x, r) {
-    const i = x.item, un = i.gUn > 0, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3) || un && i.ciente === assina(x)) return null;
+    const i = x.item, un = i.gUn > 0, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3) || i.revisto === doAnimal()) return null;
     const g0 = grade(i), h0 = horas(i), n0 = dias(i).length, N = D.refeicoes.length, uma = [h0.reduce((a, b) => vas(b) < vas(a) ? b : a)], varias = h0.length > 1 && !i.parte && !h0.some(h => D.refeicoes[h - 1].tipo); // enriquecimento e divisão escolhida não somem por sugestão
     const op = (n, h) => ({ d: n < n0 ? escolheDias(i, n) : null, junta: h.length < h0.length, h, g: n < n0 ? monta(h, escolheDias(i, n), N) : h.length < h0.length ? monta(h, dias(i), N) : g0 });
     const ops = [...(varias ? [op(n0, uma)] : []), ...(i.inc > 20 ? [] : [3, 2, 1].filter(n => n < n0).flatMap(n => varias ? [op(n, h0), op(n, uma)] : [op(n, h0)]))];
@@ -113,7 +117,7 @@ const Manejo = (() => {
     const poe = (d, o, p, q) => { const it = d.itens.filter(y => y.inc > 0 && ALIM[y.alimento]), k = r.itens.indexOf(x); if (o && o.g !== g0) poeGrade(it[k], o.g.map(d => d.slice()));
       if (q && it[k].parte) it[k].parte = q.porcoes.map((b, z) => b * vas(z + 1) * o.g[z].length / 7 / q.media); // a divisão acompanha as unidades inteiras
       if (p) it.forEach((y, z) => y.inc = p[z]); };
-    const bt = (f, t, por, ver) => el("div", {}, el("button", { "data-f": f + i.alimento, onclick: () => mudou(() => por(D)) }, t), ver && efeito(por));
+    const bt = (f, t, por, ver) => el("div", {}, el("button", { "data-f": f + i.alimento, onclick: () => mudou(() => { por(D); revisa(D.itens.find(y => y.alimento === i.alimento)); }) }, t), ver && efeito(por));
     const cima = ops.map(o => ({ ...o, q: simula(x, D.precisao, o.g) })).map(o => ({ ...o, s: desvio(o.q) }));
     const m = cima.find(o => o.s <= .15) || cima.filter(o => o.s < atual - .1).sort((a, b) => a.s - b.s)[0], l = [];
     if (un && grupo(i) !== "Suplementos") {
@@ -121,7 +125,7 @@ const Manejo = (() => {
       if (p) l.push(bt("su", `${texto(b, b.q)}: ${pc(desvio(b.q))}`, d => poe(d, b, p, b.q), true));
     }
     if (m && !(l.length && m.s > .15)) l.push(bt("sd", texto(m, m.q) + (un ? ": " + pc(m.s) : ""), d => poe(d, m), un));
-    if (un) l.push(bt("sc", `Deixar ${porcoes(x.porcoes, i)}: ${pc(atual)}`, d => d.itens.find(y => y.alimento === i.alimento).ciente = assina(x), true));
+    if (un) l.push(bt("sc", `Deixar ${porcoes(x.porcoes, i)}: ${pc(atual)}`, () => {}, true));
     else {
       const v = vasilhas(), nv = vezes(i), t = partesOuIgual(i); // nenhuma refeição passa do que já é pesado
       const cabe = Math.min(...x.porcoes.map((p, k) => nv[k] ? p * v[k] * nv[k] / t[k] : Infinity)) / 7, p = cabe > x.idealG && proporcao(x, r, cabe);
@@ -139,7 +143,7 @@ const Manejo = (() => {
     const i = D.itens.find(y => y.alimento === alimento), g = grade(i), p = () => { const x = calcula()?.itens.find(y => y.item === i); return x ? porcoes(x.porcoes, i) : ""; }, a = p();
     g[k] = TODOS.filter(d => ds.includes(d) ? liga : g[k].includes(d));
     if (!g.some(d => d.length)) { pedeDesenho(); return toast("Deixe pelo menos um dia. Para tirar da dieta, use o quadro 2."); }
-    muda(() => poeGrade(i, g), () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
+    muda(() => { poeGrade(i, g); revisa(i); }, () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
   }
   function moveRefeicao(de, para) {
     const passa = l => { l.splice(para, 0, l.splice(de, 1)[0]); return l; };
@@ -161,13 +165,13 @@ const Manejo = (() => {
     while (!solta.length || resta() < min * solta.length - 1e-9) solta.push(mao.shift());
     const r = resta(), s = solta.reduce((t, z) => t + p[z], 0), folga = r - min * solta.length;
     solta.forEach(z => p[z] = min + folga * p[z] / s); dividindo.mao = [...mao, k];
-    muda(() => { i.grade = grade(i); i.parte = p; }, () => `${nomeItem(i)}: ${porcoes(calcula().itens.find(x => x.item === i).porcoes, i)}.`);
+    muda(() => { i.grade = grade(i); i.parte = p; revisa(i); }, () => `${nomeItem(i)}: ${porcoes(calcula().itens.find(x => x.item === i).porcoes, i)}.`);
   }
   function painel(x, k) {
     const i = x.item, p = partesOuIgual(i), at = horas(i).map(h => h - 1);
     return el("div", { cls: "divide", role: "group", "aria-label": `Quanto de ${nomeItem(i)} vai em cada refeição` },
       el("div", { cls: "partes" }, at.map(z => el("label", {}, rot(z), el("span", { cls: "pc" }, el("input", { cls: "sel", "data-f": `parte${z}${i.alimento}`, inputmode: "decimal", autocomplete: "off", value: nf(p[z] * 100, 1), onchange: e => { divide(i, z, lerNum(e.target.value) / 100); pedeDesenho(); } }), "%")))),
-      el("div", { cls: "maisrf" }, i.parte ? el("button", { cls: "lnk", "data-f": "igual", onclick: () => { dividindo.mao = []; muda(() => delete i.parte, `${nomeItem(i)}: partes iguais.`); } }, "Partes iguais") : null,
+      el("div", { cls: "maisrf" }, i.parte ? el("button", { cls: "lnk", "data-f": "igual", onclick: () => { dividindo.mao = []; muda(() => { delete i.parte; revisa(i); }, `${nomeItem(i)}: partes iguais.`); } }, "Partes iguais") : null,
         el("button", { cls: "lnk", "data-f": "fechaparte", onclick: () => { dividindo = null; pedeDesenho(); } }, "Fechar")));
   }
 
