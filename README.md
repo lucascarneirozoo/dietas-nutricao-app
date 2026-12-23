@@ -11,7 +11,9 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `Especies.json`, na pasta de dados: espécie das dietas que vieram das fichas, usada na busca da lista. As dietas salvas pelo app guardam a própria espécie
 - `sw.js` e `manifest.webmanifest`: uso sem internet. Ao publicar uma versão nova, mude o número em `VERSAO`, no `sw.js`
 
-**O Banco de alimentos e as fichas não ficam neste repositório.** Eles ficam na pasta `Nutri SP/Sistema formulação SP` do OneDrive: o app lê o arquivo mais recente cujo nome começa com "Banco" e guarda cada dieta em um arquivo na subpasta `Dietas`.
+**O Banco de alimentos e as fichas não ficam neste repositório.** Eles ficam na pasta `Nutri SP/Sistema formulação SP` do OneDrive: o app lê o arquivo mais recente cujo nome começa com "Banco" e guarda cada dieta em um arquivo na subpasta `Dietas`. As dietas fora de uso ficam na subpasta `Dietas descontinuadas`: o botão "Tirar de uso" move o arquivo de uma pasta para a outra.
+
+Campos da dieta para as futuras fichas de preparo e a ligação com o Estoque: `bancada` (uma das opções de `BANCADAS`, no `app.js`, ou vazio) e `vet` (`true` quando o animal está na Veterinária e tem prioridade no preparo).
 
 O login usa o mesmo registro do app de Estoque no Entra. O endereço `https://lucascarneirozoo.github.io/dietas-nutricao-app/` precisa estar na lista de URIs de redirecionamento (plataforma SPA) desse registro.
 

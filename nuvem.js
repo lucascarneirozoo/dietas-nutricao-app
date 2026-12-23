@@ -1,9 +1,9 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas". As marcas em uso ficam em "Marcas.json".
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json".
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
-  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", ARQ_MARCAS = "Marcas.json";
+  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json";
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
@@ -47,7 +47,7 @@ const Nuvem = (() => {
   }
   const arquivo = d => `${d.nome.replace(/[\\/:*?"<>|#%]/g, "-").replace(/[. ]+$/, "").slice(0, 80)} [${d.id}].json`;
   const idDe = nome => /\[([a-z0-9]+)\]\.json$/i.exec(nome)?.[1];
-  const conteudo = d => { const { od, pend, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
+  const conteudo = d => { const { od, pend, fora, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
 
   async function marcas(tok, drive, raiz, i) {
     const m = app.marcas;
@@ -80,9 +80,10 @@ const Nuvem = (() => {
         catch (e) { console.warn(e); app.aviso("Não consegui ler o Banco da pasta. O app segue com o que já tinha."); }
       }
 
-      let sub = dentro.find(i => i.folder && i.name === SUBPASTA);
-      if (!sub) sub = await graph(tok, `/drives/${drive}/items/${raiz.id}/children`, json("POST", { name: SUBPASTA, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
-      const la = {}; (await filhos(tok, drive, sub.id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = i; });
+      const pastas = {}; // a pasta diz se a dieta está em uso
+      const pasta = async fora => pastas[fora] ||= dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)) || await graph(tok, `/drives/${drive}/items/${raiz.id}/children`, json("POST", { name: fora ? SUBFORA : SUBPASTA, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
+      const la = {};
+      for (const fora of [true, false]) (await filhos(tok, drive, (await pasta(fora)).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; }); // nas duas pastas, vale a em uso
 
       // 1. o que foi apagado aqui (vai para a lixeira do OneDrive), se ninguém mudou lá depois
       for (const [id, tag] of Object.entries(app.apagadas())) {
@@ -94,18 +95,19 @@ const Nuvem = (() => {
       for (const d of app.lista().filter(x => x.pend)) {
         let i = la[d.id];
         if (i && i.cTag !== d.od?.tag) { app.separaConflito(d.id); continue; } // mudou nos dois lados: ficam as duas
-        const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d);
+        const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
         if (i) {
-          if (i.name !== nome) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome }));
+          if (i.name !== nome || i.fora !== fora) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
           i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
         } else i = await graph(tok, `/drives/${drive}/items/${sub.id}:/${encodeURIComponent(nome)}:/content`, corpo);
-        la[d.id] = i; app.enviada(d.id, d.data, { id: i.id, tag: i.cTag });
+        la[d.id] = { ...i, fora }; app.enviada(d.id, d.data, fora, { id: i.id, tag: i.cTag });
       }
       // 3. o que mudou lá
       for (const [id, i] of Object.entries(la)) {
         const d = app.lista().find(x => x.id === id);
-        if (d && (d.pend || d.od?.tag === i.cTag)) continue;
-        try { const { versao, ...x } = await (await baixa(tok, drive, i)).json(); if (x.id !== id || !Array.isArray(x.itens)) throw new Error("formato"); app.recebida({ ...x, od: { id: i.id, tag: i.cTag } }); }
+        if (d?.pend) continue;
+        if (d && d.od?.tag === i.cTag) { if (!!d.fora !== i.fora) app.situacao(id, i.fora); continue; }
+        try { const { versao, ...x } = await (await baixa(tok, drive, i)).json(); if (x.id !== id || !Array.isArray(x.itens)) throw new Error("formato"); app.recebida({ ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); }
         catch (e) { if (e.status) throw e; console.warn("arquivo ignorado", i.name); }
       }
       // 4. o que foi apagado lá
