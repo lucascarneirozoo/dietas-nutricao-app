@@ -21,11 +21,14 @@ const Nuvem = (() => {
       conta = pca.getActiveAccount() || pca.getAllAccounts()[0] || null;
       if (conta) pca.setActiveAccount(conta);
     } catch (e) { console.warn("login", e); muda("Não consegui iniciar o login", true); }
+    // O login sempre volta para o endereço registrado no Entra. Se ele começou nas fichas de preparo, segue para lá.
+    if (!app.fichas && sessionStorage.getItem("voltaPreparo")) { sessionStorage.removeItem("voltaPreparo"); return location.replace("preparo.html"); }
     avisa(); sincronizar();
     addEventListener("online", () => sincronizar());
     addEventListener("offline", () => avisa());
   }
-  const entrar = () => pca && pca.loginRedirect({ scopes: ESCOPOS, prompt: "select_account" }).catch(() => muda("Não consegui abrir o login", true));
+  // de: a conta já usada neste aparelho; com ela, o login costuma se renovar sem pedir nada.
+  const entrar = de => { if (!pca) return; if (app.fichas) sessionStorage.setItem("voltaPreparo", "1"); return pca.loginRedirect({ scopes: ESCOPOS, ...(typeof de === "string" ? { loginHint: de } : { prompt: "select_account" }) }).catch(() => muda("Não consegui abrir o login", true)); };
   async function graph(tok, url, opt = {}) {
     const r = await fetch(GRAPH + url, { ...opt, headers: { Authorization: "Bearer " + tok, ...(opt.headers || {}) } });
     if (!r.ok) { const e = new Error("Graph " + r.status); e.status = r.status; throw e; }
@@ -61,7 +64,38 @@ const Nuvem = (() => {
     if (m.pend()) denovo = true;
   }
 
+  /* Fichas de preparo: só leitura. Traz a ficha liberada de cada dieta em uso e baixa só o que mudou. */
+  const idLink = u => "u!" + btoa(unescape(encodeURIComponent(u))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+  async function pastaDietas(tok, link) {
+    if (!link) return graph(tok, `/me/drive/root:/${cam(PASTA + "/" + SUBPASTA)}`);
+    const p = await graph(tok, `/shares/${idLink(link)}/driveItem`); if (p.name === SUBPASTA) return p; // vale o link da pasta Dietas ou o da pasta de dados
+    const d = (await filhos(tok, p.parentReference.driveId, p.id)).find(i => i.folder && i.name === SUBPASTA);
+    if (!d) { const e = new Error("sem a pasta Dietas"); e.status = 404; throw e; }
+    return d;
+  }
+  async function leFichas() {
+    if (!conta || !navigator.onLine) return avisa();
+    if (rodando) return;
+    rodando = true; muda("Atualizando…");
+    try {
+      let tok; try { tok = (await pca.acquireTokenSilent({ scopes: ESCOPOS, account: conta })).accessToken; }
+      catch (e) { console.warn(e); if (navigator.onLine) { muda("Entre de novo", true); app.fichas.expirou(conta.username); } else muda(""); return; }
+      let dir; try { dir = await pastaDietas(tok, app.fichas.link()); }
+      catch (e) { if ([400, 403, 404].includes(e.status)) return muda("Pasta não encontrada", true); throw e; }
+      const drive = dir.parentReference.driveId, tinha = app.fichas.guardadas(), novas = {}, baixar = [];
+      for (const i of await filhos(tok, drive, dir.id)) { const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag) novas[id] = tinha[id]; else baixar.push([id, i]); }
+      while (baixar.length) await Promise.all(baixar.splice(0, 6).map(async ([id, i]) => {
+        const r = await baixa(tok, drive, i); let ficha = null;
+        try { ficha = (await r.json()).ficha || null; } catch { console.warn("arquivo ignorado", i.name); if (tinha[id]) { novas[id] = tinha[id]; return; } }
+        novas[id] = { tag: i.cTag, ficha };
+      }));
+      app.fichas.recebe(novas); muda("Atualizado");
+    } catch (e) { console.warn(e); muda("Não consegui atualizar", true); }
+    finally { rodando = false; avisa(); }
+  }
+
   async function sincronizar() {
+    if (app.fichas) return leFichas();
     if (!conta || !navigator.onLine) return avisa();
     if (rodando) { denovo = true; return; }
     rodando = true; muda("Sincronizando…");

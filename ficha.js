@@ -1,0 +1,102 @@
+"use strict";
+// Ficha de preparo: o que a bancada precisa saber para montar as refeições de um animal ou grupo.
+// Ao liberar uma dieta, o app guarda nela esta ficha pronta, com as quantidades já calculadas. A bancada só vê a ficha liberada:
+// mudanças na dieta, no Banco ou na marca em uso só chegam lá quando o formulador libera de novo.
+// Formato: { v: 1, nome, comum, setor, recinto, bancada, animais, vet, obs, elaborada, liberada,
+//   refeicoes: [{ nome, tipo, prep, oferta, vasilhas, vesp (preparada um dia antes), itens: [{ nome, g (em cada vasilha), un (peso de uma unidade, se for contado),
+//     forma, dias em que é servido (segunda é 0), ant (o item é preparado um dia antes) }] }] }
+const Ficha = (() => {
+  const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], NOMEDIA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+  const VARIADOS = { "Frutas": "Frutas variadas", "Legumes": "Legumes variados", "Verduras": "Folhas variadas" }; // na dieta, é a média da categoria
+  const data = iso => iso ? new Date(iso).toLocaleDateString("pt-BR") : "–";
+  // Na ficha, kg sempre com duas casas, para cima. O toFixed tira o resíduo da conta: 1,57 não vira 1,58.
+  const acima = v => Math.ceil(+(v * 100).toFixed(4)) / 100;
+  const pesa = g => g >= 1000 ? acima(g / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kg" : nf(acima(g), 2) + " g";
+  const quanto = i => i.un ? nf(i.g / i.un, 1) + " un" : pesa(i.g);
+  // Nome da dieta e, depois, a espécie, quando o nome já não a diz. "Veterinária" sai do nome porque a ficha tem aviso próprio.
+  const plano = x => limpa(x).replace(/[^a-z0-9]+/g, " ").trim();
+  const titulo = f => {
+    const n = f.nome.normalize("NFC"), t = (f.vet && n.replace(/\s*\(Veterin[áa]ria\)$/i, "")) || n, e = f.comum ? f.comum.split(",") : [];
+    return { t, s: e.length > 2 ? e.length + " espécies" : e.length && !plano(t).startsWith(plano(f.comum)) ? f.comum : "" };
+  };
+
+  // Monta a ficha da dieta aberta (D) com o resultado do cálculo.
+  function monta(r) {
+    const l = CATS.flatMap(c => r.itens.filter(x => ALIM[x.item.alimento]["Grupo alimentar"] === c.id)), v = Manejo.vasilhas();
+    const nome = i => { const c = CAT[ALIM[i.alimento]["Grupo alimentar"]]; return c.media === i.alimento && VARIADOS[c.id] || i.alimento; };
+    return { v: 1, nome: D.nome, comum: (D.especie || "").replace(/\s*\([^)]*\)/g, "").trim(), setor: D.setor || "", recinto: D.recinto || "", bancada: D.bancada || "", animais: +D.animais || 1, vet: !!D.vet, obs: (D.obs || "").trim(),
+      refeicoes: D.refeicoes.map((o, k) => ({ nome: Manejo.rot(k) + (o.tipo ? "" : " refeição"), tipo: o.tipo || "", prep: o.prep || "", oferta: o.oferta || "", vasilhas: v[k], ...(o.vespera && { vesp: 1 }),
+        itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length ? [{ nome: nome(x.item), g: +x.porcoes[k].toFixed(3), un: x.item.gUn > 0 ? x.item.gUn : 0, forma: Manejo.forma(x.item), dias, ...((o.vespera || x.item.vespera) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) };
+  }
+  const igual = (a, b) => { const s = f => { const { elaborada, liberada, ...x } = f; return JSON.stringify(x); }; return s(a) === s(b); };
+  // O que se serve no dia e o que se adianta nele para o dia seguinte: as refeições que têm algum item.
+  const soCom = (f, vale) => f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vale) })).filter(o => o.itens.length);
+  const doDia = (f, d) => soCom(f, i => i.dias.includes(d));
+  const adianta = (f, d) => soCom(f, i => i.ant && i.dias.includes((d + 1) % 7));
+  const temTrabalho = (f, d) => doDia(f, d).length + adianta(f, d).length > 0;
+
+  /* O que a bancada pesa no dia: uma linha por alimento, uma coluna por refeição, na ordem do preparo.
+     O que é adiantado aparece com a quantidade do dia seguinte (am), na mesma linha, para pesar tudo de uma vez. O que foi feito na véspera sai da conta e vai para "feito".
+     Linhas: { nome, forma, un, cels: [{ i, am } ou nada, em cada coluna] }. feito: [{ o, itens, tudo }]. */
+  const hora = o => (o.vesp ? "0" : "1") + (o.prep || "99");
+  const emOrdem = l => l.map((o, k) => ({ o, k })).sort((a, b) => hora(a.o).localeCompare(hora(b.o)) || a.k - b.k).map(x => x.o);
+  function trabalho(f, d) {
+    const hoje = i => !i.ant && i.dias.includes(d), amanha = i => i.ant && i.dias.includes((d + 1) % 7), linhas = [];
+    const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))));
+    f.refeicoes.forEach(o => { const k = cols.indexOf(o); o.itens.forEach(i => {
+      const am = !!amanha(i); if (!am && !hoje(i)) return;
+      let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, cels: cols.map(() => null) });
+      x.cels[k] = { i, am };
+    }); });
+    const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, itens: p, tudo: p.length === l.length }] : []; });
+    return { cols, linhas, feito };
+  }
+  const curto = o => o.nome.replace(" refeição", "");
+  /* Folha A4 em pé, para a semana toda, no desenho da planilha antiga: ao lado do alimento, em quais refeições ele entra; os horários ficam embaixo.
+     Uma linha por alimento. Refeições com outra quantidade, outros dias ou outra forma ficam em outra linha, para nunca somar nem trocar porções. */
+  function semana(f) {
+    const cols = emOrdem(f.refeicoes), l = [];
+    f.refeicoes.forEach(o => o.itens.forEach(i => {
+      const igual = y => y.nome === i.nome && y.forma === i.forma && y.un === i.un, dias = String(i.dias), x = l.find(y => igual(y) && y.g === i.g && String(y.dias) === dias && !y.refs.some(r => r.o === o));
+      if (x) return x.refs.push({ o, ant: i.ant });
+      const k = l.findLastIndex(igual), novo = { ...i, refs: [{ o, ant: i.ant }] }; if (k < 0) l.push(novo); else l.splice(k + 1, 0, novo);
+    }));
+    const comuns = cols.filter(o => !o.tipo);
+    l.forEach(x => { x.refs.sort((a, b) => cols.indexOf(a.o) - cols.indexOf(b.o)); x.parcial = !comuns.every(o => x.refs.some(r => r.o === o)); });
+    return { cols, linhas: l };
+  }
+  // No alto, porque é a primeira coisa que o preparador separa.
+  function vasilhas(cols, f) {
+    const v = o => o.vasilhas === 1 && f.animais > 1 ? "1 (grupo)" : String(o.vasilhas), iguais = cols.every(o => v(o) === v(cols[0]));
+    return el("div", { cls: "fvas" }, el("b", {}, "Vasilhas"), iguais ? el("span", {}, el("strong", {}, cols.length ? v(cols[0]) : "–"), cols.length > 1 ? " em cada refeição" : "") : cols.map(o => el("span", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : curto(o), " ", el("strong", {}, v(o)))), el("small", {}, "Quantidades da tabela: por vasilha"));
+  }
+  function folha(f) {
+    const { t, s } = titulo(f), { cols, linhas } = semana(f), V = () => el("i", { cls: "fv" }, "V");
+    const dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
+    return el("section", { cls: "folha", style: `--l:${linhas.length > 18 ? 18 / linhas.length : 1}` },
+      el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
+      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
+      el("div", { cls: "fdieta" }, vasilhas(cols, f),
+        el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
+          el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome),
+            el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, u), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un ? el("small", {}, " un de " + pesa(x.un)) : null)); })))),
+      el("div", { cls: "fpe" },
+        el("table", {}, el("thead", {}, el("tr", {}, ["Refeição", "Preparo", "Oferta"].map(x => el("th", {}, x)))),
+          el("tbody", {}, cols.map(o => el("tr", {}, el("td", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : el("b", {}, curto(o))), el("td", {}, el("b", {}, o.prep || "–"), o.vesp ? V() : null), el("td", {}, o.oferta || "–"))))),
+        el("div", { cls: "fobs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, (f.obs || "–").split("\n").map(l => el("p", {}, l))))),
+      linhas.some(x => x.refs.some(r => r.ant)) ? el("p", { cls: "fleg" }, V(), " Preparar um dia antes do dia marcado.") : null,
+      el("p", { cls: "frod" }, "Vale até a dieta ser liberada de novo."));
+  }
+  function imprime(l) {
+    document.getElementById("papel")?.remove();
+    document.body.append(el("div", { id: "papel" }, l.map(folha)));
+    Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
+  }
+  // Prontas antes das outras: as da Veterinária. Depois, pela primeira hora de preparo do dia (sem o que já foi feito na véspera), o setor e o recinto.
+  function ordena(l, d) {
+    const horas = f => d == null ? f.refeicoes : [...soCom(f, i => !i.ant && i.dias.includes(d)), ...adianta(f, d).filter(o => o.vesp)];
+    const h = f => horas(f).map(o => o.prep || "99").sort()[0] || "99", c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
+    return l.slice().sort((a, b) => b.vet - a.vet || c(h(a), h(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
+  }
+  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, titulo, data, quanto, NOMEDIA };
+})();

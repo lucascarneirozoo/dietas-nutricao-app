@@ -1,0 +1,28 @@
+"use strict";
+// Etapa 4 da formulação: liberar a ficha de preparo para a bancada.
+const Liberacao = (() => {
+  // A dieta guardada d mudou em algo que a bancada vê, depois de liberada?
+  const mudou = d => comDieta(arruma(d), () => { const r = calcula(); return !r || !Ficha.igual(Ficha.monta(r), d.ficha); });
+  function libera(r) {
+    if (!D.nome) return salvar(); // pede o nome
+    if (!D.bancada) { animalAberto = true; desenha(); $('[data-f="bancada"]').focus(); return toast("Escolha a bancada que prepara."); }
+    const antes = D.ficha; D.ficha = { ...Ficha.monta(r), elaborada: elaboradaEm(), liberada: new Date().toISOString() };
+    if (!salvar(`Ficha liberada para a bancada ${D.bancada}.`)) { if (antes) D.ficha = antes; else delete D.ficha; desenha(); }
+  }
+  function retira() { const b = D.ficha.bancada; delete D.ficha; salvar(`A bancada ${b} não vê mais esta ficha.`); }
+  function ver(f) {
+    const d = janela(f.liberada ? "Ficha de preparo" : "Ficha de preparo: prévia", null, el("div", { cls: "corpo" }, f.liberada ? el("button", { cls: "btn pri", style: "margin:10px 0", onclick: () => Ficha.imprime([f]) }, "Imprimir") : el("p", { cls: "muted" }, "A bancada só recebe depois que você liberar."), Ficha.folha(f)));
+    d.classList.add("larga"); d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
+  }
+  function cartao(r, pontos) {
+    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D);
+    const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
+    return el("section", { cls: "card ficha4" + (novo ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
+      el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "Ainda não liberada para a bancada."),
+      D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? el("div", {}, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? el("div", {}, `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? el("div", {}, faltaTexto(falta)) : null) : null,
+      el("div", { cls: "botoes" }, !D.fora && (!f || novo) ? bt(f ? "Liberar de novo" : "Liberar para a bancada" + (D.bancada ? " " + D.bancada : ""), "libera", () => libera(r), "pri") : null,
+        bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })),
+        f && !D.fora ? bt("Retirar da bancada", "retiraFicha", retira) : null));
+  }
+  return { cartao, mudou };
+})();

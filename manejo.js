@@ -3,6 +3,7 @@
 // Junta o que na planilha fica nas abas Energia (dias, vezes, vasilhas) e Manejo Alimentar (horários, apresentação).
 // Na refeição: prep, oferta, vasilhas (1 é uma só, para o grupo todo) e tipo ("enriquecimento" ou "condicionamento"
 // quando é preparada separada das dietas; conta na dieta como as outras).
+// vespera, na refeição ou no item: é preparado um dia antes; a ficha de preparo mostra na véspera, com as quantidades do dia em que é servido.
 // No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte (forma de preparo);
 // parte (quanto do total da semana vai em cada refeição, como [.33, .67]; sem ela, a divisão é igual);
 // un (servido em unidade), gUn (peso de uma, em g) e med (g ou kg, como a pessoa digitou);
@@ -153,12 +154,12 @@ const Manejo = (() => {
   function moveRefeicao(de, para) { const o = D.refeicoes.map((_, k) => k); o.splice(para, 0, o.splice(de, 1)[0]); reordena(o, "Ordem alterada."); }
   // Pelo preparo e, no empate, pela oferta. Sem horário vai para o fim.
   function ordenaPreparo() {
-    const h = (k, c) => D.refeicoes[k][c] || "99", o = D.refeicoes.map((_, k) => k).sort((a, b) => h(a, "prep").localeCompare(h(b, "prep")) || h(a, "oferta").localeCompare(h(b, "oferta")) || a - b);
+    const h = (k, c) => (c === "prep" && !D.refeicoes[k].vespera ? "1" : "0") + (D.refeicoes[k][c] || "99"), o = D.refeicoes.map((_, k) => k).sort((a, b) => h(a, "prep").localeCompare(h(b, "prep")) || h(a, "oferta").localeCompare(h(b, "oferta")) || a - b);
     if (o.every((k, z) => k === z)) toast("As refeições já estão na ordem de preparo."); else reordena(o, "Refeições na ordem de preparo.");
   }
   // Refeições fora da ordem de preparo: { posição: aviso }. Aponta o menor número delas; as outras já formam uma sequência certa.
   function foraDeOrdem() {
-    const l = D.refeicoes.flatMap((o, k) => o.prep ? [{ k, h: o.prep }] : []), melhor = (a, b) => b.length > a.length || b.length === a.length && b.length && b.at(-1).h < a.at(-1).h ? b : a;
+    const l = D.refeicoes.flatMap((o, k) => o.prep && !o.vespera ? [{ k, h: o.prep }] : []), melhor = (a, b) => b.length > a.length || b.length === a.length && b.length && b.at(-1).h < a.at(-1).h ? b : a;
     const de = k => D.refeicoes[k].tipo ? "do " + rot(k).toLowerCase() : "da " + longo(k), fim = []; l.forEach((x, z) => fim.push([...fim.slice(0, z).filter(s => s.at(-1).h <= x.h).reduce(melhor, []), x]));
     const certas = fim.reduce(melhor, []), r = {};
     l.filter(x => !certas.includes(x)).forEach(x => { const d = l.find(y => y.k > x.k && y.h < x.h), a = l.find(y => y.k < x.k && y.h > x.h); r[x.k] = `Preparo ${d ? "depois" : "antes"} ${de((d || a).k)}`; });
@@ -235,7 +236,8 @@ const Manejo = (() => {
     const fora = foraDeOrdem(), refs = D.refeicoes.map((o, k) => {
       const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), faltam = l.filter(x => !vezes(x.item)[k]);
       return el("div", { cls: "rf " + (o.tipo || "") + (fora[k] ? " desordem" : "") },
-        el("div", { cls: "cabeca" }, el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? el("small", { cls: "fora" }, fora[k]) : null),
+        el("div", { cls: "cabeca" }, el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? el("small", { cls: "fora" }, fora[k]) : null,
+          el("button", { cls: "vesp", "data-f": "vesp" + k, "aria-pressed": String(!!o.vespera), "aria-label": "Preparar na véspera: " + longo(k), onclick: () => mudou(() => { if (o.vespera) delete D.refeicoes[k].vespera; else D.refeicoes[k].vespera = true; }) }, "Preparar na véspera")),
         el("div", { cls: "ref" },
           hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
           so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕"))),
@@ -312,9 +314,10 @@ const Manejo = (() => {
     const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
     return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, tituloEtapa(3, "Manejo alimentar"), D.refeicoes.length > 1 ? el("button", { cls: "btn", "data-f": "ordena", onclick: ordenaPreparo }, "Ordenar pelo preparo") : null),
       quadro(l),
-      el("h3", { cls: "sec" }, "Forma de preparo e unidades"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
+      el("h3", { cls: "sec" }, "Forma de preparo, unidades e véspera"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Na véspera"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
         l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeItem(i)),
           el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Forma de preparo de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
+          el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "vespi" + i.alimento, "aria-label": nomeItem(i) + ": preparar na véspera", checked: !!i.vespera, onchange: e => mudou(() => { if (e.target.checked) i.vespera = true; else delete i.vespera; }) }), el("span", {}, "Na véspera")),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
           emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (i.gUn > 0 ? "" : " falta"), "data-f": "un" + i.alimento, "aria-label": `Peso de uma unidade de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
             el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m)))) : el("div", { cls: "pun vazio" })])),
@@ -325,5 +328,5 @@ const Manejo = (() => {
     const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
     return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
   }
-  return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
+  return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();

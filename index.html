@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="ficha.css">
 <style>
 :root{--verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--erro:#B3261E;--ambar:#8A5A00;--ambar-cl:#FFF0C2;--alerta:#E39A00;--alerta-t:#4A3000}
 *{box-sizing:border-box;min-width:0}
@@ -134,11 +135,12 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 .apaga{opacity:.25}
 .pordia{text-align:right;margin:-2px 0 4px}
 .maisrf{display:flex;flex-wrap:wrap;gap:0 20px}.rfs+.maisrf{gap:10px;margin-top:14px}.maisrf .btn{border-style:dashed;border-color:#A9AE9C;color:var(--verde)}.poe{align-items:center;gap:6px;margin-top:10px;font-size:13px;color:var(--cinza)}.chips.poe button{min-height:32px;border-color:var(--linha);padding:0 11px;font-size:14px;color:var(--cinza)}.poe button:hover{border-color:var(--verde);color:var(--verde)}h3.sec{font-size:18px;color:var(--verde);margin:28px 0 8px;padding-top:18px;border-top:1px solid var(--linha)}
+.vesp{min-height:36px;padding:0 12px;border:1px dashed #A9AE9C;border-radius:18px;background:#fff;color:var(--cinza);font-size:14px;font-weight:600}.vesp[aria-pressed=true]{border:1px solid var(--verde);background:var(--verde);color:#fff}.vesp[aria-pressed=true]::before{content:"✓ "}
 .rf.enriquecimento{--t:#5B5FA3}.rf.condicionamento{--t:#B5651D}
 .tipo{display:flex;align-items:baseline;gap:8px;color:var(--t);font-size:20px}.tipo small{font-size:13px}.tipo{flex-wrap:wrap}.tipo .fora{background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:8px;padding:3px 10px;font-weight:700;font-size:14px}.desordem{border-color:var(--alerta);border-left-color:var(--t)}.desordem .ref label:first-child input{border:2px solid var(--alerta);background:var(--ambar-cl)}
 .un{display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px}.rot.un{min-height:0;text-align:center}.un input{width:24px;height:24px;accent-color:var(--verde)}.un span{display:none;font-size:14px}
 .pun{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:6px}.cortes .falta{border:2px solid var(--alerta);background:var(--ambar-cl)}.falta::placeholder{color:var(--alerta-t);font-weight:700;opacity:1}
-.cortes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,200px) 100px minmax(0,190px);gap:6px 10px;align-items:center}.cortes .rot{align-self:end;color:var(--cinza);font-size:13px}.cortes .sel{margin:0}.cortes .nm{font-size:16px;font-weight:600}
+.cortes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,200px) 84px 90px minmax(0,190px);gap:6px 10px;align-items:center}.cortes .rot{align-self:end;color:var(--cinza);font-size:13px}.cortes .sel{margin:0}.cortes .nm{font-size:16px;font-weight:600}
 .lin.sub{padding:3px 0 3px 18px}.sn{font-size:16px;font-weight:600}.lin.sub .g{font-weight:600;font-size:15px}
 .pct.mini{grid-template-columns:36px 62px 36px;justify-content:center}.pct.mini button{height:36px;font-size:17px}.pct.mini input{height:36px;font-weight:400;font-size:15px}
 .lin{grid-template-columns:minmax(0,1fr) 142px 110px}.lin>.g{font-size:17px}.g .seta{display:block;font-weight:700;font-size:13px}.g .sobe{color:var(--verde)}.g .desce{color:var(--ambar)}
@@ -153,6 +155,8 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;background:var(--tinta);color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:90vw}
 .centro{max-width:520px;margin:6vh auto;text-align:center}
 @media(max-width:520px){.ref{grid-template-columns:1fr 1fr}main{padding:10px}.card{padding:12px}.item{grid-template-columns:1fr 1fr}header .tit{display:none}.aviso{padding-left:14px}.aviso::before{position:static;margin-right:6px}header{gap:6px}header .btn{padding:0 10px;font-size:14px}#bNuvem{margin-left:auto}#bSalvar{flex-shrink:0}}
+.ficha4 .topo{margin-bottom:0}.ficha4 .situ{font-size:16px;margin:8px 0 0 44px}.ficha4 .botoes{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0 44px}dialog.larga{width:min(860px,calc(100vw - 24px))}
+@media(max-width:520px){.ficha4 .situ,.ficha4 .botoes{margin-left:0}}
 </style>
 </head>
 <body>
@@ -161,6 +165,7 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
 <div id="toast" class="hidden" role="status"></div>
+<script src="base.js"></script>
 <script src="motor.js"></script>
 <script src="leitor.js"></script>
 <script src="msal-browser.min.js"></script>
@@ -168,6 +173,8 @@ textarea{width:100%;min-height:64px;margin-top:4px;border:1px solid #A9AE9C;bord
 <script src="marcas.js"></script>
 <script src="manejo.js"></script>
 <script src="perfis.js"></script>
+<script src="ficha.js"></script>
+<script src="liberacao.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

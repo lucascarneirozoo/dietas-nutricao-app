@@ -2,7 +2,10 @@
 
 App de formulação de dietas do setor de Nutrição Animal. Funciona sem internet, no computador e no celular.
 
-- `index.html` e `app.js`: a tela
+- `index.html` e `app.js`: a tela de formulação
+- `preparo.html` e `preparo.js`: as fichas de preparo do dia, por bancada, para o tablet da cozinha. Feita para tablet de 10,9 polegadas, deitado, com uma coluna por horário de preparo. Anterior, Próxima e os dados do animal ficam no alto. A dieta inteira fica em uma tela, com a mesma letra em todas; só a altura da linha muda. Só lê a pasta `Dietas`
+- `liberacao.js`: a etapa 4 da formulação, que libera a ficha para a bancada
+- `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
 - `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive
@@ -13,7 +16,9 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 
 **O Banco de alimentos e as fichas não ficam neste repositório.** Eles ficam na pasta `Nutri SP/Sistema formulação SP` do OneDrive: o app lê o arquivo mais recente cujo nome começa com "Banco" e guarda cada dieta em um arquivo na subpasta `Dietas`. As dietas fora de uso ficam na subpasta `Dietas descontinuadas`: o botão "Tirar de uso" move o arquivo de uma pasta para a outra.
 
-Campos da dieta para as futuras fichas de preparo e a ligação com o Estoque: `bancada` (uma das opções de `BANCADAS`, no `app.js`, ou vazio) e `vet` (`true` quando o animal está na Veterinária e tem prioridade no preparo).
+**Fichas de preparo.** Ao liberar, o app grava na própria dieta o campo `ficha`, com as quantidades já calculadas (formato no começo do `ficha.js`). A bancada só vê a ficha liberada das dietas em uso; mudanças na dieta só chegam lá quando ela é liberada de novo. O que o formulador marca para preparar na véspera (`vespera`, na refeição ou no item) aparece na ficha do dia anterior, em "Adiantar para amanhã". O tablet pode usar uma conta Microsoft própria: compartilhe com ela a pasta `Dietas`, só para leitura, e cole o link no tablet na primeira vez. O link fica guardado no aparelho, nunca neste repositório.
+
+Campos da dieta para a bancada e a ligação com o Estoque: `bancada` (uma das opções de `BANCADAS`, no `app.js`, ou vazio) e `vet` (`true` quando o animal está na Veterinária e tem prioridade no preparo).
 
 O login usa o mesmo registro do app de Estoque no Entra. O endereço `https://lucascarneirozoo.github.io/dietas-nutricao-app/` precisa estar na lista de URIs de redirecionamento (plataforma SPA) desse registro.
 
