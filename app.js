@@ -22,7 +22,7 @@ const NOMES = { "PB (%MN)": "Proteína bruta", "EE (%MN)": "Gordura (EE)", "FB (
 const UN = { "Relação Ca/P": "", "EM/PB": " kcal/g" };
 function prepara(b) {
   DB = b; ALIM = {}; REQ = {}; TAXA = {};
-  Leitor.objetos(b.al).forEach(a => ALIM[a.Alimento] = a);
+  Leitor.objetos(b.al).forEach(a => ALIM[a.Alimento = nomeAtual(a.Alimento)] = a);
   Leitor.objetos(b.tm).forEach(t => TAXA[t.Grupo] = t);
   const c = b.al.cols, ini = c.indexOf("PB (%MN)"), fim = c.findIndex(x => /^Lactose/.test(x));
   const cols = c.slice(ini, fim + 1).filter(Boolean); cols.splice(1, 0, "EM/PB");
@@ -277,6 +277,7 @@ function escolheNuts() {
     ...["Básicos", "Minerais", "Vitaminas", "Aminoácidos", "Gorduras", "Fibras e açúcares"].flatMap(g => [el("h3", {}, g), ...NUTS.filter(n => n.grupo === g).map(n => el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: D.nuts.includes(n.col), onchange: e => { D.nuts = e.target.checked ? [...D.nuts, n.col] : D.nuts.filter(x => x !== n.col); mudou(); } }), n.nome))]));
   mostra(); janela("Nutrientes desta formulação", null, corpo);
 }
+const renomeia = d => ({ ...d, itens: d.itens.map(i => ({ ...i, alimento: nomeAtual(i.alimento) })) }); // a ficha já liberada não muda
 const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) });
@@ -371,7 +372,7 @@ const ponte = {
   enviada(id, data, fora, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data || !!x.fora !== fora }]); },
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
-  recebida(d) { const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
+  recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   marcas: Marcas, perfis: Perfis, especies: Especies,
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
@@ -384,7 +385,8 @@ $("#bLista").onclick = () => verLista(); $("#bSalvar").onclick = salvar;
   const b = guarda.ler("banco", null) || ex?.banco; if (b) prepara(b);
   if (ex?.perfis) Perfis.recebe(ex.perfis);
   if (ex && !guarda.ler("lista", null)) guarda.por("lista", ex.dietas);
-  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Manejo.normaliza({ ...nova(), ...d, especie: Especies.de(d), bancada: Especies.bancada(d) }); animalAberto = !D.taxa && !D.kcalFixa; }
+  if (salvas().some(d => d.itens.some(i => RENOMEADOS[i.alimento]))) guarda.por("lista", salvas().map(renomeia));
+  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }); animalAberto = !D.taxa && !D.kcalFixa; }
   desenha();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active.postMessage("conferir"));
   Nuvem.iniciar(ponte);
