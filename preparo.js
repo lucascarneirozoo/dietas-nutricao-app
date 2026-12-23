@@ -12,7 +12,7 @@ const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 
 const nDia = d => (d.getDay() + 6) % 7;
 const bancadas = () => [...new Set([...BANCADAS, ...todas().map(f => f.bancada)])].filter(Boolean);
 const doDia = b => { const d = nDia(dia()); return Ficha.ordena(todas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d); };
-const chama = f => { const { t, s } = Ficha.titulo(f); return [s && s.length < 40 ? `${t}, ${s}` : t, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · "); };
+const chama = f => { const { t, s } = Ficha.titulo(f); return [t, s, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · "); };
 let lista = [], pos = 0;
 
 /* ---------- ficha ---------- */
@@ -32,13 +32,13 @@ function rodape(f, q) {
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, f.obs.split("\n").map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
-// Um alimento por linha, uma refeição por coluna, na ordem do preparo. Oferta e vasilhas são as duas últimas linhas, na coluna da refeição.
+// Um alimento por linha, uma refeição por coluna, na ordem do preparo. As vasilhas vêm antes dos alimentos, porque são a primeira coisa que o preparador separa; a oferta é a última linha.
 function tabela(f, q, ks) {
-  const tudoAm = k => q.linhas.every(x => !x.cels[k] || x.cels[k].am), pe = (r, v) => el("tr", { cls: "pe" }, el("th", {}, r), ks.map(k => el("td", {}, v(q.cols[k]))));
+  const tudoAm = k => q.linhas.every(x => !x.cels[k] || x.cels[k].am), pe = (c, r, v) => el("tr", { cls: c }, el("th", {}, r), ks.map(k => el("td", {}, v(q.cols[k]))));
   return el("div", { cls: "fx" }, el("table", { cls: "tab" + (ks.length > 3 ? " muitas" : ""), style: `--nc:${ks.length}` },
-    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Preparo"), ks.map(k => { const o = q.cols[k]; return el("th", { cls: "q " + (o.tipo || "") }, el("b", {}, o.prep || "–"), el("span", {}, o.nome), tudoAm(k) ? el("em", {}, AMANHA()) : null); }))),
+    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Preparo"), ks.map(k => { const o = q.cols[k]; return el("th", { cls: "q " + (o.tipo || "") }, el("b", {}, o.prep || "–"), el("span", {}, o.nome), tudoAm(k) ? el("em", {}, AMANHA()) : null); })), pe("vas", "Vasilhas", o => vasos(o, f))),
     el("tbody", {}, q.linhas.filter(x => ks.some(k => x.cels[k])).map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); })))),
-    el("tfoot", {}, q.cols.some(o => o.oferta) ? pe("Oferta", o => o.oferta || "–") : null, pe("Vasilhas", o => vasos(o, f)))), rodape(f, q));
+    q.cols.some(o => o.oferta) ? el("tfoot", {}, pe("pe", "Oferta", o => o.oferta || "–")) : null), rodape(f, q));
 }
 // A linha mais folgada em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
 function encaixa(f) {
