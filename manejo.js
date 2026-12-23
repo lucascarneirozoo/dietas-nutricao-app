@@ -117,13 +117,14 @@ const Manejo = (() => {
     });
   }
   // Suplemento em que o arredondamento dá 1,5 vez a dose ou mais. Fica até ser resolvido, mesmo com o item já revisto.
-  // Propõe a menor medida que não passe de 5 por vez. Quando o excesso é menor que meia medida, não há o que melhorar.
-  const MEDIDAS = [.5, 1];
+  // Só duas medidas (Lucas): a de 2 g é o padrão, e a de 0,5 g fica para quando a de 2 g ainda daria 1,5 vez a dose ou mais. No máximo 5 por vez.
+  // Quando o excesso é menor que meia medida das pequenas, não há o que melhorar.
+  const MEDIDAS = [2, .5];
   function doseAlta(x) {
     const i = x.item, vz = x.pesadoG / x.idealG; if (grupo(i) !== "Suplementos" || !(vz >= 1.5)) return null;
     const g = grade(i).map(d => d.length), v = vasilhas(), conta = m => Motor.porcoes(x.idealG, g, v, m / 2, partes(i));
-    if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= MEDIDAS[0] / 2) return null;
-    const m = MEDIDAS.find(m => { const q = conta(m); return q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
+    if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= MEDIDAS[1] / 2) return null;
+    const m = MEDIDAS.find(m => { const q = conta(m); return (m === MEDIDAS[1] || q.media / x.idealG < 1.5) && q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
     return aviso(`${nomeItem(i)}: ${nf(vz, 1)} vezes a dose`, `Dose ${nf(vz, 1)}×`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${nf(vz, 1)} vezes a dose calculada.`), ` São ${porcoes(x.porcoes, i)}${cada(grade(i))}. `,
       m ? el("div", {}, el("button", { "data-f": "dose" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = m; i.med = "g"; revisa(i); }) }, "Servir " + porcoes(conta(m).porcoes, { ...i, gUn: m }))) : "Para acertar, use uma medida maior, em unidade, ou sirva em menos dias.");
   }
