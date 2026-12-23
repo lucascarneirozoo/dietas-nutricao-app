@@ -1,39 +1,60 @@
 "use strict";
-// Manejo alimentar: em que dias, em que refeições, com que corte e em quantas vasilhas a dieta sai da cozinha.
+// Manejo alimentar: em que dias e refeições, com que corte e em quantas vasilhas a dieta sai da cozinha.
 // Junta o que na planilha fica nas abas Energia (dias, vezes, vasilhas) e Manejo Alimentar (horários, apresentação).
-// Na refeição: prep, oferta e vasilhas (1 é uma só, para o grupo todo). Dietas antigas tinham um só número, em D.vasilhas.
-// No item: dias [0 a 6, segunda é 0], horas [números das refeições, a partir de 1], corte, gUn (peso de uma unidade).
-// Sem valor: todos os dias, na 1ª refeição, com o corte mais comum da categoria e pesado em gramas.
+// Na refeição: prep, oferta e vasilhas (1 é uma só, para o grupo todo).
+// No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte; gUn (peso de uma unidade);
+// ciente (porção que o formulador decidiu manter, apesar do aviso). Sem grade: todos os dias, na 1ª refeição.
 const Manejo = (() => {
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], TODOS = [0, 1, 2, 3, 4, 5, 6];
   // Os nomes curtos são os da lista "Apresentação" da planilha.
   const CORTES = [["Inteiro", "Inteiro"], ["1/2", "Metade"], ["1/3", "Um terço"], ["1/4", "Um quarto"], ["Pic. Grd.", "Picado grande"], ["Pic. Méd.", "Picado médio"], ["Pic. Peq.", "Picado pequeno"], ["Moído", "Moído"], ["Seco", "Seco"], ["Úmido", "Úmido"], ["Pó", "Pó"], ["Polvilhado", "Polvilhado"]];
   // O mais usado em cada categoria nas fichas atuais.
   const COMUM = { "Ração": "Seco", "Legumes": "Pic. Méd.", "Frutas": "Pic. Méd.", "Suplementos": "Polvilhado", "Carnes": "Pic. Grd.", "Gorduras": "Polvilhado", "Bebidas": "Úmido", "Sucedâneo": "Úmido" };
-  let aberto = null;
+  const NOMEDIA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
 
   const grupo = i => ALIM[i.alimento]?.["Grupo alimentar"];
-  const dias = i => i.dias?.length ? i.dias : TODOS;
-  const horas = i => { const h = (i.horas || []).filter(n => n <= D.refeicoes.length); return h.length ? h : [1]; };
+  const monta = (h, d, n = Math.max(...h)) => Array.from({ length: n }, (_, k) => h.includes(k + 1) ? d.slice() : []);
+  // Versões de teste guardavam dias e horas separados.
+  const gradeDe = i => i.grade || monta(i.horas?.length ? i.horas : [1], i.dias?.length ? i.dias : TODOS);
+  function grade(i) {
+    const g = gradeDe(i).slice(0, D.refeicoes.length).map(d => d.slice()); while (g.length < D.refeicoes.length) g.push([]);
+    if (!g.some(d => d.length)) g[0] = TODOS.slice(); return g;
+  }
+  const vezes = i => grade(i).map(d => d.length);
+  const dias = i => TODOS.filter(k => grade(i).some(d => d.includes(k)));
+  const horas = i => grade(i).flatMap((d, k) => d.length ? [k + 1] : []);
   const vas = n => +D.refeicoes[n - 1]?.vasilhas || +D.vasilhas || 1;
-  const vasilhas = (i, h = horas(i)) => h.map(vas);
+  const vasilhas = () => D.refeicoes.map((_, k) => vas(k + 1));
+  // Dois itens que viram um só (troca de marca): vale a soma dos dias.
+  const une = (a, b) => { const x = gradeDe(a), y = gradeDe(b); return Array.from({ length: Math.max(x.length, y.length) }, (_, k) => TODOS.filter(d => x[k]?.includes(d) || y[k]?.includes(d))); };
+  function normaliza(d) {
+    d.refeicoes = d.refeicoes.map(o => ({ ...o, vasilhas: +o.vasilhas || +d.vasilhas || 1 })); delete d.vasilhas;
+    d.itens.forEach(i => { if (i.dias || i.horas) i.grade = gradeDe(i); delete i.dias; delete i.horas; }); return d;
+  }
   const corte = i => i.corte || COMUM[grupo(i)] || "Inteiro";
   const nomeItem = i => { const c = CAT[grupo(i)]; return c?.media === i.alimento ? c.nome + " (média)" : i.alimento; };
   const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0];
   const rotDias = d => d.length === 7 ? "todo dia" : d.length === 6 ? "todo dia, menos " + DIAS[TODOS.find(k => !d.includes(k))] : lista(d.map(k => DIAS[k]));
-  const rotHoras = h => lista(h.map(n => { const p = [D.refeicoes[n - 1]?.oferta, vas(n) > 1 && vas(n) + " vasilhas"].filter(Boolean); return n + "ª" + (p.length ? " (" + p.join(", ") + ")" : ""); }));
-  const media = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : peso(Math.round(g));
+  const media = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg";
   const quanto = (g, i) => i.gUn > 0 ? nf(g / i.gUn, 1) + " un" : peso(g);
   // "2×16 g": duas refeições de 16 g. Quando muda de uma para outra: "1ª 500 g, 2ª 1 kg".
-  const porcoes = (l, i, h) => l.every(p => p === l[0]) ? (l.length > 1 ? l.length + "×" : "") + quanto(l[0], i) : l.map((p, k) => h[k] + "ª " + quanto(p, i)).join(", ");
-  const noDia = x => porcoes(x.porcoes, x.item, horas(x.item));
-  const cada = (i, h = horas(i)) => vasilhas(i, h).some(v => v > 1) ? " por vasilha" : "";
-  const resumo = x => { const n = dias(x.item).length; return noDia(x) + cada(x.item) + (n < 7 ? `, ${n}x na semana` : ""); };
+  function porcoes(l, i) {
+    const u = l.map((p, k) => [p, k]).filter(x => x[0] > 0);
+    return u.every(x => x[0] === u[0][0]) ? (u.length > 1 ? u.length + "×" : "") + quanto(u[0][0], i) : u.map(([p, k]) => k + 1 + "ª " + quanto(p, i)).join(", ");
+  }
+  const cada = g => g.some((d, k) => d.length && vas(k + 1) > 1) ? " por vasilha" : "";
+  const resumo = x => { const g = grade(x.item), v = g.filter(d => d.length).map(d => d.length); return porcoes(x.porcoes, x.item) + cada(g) + (v.every(n => n === 7) ? "" : v.every(n => n === v[0]) ? `, ${v[0]}x na semana` : `, ${v.reduce((a, b) => a + b)} vezes na semana`); };
 
   /* ---------- conta ---------- */
-  // O que seria pesado com outra precisão, outros dias ou outras refeições: { porcoes, media por dia }.
-  const simula = (x, prec, n = dias(x.item).length, h = horas(x.item)) => Motor.porcoes(x.idealG, n, vasilhas(x.item, h), x.item.gUn > 0 ? x.item.gUn / 2 : x.item.precisao || prec);
+  // O que seria pesado com outra precisão ou outra grade: { porcoes, media por dia }.
+  const passoDe = (i, prec) => i.gUn > 0 ? i.gUn / 2 : i.precisao || prec;
+  const simula = (x, prec, g = grade(x.item)) => Motor.porcoes(x.idealG, g.map(d => d.length), vasilhas(), passoDe(x.item, prec));
   const pesado = (x, prec) => simula(x, prec).media;
+  // O mesmo, com a porção arredondada para baixo. Só para itens servidos por unidade, até 10% abaixo do ideal.
+  function abaixo(x, g) {
+    const n = g.reduce((s, d) => s + d.length, 0), p = passoDe(x.item), v = vasilhas(), l = g.map((d, k) => d.length ? Math.floor(+(x.idealG * 7 / n / v[k] / p).toFixed(9)) * p : 0);
+    return { porcoes: l, media: l.reduce((s, q, k) => s + q * v[k] * g[k].length, 0) / 7, ok: l.every((q, k) => q > 0 || !g[k].length) };
+  }
   // Escolhe os dias mais vazios, para que os itens pequenos se alternem na semana.
   function escolheDias(i, n) {
     const ops = { 1: [[2], [4], [1], [3], [0]], 2: [[1, 4], [0, 3], [2, 5]], 3: [[1, 3, 5], [0, 2, 4]] }[n];
@@ -41,74 +62,144 @@ const Manejo = (() => {
     const peso = d => d.reduce((s, k) => s + carga[k], 0);
     return ops.reduce((a, b) => peso(b) < peso(a) ? b : a);
   }
-  // Muda a parte do item para que o ideal seja o que se consegue pesar. A energia total fica igual e os outros cedem na mesma proporção.
-  function proporcao(x, r) {
-    const come = (x.item.come || 100) / 100, an = +D.animais || 1, c = y => y.idealG / an * ((y.item.come || 100) / 100);
-    const v = vasilhas(x.item), cabe = Math.min(...x.porcoes.map((p, k) => p * v[k])) * v.length * dias(x.item).length / 7; // nenhuma refeição passa do que já é pesado
-    if (!(cabe > x.idealG)) return null;
-    const alvo = cabe / an * come * .998, K = r.itens.reduce((s, y) => s + c(y) * y.em, 0), resto = K - c(x) * x.em; // .998: folga para não cair no degrau de cima
+  // Muda a parte do item para que o ideal seja alvoG por dia. A energia total fica igual e os outros cedem ou sobem na mesma proporção.
+  function proporcao(x, r, alvoG) {
+    const an = +D.animais || 1, come = y => (y.item.come || 100) / 100, c = y => y.idealG / an * come(y);
+    const alvo = alvoG / an * come(x) * .998, K = r.itens.reduce((s, y) => s + c(y) * y.em, 0), resto = K - c(x) * x.em; // .998: folga para não cair no degrau de cima
     const f = resto > 0 ? (K - alvo * x.em) / resto : 0;
     if (!(f >= .9)) return null; // mexeria demais no restante da dieta
     const novo = r.itens.map(y => y === x ? alvo : c(y) * f), t = novo.reduce((s, v) => s + v, 0), tot = r.itens.reduce((s, y) => s + y.item.inc, 0);
     return novo.map(v => v / t * tot);
   }
+  // Como ficam a energia e os nutrientes com uma opção, sem mudar a dieta. Mostra os que faltam agora ou passariam a faltar.
+  function efeito(muda) {
+    const d = structuredClone(D), ref = NUTS.filter(n => D.nuts.includes(n.col) && refNut(n) > 0 && !/Ca\/P|EM\/PB/.test(n.col)), a = calcula();
+    return comDieta(d, () => {
+      muda(d); const b = calcula(), t = v => nf(v, casas(v));
+      const l = ref.filter(n => Math.min(a.nutriente(n.col), b.nutriente(n.col)) < refNut(n) * .995).slice(0, 3);
+      return el("small", {}, [`energia ${nf(b.kcal / energia() * 100)}%`, ...l.map(n => { const x = t(a.nutriente(n.col)), y = t(b.nutriente(n.col)); return `${n.nome.toLowerCase()} ${x === y ? "" : x + " → "}${y}${n.un}`; })].join(" · "));
+    });
+  }
+  const assina = x => x.porcoes.join() + "/" + vezes(x.item).join();
   // O arredondamento pesa demais neste item: propõe o que se faz na prática, servir em menos dias ou acertar a proporção.
+  // Item por unidade (feixe, ovo): se a meia unidade de baixo fica até 10% abaixo do ideal, ela vem primeiro. Suplemento nunca é reduzido.
   function sugestao(x, r) {
-    const i = x.item, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3)) return null;
-    const n0 = dias(i).length, h0 = horas(i), uma = [h0.reduce((a, b) => vas(b) < vas(a) ? b : a)], varias = h0.length > 1;
-    const ops = [...(varias ? [[n0, uma]] : []), ...(i.inc > 20 ? [] : [3, 2, 1].filter(n => n < n0).flatMap(n => varias ? [[n, h0], [n, uma]] : [[n, h0]]))].map(([n, h]) => { const q = simula(x, D.precisao, n, h); return { n, h, q, s: q.media / x.idealG - 1 }; });
-    const m = ops.find(o => o.s <= .15) || ops.filter(o => o.s < atual - .1).sort((a, b) => a.s - b.s)[0], p = proporcao(x, r);
-    const bt = (f, t, por) => el("button", { "data-f": f + i.alimento, onclick: () => mudou(por) }, t);
-    let sm = null;
-    if (m) {
-      const d = m.n < n0 ? escolheDias(i, m.n) : null, junta = m.h.length < h0.length;
-      sm = bt("sd", `Servir ${porcoes(m.q.porcoes, i, m.h)}${cada(i, m.h)}` + (junta ? ` só na ${m.h[0]}ª refeição` : "") + (d ? `, ${m.n === 1 ? "1 vez" : m.n + " vezes"} na semana (${rotDias(d)})` : ""), () => { if (d) i.dias = d; if (junta) i.horas = m.h; });
+    const i = x.item, un = i.gUn > 0, atual = x.pesadoG / x.idealG - 1; if (!(atual > .3) || un && i.ciente === assina(x)) return null;
+    const g0 = grade(i), h0 = horas(i), n0 = dias(i).length, N = D.refeicoes.length, uma = [h0.reduce((a, b) => vas(b) < vas(a) ? b : a)], varias = h0.length > 1;
+    const op = (n, h) => ({ d: n < n0 ? escolheDias(i, n) : null, junta: h.length < h0.length, h, g: n < n0 ? monta(h, escolheDias(i, n), N) : h.length < h0.length ? monta(h, dias(i), N) : g0 });
+    const ops = [...(varias ? [op(n0, uma)] : []), ...(i.inc > 20 ? [] : [3, 2, 1].filter(n => n < n0).flatMap(n => varias ? [op(n, h0), op(n, uma)] : [op(n, h0)]))];
+    const desvio = q => q.media / x.idealG - 1, pc = s => `${nf(Math.abs(s) * 100)}% ${s < 0 ? "abaixo" : "acima"} do ideal`;
+    const texto = (o, q) => `Servir ${porcoes(q.porcoes, i)}${cada(o.g)}` + (o.junta ? ` só na ${o.h[0]}ª refeição` : "") + (o.d ? `, ${o.d.length === 1 ? "1 vez" : o.d.length + " vezes"} na semana (${rotDias(o.d)})` : "");
+    const poe = (d, o, p) => { const it = d.itens.filter(y => y.inc > 0 && ALIM[y.alimento]), k = r.itens.indexOf(x); if (o && o.g !== g0) it[k].grade = o.g.map(q => q.slice()); if (p) it.forEach((y, z) => y.inc = p[z]); };
+    const bt = (f, t, por, ver) => el("div", {}, el("button", { "data-f": f + i.alimento, onclick: () => mudou(() => por(D)) }, t), ver && efeito(por));
+    const cima = ops.map(o => ({ ...o, q: simula(x, D.precisao, o.g) })).map(o => ({ ...o, s: desvio(o.q) }));
+    const m = cima.find(o => o.s <= .15) || cima.filter(o => o.s < atual - .1).sort((a, b) => a.s - b.s)[0], l = [];
+    if (un && grupo(i) !== "Suplementos") {
+      const b = [{ g: g0, h: h0 }, ...ops].map(o => ({ ...o, q: abaixo(x, o.g) })).find(o => o.q.ok && desvio(o.q) >= -.1 && desvio(o.q) <= 0), p = b && proporcao(x, r, b.q.media);
+      if (p) l.push(bt("su", `${texto(b, b.q)}: ${pc(desvio(b.q))}`, d => poe(d, b, p), true));
     }
-    const sp = p && bt("sp", `Manter ${noDia(x)}${cada(i)} e subir para ${nf(p[r.itens.indexOf(x)], 1)}% da dieta`, () => r.itens.forEach((y, k) => y.item.inc = p[k]));
-    if (!sm && !sp) return null;
-    return el("div", { cls: "aviso" }, `${nomeItem(i)}: o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)} por dia, mas o arredondamento dá ${media(x.pesadoG)}. `, el("div", {}, sm), el("div", {}, sp));
+    if (m && !(l.length && m.s > .15)) l.push(bt("sd", texto(m, m.q) + (un ? ": " + pc(m.s) : ""), d => poe(d, m), un));
+    if (un) l.push(bt("sc", `Deixar ${porcoes(x.porcoes, i)}: ${pc(atual)}`, d => d.itens.find(y => y.alimento === i.alimento).ciente = assina(x), true));
+    else {
+      const v = vasilhas(), nv = vezes(i), tot = nv.reduce((a, b) => a + b, 0); // nenhuma refeição passa do que já é pesado
+      const cabe = Math.min(...x.porcoes.map((p, k) => nv[k] ? p * v[k] : Infinity)) * tot / 7, p = cabe > x.idealG && proporcao(x, r, cabe);
+      if (p) l.push(bt("sp", `Manter ${porcoes(x.porcoes, i)}${cada(g0)} e subir para ${nf(p[r.itens.indexOf(x)], 1)}% da dieta`, d => poe(d, null, p)));
+    }
+    return l.length ? el("div", { cls: "aviso" }, `${nomeItem(i)}: o ideal é ${x.idealG < 1000 ? nf(x.idealG, 1) + " g" : media(x.idealG)} por dia, mas o arredondamento dá ${media(x.pesadoG)}. `, l) : null;
+  }
+
+  /* ---------- mudanças, sempre com desfazer ---------- */
+  function muda(f, msg) {
+    const antes = JSON.stringify([D.itens, D.refeicoes]), id = D.id; mudou(f);
+    toast(typeof msg === "function" ? msg() : msg, () => { if (D.id === id) mudou(() => [D.itens, D.refeicoes] = JSON.parse(antes)); });
+  }
+  function marca(alimento, k, ds, liga) {
+    const i = D.itens.find(y => y.alimento === alimento), g = grade(i), p = () => { const x = calcula()?.itens.find(y => y.item === i); return x ? porcoes(x.porcoes, i) : ""; }, a = p();
+    g[k] = TODOS.filter(d => ds.includes(d) ? liga : g[k].includes(d));
+    if (!g.some(d => d.length)) { pedeDesenho(); return toast("Deixe pelo menos um dia. Para tirar da dieta, use o quadro 2."); }
+    muda(() => i.grade = g, () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
+  }
+  function moveRefeicao(de, para) {
+    const passa = l => { l.splice(para, 0, l.splice(de, 1)[0]); return l; };
+    muda(() => { D.itens.forEach(i => i.grade = passa(grade(i))); D.refeicoes = passa(D.refeicoes.slice()); }, `A ${de + 1}ª refeição agora é a ${para + 1}ª.`);
+  }
+  // Quem só estava na refeição retirada passa para a primeira que sobrar.
+  function tiraRefeicao(k) {
+    muda(() => { D.itens.forEach(i => { const g = grade(i), [d] = g.splice(k, 1); if (!g.some(q => q.length)) g[0] = d; i.grade = g; }); D.refeicoes = D.refeicoes.filter((_, z) => z !== k); }, `${k + 1}ª refeição retirada.`);
+  }
+
+  /* ---------- arrastar ---------- */
+  // Refeições: durante o arraste só os cabeçalhos aparecem, para caber na tela. No teclado, setas para cima e para baixo.
+  function arrasta(ev, k) {
+    if (ev.button) return; ev.preventDefault();
+    const bl = ev.currentTarget.closest(".rf"), pai = bl.parentNode, pega = ev.currentTarget, y0 = ev.clientY; let on = false, folga = 0;
+    const segue = y => {
+      bl.style.transform = "";
+      for (let p; (p = bl.previousElementSibling) && y < p.getBoundingClientRect().top + p.offsetHeight / 2;) bl.after(p);
+      for (let n; (n = bl.nextElementSibling) && y > n.getBoundingClientRect().top + n.offsetHeight / 2;) bl.before(n);
+      bl.style.transform = `translateY(${y - folga - bl.getBoundingClientRect().top}px)`;
+    };
+    const move = e => {
+      if (e.pointerId !== ev.pointerId) return;
+      if (!on) { if (Math.abs(e.clientY - y0) < 6) return; on = true; const a = pega.getBoundingClientRect().top; folga = y0 - a + pega.getBoundingClientRect().top - bl.getBoundingClientRect().top; pai.classList.add("arrastando"); bl.classList.add("pego"); scrollBy(0, pega.getBoundingClientRect().top - a); }
+      const m = 70; if (e.clientY < m + 50) scrollBy(0, -12); else if (e.clientY > innerHeight - m) scrollBy(0, 12);
+      segue(e.clientY);
+    };
+    const fim = e => {
+      if (e.pointerId !== ev.pointerId) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim);
+      const para = [...pai.children].indexOf(bl); pai.classList.remove("arrastando"); bl.classList.remove("pego"); bl.style.transform = "";
+      if (on && para !== k && e.type === "pointerup") moveRefeicao(k, para); else if (on) desenha(); else toast("Segure e arraste para mudar a ordem.");
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
+  }
+  // Dias: um toque muda um dia; segurando e passando por cima, muda vários do mesmo item.
+  function pinta(ev, alimento, k, liga) {
+    if (ev.button) return; const linha = ev.currentTarget.parentNode, ds = new Set();
+    if (ev.currentTarget.hasPointerCapture?.(ev.pointerId)) ev.currentTarget.releasePointerCapture(ev.pointerId);
+    const por = b => { if (b?.dataset.d && b.parentNode === linha && b.dataset.k === String(k) && b.dataset.a === alimento) { ds.add(+b.dataset.d); b.setAttribute("aria-pressed", String(liga)); } }; por(ev.currentTarget);
+    const move = e => { if (e.pointerId === ev.pointerId) por(document.elementFromPoint(e.clientX, e.clientY)?.closest(".dia")); };
+    const fim = e => { if (e.pointerId !== ev.pointerId) return; removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim); if (e.type === "pointerup") marca(alimento, k, [...ds], liga); else desenha(); };
+    addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
   }
 
   /* ---------- tela ---------- */
-  const botoes = (rot, ops, tem, por, f) => el("div", { cls: "larga", role: "group", "aria-label": rot }, el("div", { cls: "rot" }, rot), el("div", { cls: "tog" }, ops.map(([v, t]) => el("button", { type: "button", "aria-pressed": String(tem.includes(v)), "data-f": f + v, onclick: () => {
-    const n = tem.includes(v) ? tem.filter(k => k !== v) : [...tem, v].sort((a, b) => a - b); if (!n.length) return toast("Deixe pelo menos um marcado."); mudou(() => por(n)); } }, t))));
-  function detalhe(x) {
-    const i = x.item, f = i.alimento, irmaos = itensDe(grupo(i)).filter(o => o !== i);
-    return el("div", { cls: "det" }, el("div", { cls: "campos" },
-      botoes("Dias", DIAS.map((t, k) => [k, t]), dias(i), n => { if (n.length === 7) delete i.dias; else i.dias = n; }, "dia" + f),
-      D.refeicoes.length > 1 && botoes("Refeições", D.refeicoes.map((o, k) => [k + 1, k + 1 + "ª" + (o.oferta ? " " + o.oferta : "")]), horas(i), n => i.horas = n, "hora" + f),
-      el("label", { cls: "c" }, "Corte", el("select", { "data-f": "corte" + f, onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t)))),
-      campo("Servir por unidade (indicar o peso de uma unidade (g))", "un" + f, i.gUn ? nf(i.gUn, 2) : "", v => { const n = lerNum(v); if (n > 0) i.gUn = n; else delete i.gUn; }, { placeholder: "vazio: em gramas" })),
-      irmaos.length ? el("button", { cls: "lnk", "data-f": "copia" + f, onclick: () => { mudou(() => irmaos.forEach(o => { if (i.dias) o.dias = i.dias.slice(); else delete o.dias; o.horas = horas(i).slice(); o.corte = corte(i); })); toast("Dias, refeições e corte copiados."); } }, `Usar igual nos outros de ${CAT[grupo(i)].nome.toLowerCase()}`) : null);
-  }
   const hora = (k, c, rot) => el("label", { cls: "c" }, rot, el("input", { type: "time", "data-f": c + k, value: D.refeicoes[k][c], onchange: e => mudou(() => D.refeicoes[k][c] = e.target.value) }));
-  function tiraRefeicao(k) {
-    D.itens.forEach(i => { if (i.horas) { i.horas = i.horas.filter(n => n !== k + 1).map(n => n > k + 1 ? n - 1 : n); if (!i.horas.length) delete i.horas; } });
-    D.refeicoes.splice(k, 1);
-  }
-  // A tabela da ficha alimentar, separada por refeição: quantidade por vasilha, em cada dia.
-  function semana(l) {
-    const kc = TODOS.map(k => l.reduce((s, x) => s + (dias(x.item).includes(k) ? x.comidoG * 7 / dias(x.item).length * x.em : 0), 0) / energia() * 100);
-    const linhas = D.refeicoes.map((o, k) => {
-      const q = l.filter(x => horas(x.item).includes(k + 1)), v = vas(k + 1); if (!q.length) return null;
-      return [D.refeicoes.length > 1 || v > 1 ? el("tr", { cls: "gr" }, el("td", { colspan: 8 }, `${k + 1}ª refeição` + (o.oferta ? ", " + o.oferta : "") + (v > 1 ? `: ${v} vasilhas, quantidade em cada uma` : D.refeicoes.some((_, z) => vas(z + 1) > 1) ? ": 1 vasilha para o grupo" : ""))) : null,
-        q.map(x => el("tr", {}, el("td", {}, nomeItem(x.item)), TODOS.map(d => el("td", {}, dias(x.item).includes(d) ? quanto(x.porcoes[horas(x.item).indexOf(k + 1)], x.item) : "–"))))];
+  let visto = { id: null, t: {} }; // porções da última tela, para destacar o que mudou
+  function quadro(l) {
+    const novo = {}, an = +D.animais || 1, antes = visto.id === D.id ? visto.t : null, so = D.refeicoes.length === 1;
+    const kcal = (k, d) => l.reduce((s, x) => s + (grade(x.item)[k].includes(d) ? x.porcoes[k] * vas(k + 1) / an * (x.item.come || 100) / 100 * x.em : 0), 0) / energia() * 100;
+    const en = D.refeicoes.map((_, k) => TODOS.map(d => kcal(k, d))), linhaEn = (rot, v, cls) => [el("div", { cls: "nm " + cls }, rot), v.map(e => el("div", { cls: "en " + cls }, nf(e) + "%"))];
+    const refs = D.refeicoes.map((o, k) => {
+      const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), fora = l.filter(x => !vezes(x.item)[k]);
+      return el("div", { cls: "rf" },
+        el("div", { cls: "ref" }, so ? el("b", {}, "1ª") : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${k + 1}ª refeição. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), k + 1 + "ª"),
+          hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
+          so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar a ${k + 1}ª refeição`, onclick: () => tiraRefeicao(k) }, "✕")),
+        el("div", { cls: "grade", role: "group", "aria-label": `${k + 1}ª refeição` },
+          el("div", { cls: "nm cab" }, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), DIAS.map(d => el("div", { cls: "en cab" }, d)),
+          dentro.map(x => {
+            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
+            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i)), horas(i).length > 1 ? el("button", { cls: "tira", "data-f": `tira${k}${i.alimento}`, "aria-label": `Tirar ${nomeItem(i)} da ${k + 1}ª refeição`, onclick: () => marca(i.alimento, k, TODOS, false) }, "✕") : null),
+              TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${k + 1}ª refeição` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); })];
+          }),
+          dentro.length && !so ? linhaEn("Energia", en[k], "") : null),
+        fora.length ? el("div", { cls: "chips" }, fora.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
     });
-    return el("div", { cls: "rolar", tabindex: "0", role: "region", "aria-label": "Semana" }, el("table", { cls: "sem" }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), DIAS.map(d => el("th", {}, d)))),
-      el("tbody", {}, linhas, el("tr", { cls: "tot" }, el("td", {}, "Energia do dia"), kc.map(v => el("td", {}, nf(v) + "%"))))));
+    visto = { id: D.id, t: novo };
+    return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 7 ? el("button", { cls: "lnk", "data-f": "maisRef", onclick: () => mudou(() => D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1 }]) }, "+ Outra refeição") : null,
+      el("div", { cls: "grade total" }, linhaEn("Energia do dia", TODOS.map(d => en.reduce((s, e) => s + e[d], 0)), "forte"))];
   }
   function cartao(r) {
     if (!r) return null;
-    const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id)), porVas = l.some(x => cada(x.item));
+    const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
     return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, el("h2", {}, "3. Manejo alimentar")),
-      el("div", { cls: "campos" }, campo("Recinto", "recinto", D.recinto, v => D.recinto = v.trim(), { inputmode: "text" })),
-      D.refeicoes.map((o, k) => el("div", { cls: "ref" }, el("b", {}, k + 1 + "ª"), hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, vas(k + 1), v => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(v)))), D.refeicoes.length > 1 ? el("button", { cls: "x", "aria-label": `Retirar a ${k + 1}ª refeição`, onclick: () => mudou(() => tiraRefeicao(k)) }, "✕") : el("span"))),
-      D.refeicoes.length < 7 && el("button", { cls: "lnk", "data-f": "maisRef", onclick: () => mudou(() => D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1 }]) }, "+ Outra refeição"),
-      D.animais > 1 && el("div", { cls: "muted" }, "Vasilhas: 1 é uma só, para o grupo todo. Para servir separado, coloque uma por animal."),
-      el("div", { cls: "muted", style: "margin:8px 0 4px" }, `Quantidade ${porVas ? "por vasilha" : "para pesar"}${l.some(x => horas(x.item).length > 1) ? ". 2×10 g quer dizer 10 g em cada uma de duas refeições" : ""}. Toque no item para mudar dias, refeição ou corte.`),
-      l.map(x => { const i = x.item, ab = aberto === i.alimento; return [el("button", { cls: "mj", "aria-expanded": String(ab), "data-f": "mj" + i.alimento, onclick: () => { aberto = ab ? null : i.alimento; desenha(); } }, el("b", {}, nomeItem(i)), el("b", {}, noDia(x)), el("small", {}, `${rotDias(dias(i))} · ${rotHoras(horas(i))} · ${CORTES.find(c => c[0] === corte(i))?.[1] || corte(i)} ${ab ? "▴" : "▾"}`)), ab && detalhe(x)]; }),
-      el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)),
-      D.refeicoes.length > 1 || l.some(x => dias(x.item).length < 7) ? [el("h3", {}, "Semana"), semana(l)] : null);
+      el("div", { cls: "campos" }, campo("Recinto", "recinto", D.recinto, v => D.recinto = v.trim(), { inputmode: "text" })), quadro(l),
+      el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Corte"), el("div", { cls: "rot" }, "Servir por unidade (indicar o peso de uma unidade (g))"),
+        l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeItem(i)),
+          el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Corte de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
+          el("input", { cls: "sel", "data-f": "un" + i.alimento, "aria-label": `Peso de uma unidade de ${nomeItem(i)}, em gramas`, inputmode: "decimal", autocomplete: "off", placeholder: "em gramas", value: i.gUn ? nf(i.gUn, 2) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); if (n > 0) i.gUn = n; else delete i.gUn; }) })])),
+      el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)));
   }
-  return { cartao, sugestao, dias, horas, vasilhas, pesado, resumo, media, nomeItem };
+  return { cartao, sugestao, normaliza, une, grade, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
 })();
