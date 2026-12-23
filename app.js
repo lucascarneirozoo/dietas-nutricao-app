@@ -116,6 +116,15 @@ async function carregaBanco(arq) {
   catch (e) { toast(e.message || "Não consegui ler este arquivo."); }
 }
 
+// O Pronto do fim da etapa: ela recolhe e a tela vai para o resumo dela, com a etapa seguinte logo abaixo.
+function prontoNoFim(k, fecha) {
+  return el("div", { cls: "fim" }, el("button", { cls: "btn", "data-f": "fim" + k, onclick: () => {
+    fecha(); desenha();
+    const b = $(`[data-f="abre${k}"]`), c = b.closest(".card"); b.focus({ preventScroll: true });
+    scrollBy(0, c.getBoundingClientRect().top - $("header").offsetHeight - 14);
+  } }, "Pronto"));
+}
+
 function cartaoAnimal() {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, el("div", { cls: "topo", style: "margin:0" },
@@ -135,14 +144,15 @@ function cartaoAnimal() {
       ajuste(lista("Ajuste de energia", "ajuste", Array.from({ length: 30 }, (_, i) => (i - 9) * 10).map(p => [p, (p > 0 ? "+" : "") + p + "%"]), D.ajuste, v => D.ajuste = +v)),
       ajuste(campo("kcal pré-definida", "kcal", D.kcalFixa, v => D.kcalFixa = lerNum(v) || "", { placeholder: "opcional" })),
       larga(lista("Fórmula para determinação de energia", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v)),
-      escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))));
+      escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))),
+    pronto && prontoNoFim("Animal", () => animalAberto = false));
 }
 
 // Aberta, a etapa ganha o botão Pronto. Fechada, vira título, resumo e o que ainda pede atenção: { t: resumo, falta: [avisos] }.
 function etapa(k, card, { t, falta }) {
   if (!card || !D.itens.length) return card;
   const bt = (rot, f) => el("button", { cls: "btn", "data-f": "abre" + k, onclick: () => { fechadas[k] = f; desenha(); } }, rot);
-  if (!fechadas[k]) { card.querySelector(".topo").append(bt("Pronto", true)); return card; }
+  if (!fechadas[k]) { card.querySelector(".topo").append(bt("Pronto", true)); card.append(prontoNoFim(k, () => fechadas[k] = true)); return card; }
   const avisos = [...falta.map(x => x.t), ...[...card.querySelectorAll(".aviso")].map(a => a.dataset.curto)];
   return el("section", { cls: `card ${k} ${avisos.length ? "pendente" : ""}` }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, card.querySelector("h2").cloneNode(true), el("div", { cls: "muted" }, t), avisos.length ? el("div", { cls: "pende" }, avisos.map(a => el("div", {}, a))) : null), bt("Alterar", false)));
 }

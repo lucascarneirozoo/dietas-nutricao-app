@@ -254,7 +254,7 @@ const Manejo = (() => {
     });
     visto = { id: D.id, t: novo };
     return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "btn", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
-      energiaDoDia(l, TODOS.map(d => en.reduce((s, e) => s + e[d], 0)), linhaEn)];
+      energiaDoDia(l, TODOS.map(d => en.reduce((s, e) => s + e[d], 0)))];
   }
   // Energia do item em cada dia, em % da necessidade: { v: total, sep: a parte em enriquecimento e condicionamento }.
   function energiaItem(x) {
@@ -265,30 +265,30 @@ const Manejo = (() => {
   // Lucas: enriquecimento e condicionamento, somados, em geral não passam de 10% da energia do dia, para o animal não ser forçado a interagir.
   const LIMITE = 10, passa = e => e > LIMITE + .05;
   const separada = r => r ? TODOS.map(d => r.itens.reduce((s, x) => s + energiaItem(x).sep[d], 0)) : [];
-  // Uma coluna por dia, com a parte de cada item, e abaixo os mesmos números em lista. O número liga o pedaço ao item, sem depender da cor.
-  // O que vai em enriquecimento ou condicionamento fica no alto da coluna, listrado.
-  function energiaDoDia(l, total, linhaEn) {
-    const alt = Math.max(110, ...total) * 1.02, conta = {}, H = 150;
-    const its = l.map(x => ({ x, ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, n: n + 1, cor: tom(c.cor, t) }; });
-    const cx = el("div", { cls: "grade total" });
+  // Uma barra por dia, em % do requerimento, com a parte de cada item. O que vai em enriquecimento ou condicionamento fica no fim, listrado.
+  // A legenda segue a ordem da barra e traz a média da semana; o nome entra no pedaço em que couber.
+  function energiaDoDia(l, total) {
+    const alt = Math.max(104, ...total) * 1.01, conta = {}, x100 = 100 / alt * 100;
+    const its = l.map(x => ({ x, nome: nomeItem(x.item), ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, n: n + 1, cor: tom(c.cor, t) }; });
+    const cx = el("div", { cls: "energia" });
     const acende = n => cx.querySelectorAll("[data-n]").forEach(e => e.classList.toggle("apaga", n > 0 && +e.dataset.n !== n));
     const mouse = f => e => { if (e.pointerType === "mouse") f(); };
     const liga = o => ({ "data-n": o.n, onpointerenter: mouse(() => acende(o.n)), onpointerleave: mouse(() => acende(0)), onclick: e => { if (e.pointerType !== "mouse") acende(cx.querySelector(".apaga") && !cx.querySelector(`[data-n="${o.n}"].apaga`) ? 0 : o.n); } });
     const pc = e => e < .05 ? "–" : e < 1 ? "<1%" : nf(e, passa(e) && e < LIMITE + .5 ? 1 : 0) + "%", tinta = c => `background-color:${c.fundo};color:${c.letra}`;
-    const coluna = d => {
-      let base = total[d] / alt * 100;
-      return [true, false].flatMap(sep => its.map(o => {
-        const e = sep ? o.sep[d] : o.v[d] - o.sep[d]; if (e < .05) return null;
-        const h = e / alt * 100, meio = base - h / 2, cabe = h >= 11 && Math.abs(meio - 100 / alt * 100) > 5; base -= h; // o número não fica sob a linha dos 100%
-        return el("i", { ...liga(o), cls: sep ? "listra" : "", title: `${nomeItem(o.x.item)}${sep ? ", preparo separado" : ""}: ${pc(e)}`, style: `height:${h}%;border-top-width:${h < 1.5 ? 0 : h < 4 ? 1 : 2}px;${tinta(o.cor)}` }, cabe ? el("b", { style: tinta(o.cor) }, String(o.n)) : "");
-      }));
-    };
-    const sep = TODOS.map(d => its.reduce((s, o) => s + o.sep[d], 0)), tipos = Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t)), muito = sep.some(passa);
-    cx.append(...[el("div", { cls: "nm cab" }), DIAS.map(d => el("div", { cls: "en cab" }, d)), linhaEn("Energia do dia", total, "forte"),
-      sep.some(e => e >= .05) ? [el("div", { cls: "nm sepa" }, el("i", { cls: "listra" }), el("span", {}, lista(tipos.map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t])), muito ? el("small", {}, `acima de ${LIMITE}% da energia`) : null)), sep.map(e => el("div", { cls: "en sepa" + (passa(e) ? " muito" : "") }, pc(e)))] : null,
-      el("div", { cls: "nm aux cem", style: `margin-top:${(1 - 100 / alt) * H}px` }, el("i"), el("span", {}, "100%")),
-      TODOS.map(d => el("div", { cls: "coluna", "aria-hidden": "true", style: `height:${H}px;--cem:${100 / alt * 100}%` }, el("div", {}, coluna(d)))),
-      its.map(o => [el("div", { cls: "nm parteEn", ...liga(o) }, el("i", { style: tinta(o.cor) }, String(o.n)), el("span", {}, nomeItem(o.x.item))), o.v.map(e => el("div", { cls: "en parteEn", "data-n": o.n }, pc(e)))])].flat(Infinity).filter(Boolean));
+    const barra = d => [false, true].flatMap(sep => its.map(o => {
+      const e = sep ? o.sep[d] : o.v[d] - o.sep[d]; if (e < .05) return null;
+      return el("i", { ...liga(o), cls: "pedaco" + (sep ? " listra" : ""), title: `${o.nome}${sep ? ", preparo separado" : ""}: ${pc(e)}`, style: `width:${e / alt * 100}%;${tinta(o.cor)}` }, el("span", { style: tinta(o.cor) }, el("em", {}, o.nome + " "), el("b", {}, pc(e))));
+    }));
+    const sep = TODOS.map(d => its.reduce((s, o) => s + o.sep[d], 0)), tem = sep.some(e => e >= .05), muito = sep.some(passa), req = energia();
+    const tipos = lista(Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t)).map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t]));
+    cx.append(el("div", { cls: "enTopo" }, el("b", {}, "Energia do dia"), el("span", {}, `% do requerimento, ${nf(req)} kcal por animal`)),
+      ...(tem && muito ? [el("div", { cls: "sepa" }, el("small", {}, `${tipos} acima de ${LIMITE}% do requerimento (${nf(req * LIMITE / 100)} kcal)`))] : []),
+      el("div", { cls: "dias" + (tem ? " comSep" : ""), style: `--cem:${x100}%` },
+        el("span"), el("div", { cls: "marca100" }, el("span", {}, "100%")), el("span", { cls: "ct" }, "Total"), tem ? el("span", { cls: "ct" }, el("i", { cls: "listra", title: tipos }), " " + (tipos.includes(" e ") ? "Separado" : tipos === TIPOS.enriquecimento ? "Enriq." : "Condic.")) : null,
+        TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, barra(d)), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
+      el("div", { cls: "legenda" }, el("small", {}, "Média da semana:"), its.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome + " ", el("small", {}, pc(o.v.reduce((s, e) => s + e, 0) / 7)))), tem ? el("span", { cls: "leg" }, el("i", { cls: "listra" }), tipos) : null));
+    // Mostra o nome e o valor só onde cabem inteiros.
+    new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c); })).observe(cx);
     return cx;
   }
   // Itens da mesma categoria: a cor dela, depois mais escura, depois mais clara. A letra é a que contrasta mais.
@@ -318,7 +318,7 @@ const Manejo = (() => {
   function resumoEtapa(r) {
     const q = separada(r).filter(passa).length;
     const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
-    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% da energia em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
+    return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, s: ".sepa small" }].filter(Boolean) };
   }
   return { cartao, resumoEtapa, sugestao, normaliza, une, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem };
 })();
