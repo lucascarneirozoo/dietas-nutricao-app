@@ -3,7 +3,7 @@
 App de formulação de dietas do setor de Nutrição Animal. Funciona sem internet, no computador e no celular.
 
 - `index.html` e `app.js`: a tela de formulação
-- `preparo.html` e `preparo.js`: as fichas de preparo do dia, por bancada, para o tablet da cozinha. Feita para o tablet em pé, mas também funciona deitado. Só lê a pasta `Dietas`
+- `preparo.html` e `preparo.js`: as fichas de preparo do dia, por bancada, para o tablet da cozinha. Feita para tablet de 10,9 polegadas, com um desenho para cada posição: em pé, tabela com uma coluna por horário; deitado, lista de pesagem. A dieta inteira fica em uma tela, na maior letra em que couber. Só lê a pasta `Dietas`
 - `liberacao.js`: a etapa 4 da formulação, que libera a ficha para a bancada
 - `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
 - `motor.js`: os cálculos, iguais aos da planilha de formulação

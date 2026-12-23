@@ -16,32 +16,49 @@ const chama = f => { const { t, s } = Ficha.titulo(f); return [s && s.length < 4
 let lista = [], pos = 0;
 
 /* ---------- ficha ---------- */
+const LETRAS = ["g1", "g2", "g3", "g4", "g5", "g6"]; // tamanhos fixos da ficha, do maior para o menor
+const emPe = () => innerHeight >= innerWidth || innerWidth < 1000;
+const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", {}, u)); };
+const forma = x => x.forma + (x.un ? ", un de " + Ficha.pesa(x.un) : "");
+const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
 function cabeca(f) {
-  const { t, s } = Ficha.titulo(f), dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
-  return el("div", { cls: "quem" + (f.vet ? " vet" : "") }, f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA", el("small", {}, "preparar primeiro")) : null, el("h1", {}, t, s ? el("small", {}, s) : null), el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Elaborada em", Ficha.data(f.elaborada), "dt"), dado("Liberada em", Ficha.data(f.liberada), "dt")));
+  const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
+  return el("div", { cls: "quem" + (f.vet ? " vet" : "") }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA: preparar primeiro") : null,
+    el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais)));
 }
-// Uma tabela só, com letra, posições e larguras iguais em todas as fichas: muda apenas o número de linhas e de colunas usadas.
-// O que não cabe continua em outra tela, com o mesmo desenho, e "Próxima" passa por elas. Devolve as telas: { linhas, cols }.
-function monta(f) {
-  const d = nDia(dia()), q = Ficha.tabela(f, d), larga = innerWidth >= 1000, w = $("#tela").clientWidth - 32, media = !larga && w >= 700, al = larga ? 460 : media ? w * .29 : Math.max(125, w * .32), nc = larga ? innerWidth >= 1200 ? 5 : 4 : media ? 5 : Math.max(1, Math.floor((w - al) / 104)); // media: tablet em pé
-  const faixa = (t, cls, ks) => el("tr", { cls: "faixa " + cls }, el("td", { colspan: ks.length + (larga ? 3 : 2) }, t));
-  const linha = (x, ks, am) => el("tr", {}, el("td", { cls: "al" }, x.nome, larga ? null : el("div", { cls: "ap" }, Ficha.apresenta(x))), larga ? el("td", { cls: "ap" }, Ficha.apresenta(x)) : null,
-    ks.map(k => { const i = x.cels[k], o = q.cols[k], feito = i?.ant && !am; return el("td", { cls: "q " + o.tipo + (feito ? " feito" : "") }, i ? [el("b", {}, Ficha.quanto(i)), feito || o.vasilhas > 1 ? el("small", {}, feito ? "✓ feito ontem" : Ficha.cada(o)) : null] : el("span", { cls: "nao" }, "–")); }), el("td", { cls: "sobra" }));
-  const linhas = [...q.hoje.map(x => ({ x })), ...(q.hoje.length ? [] : [{ t: "Hoje não tem alimentação. Só adiantar:", cls: "nada" }]), ...(q.amanha.length ? [{ t: `Adiantar para ${P.amanha ? "o dia seguinte" : "amanhã"}, ${Ficha.NOMEDIA[(d + 1) % 7]}`, cls: "" }, ...q.amanha.map(x => ({ x, am: true }))] : [])];
-  // Dieta liberada hoje: o que aparece como feito ontem pode não ter sido, ou ter saído com outra quantidade.
-  const confere = q.hoje.some(x => x.cels.some(i => i?.ant)) && diaTxt(new Date(f.liberada)) === diaTxt(dia());
-  const tela = p => el("div", { cls: "fx" + (larga ? "" : media ? " estreita media" : " estreita") }, cabeca(f), el("div", { cls: "tab" }, el("table", { style: `--al:${larga ? 290 : al}px;--c:${(w - al) / nc}px` },
-    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Alimento"), larga ? el("th", { cls: "ap" }, "Apresentação") : null, p.cols.map(k => el("th", { cls: "q " + q.cols[k].tipo }, Ficha.cabecalho(q.cols[k], f))), el("th", { cls: "sobra" }))),
-    el("tbody", {}, p.linhas.map(l => l.x ? linha(l.x, p.cols, l.am) : faixa(l.t, l.cls, p.cols))))),
-    f.obs || confere ? el("div", { cls: "obs" }, el("h2", {}, "Observações"), el("p", {}, confere ? el("b", {}, "Dieta liberada hoje: confira o que foi feito ontem.\n") : null, f.obs)) : null);
-  const telas = [];
-  for (let c = 0; c < q.cols.length; c += nc) {
-    const cols = q.cols.map((_, k) => k).slice(c, c + nc), ls = linhas.filter(l => !l.x || cols.some(k => l.x.cels[k])), fx = tela({ linhas: ls, cols }); $("#tela").replaceChildren(fx);
-    const cabe = fx.querySelector(".tab").clientHeight - fx.querySelector("thead").offsetHeight, alt = [...fx.querySelectorAll("tbody tr")].map(t => t.offsetHeight); let p = [], s = 0;
-    ls.forEach((l, k) => { if (p.length && s + alt[k] + (l.x ? 0 : alt[k + 1] || 0) > cabe + 1) { telas.push({ linhas: p, cols }); p = []; s = 0; } p.push(l); s += alt[k]; });
-    telas.push({ linhas: p, cols });
-  }
-  return { telas, tela, nome: k => q.cols[k].nome };
+function rodape(f, q) { // [o que veio pronto de ontem, observações, datas]
+  // Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
+  const nova = q.feito.length && diaTxt(new Date(f.liberada)) === diaTxt(dia());
+  return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, "✓ Pronto de ontem, mandar hoje: "), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
+    f.obs ? el("div", { cls: "obs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("p", {}, f.obs)) : null, el("div", { cls: "datas" }, `Dieta elaborada em ${Ficha.data(f.elaborada)} · Liberada em ${Ficha.data(f.liberada)}`)];
+}
+const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
+// Tablet em pé: um alimento por linha, uma refeição por coluna. No alto só a hora do preparo e a refeição; oferta e vasilhas ficam no pé, na mesma coluna.
+function tabela(f, q, ks, nc) {
+  const larga = nc > 3, tudoAm = k => q.linhas.every(x => !x.cels[k] || x.cels[k].am), linhas = q.linhas.filter(x => ks.some(k => x.cels[k])), pe = (r, v) => el("tr", { cls: "pe" }, el("th", {}, r), ks.map(k => el("td", {}, v(q.cols[k]))), el("td", { cls: "sobra" }));
+  return el("div", { cls: "fx tabela" + (larga ? " muitas" : "") }, cabeca(f), el("table", { cls: "cima", style: `--nc:${nc}` },
+    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Preparo"), ks.map(k => { const o = q.cols[k]; return el("th", { cls: "q " + (o.tipo || "") + (tudoAm(k) ? " am" : "") }, el("b", {}, o.prep || "–"), el("span", {}, o.nome), tudoAm(k) ? el("em", {}, AMANHA()) : null); }), el("th", { cls: "sobra" }))),
+    el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); }), el("td", { cls: "sobra" }))))),
+    el("div", { cls: "vao" }), el("table", { cls: "baixo", style: `--nc:${nc}` }, el("tbody", {}, pe("Oferta", o => o.oferta || "–"), pe("Vasilhas", o => vasos(o, f)))), rodape(f, q));
+}
+// Tablet deitado: a lista de pesagem. Cada alimento com a quantidade e as horas em que entra; quantidades diferentes ficam em linhas separadas. Horários e observações ao lado.
+function lista2(f, q) {
+  const l = [], [feito, obs, datas] = rodape(f, q);
+  q.linhas.forEach(x => { const meus = []; x.cels.forEach((c, k) => { if (!c) return; const o = q.cols[k]; let y = meus.find(y => y.i.g === c.i.g && y.o.vasilhas === o.vasilhas); if (!y) meus.push(y = { x, i: c.i, o, em: [] }); y.em.push({ o, am: c.am }); }); l.push(...meus); });
+  const am = o => q.linhas.every(x => { const c = x.cels[q.cols.indexOf(o)]; return !c || c.am; });
+  return el("div", { cls: "fx lado" }, el("div", { cls: "esq" }, cabeca(f), el("table", { cls: "horas" }, el("thead", {}, el("tr", {}, ["Preparo", "Oferta", "Vasilhas"].map(t => el("th", {}, t)))),
+      el("tbody", {}, q.cols.map(o => el("tr", {}, el("td", {}, el("b", { cls: "h " + (o.tipo || "") }, o.prep || "–"), el("small", {}, o.nome + (am(o) ? ", " + AMANHA() : ""))), el("td", {}, o.oferta || "–"), el("td", {}, vasos(o, f)))))), feito, el("div", { cls: "vao" }), datas),
+    el("div", { cls: "dir" }, el("div", { cls: "pesa" + (l.length > 6 ? " duas" : ""), style: `--r:${l.length > 6 ? Math.ceil(l.length / 2) : 6}` }, l.map(y => el("div", { cls: "pi" }, quanto(y.i, y.o), el("div", { cls: "pn" }, el("b", {}, y.x.nome), el("small", {}, forma(y.x))), el("div", { cls: "ph" }, y.em.map(e => el("span", { cls: "h " + (e.o.tipo || "") + (e.am ? " am" : "") }, e.o.prep || Ficha.curto(e.o), e.am ? el("em", {}, P.amanha ? "seguinte" : "amanhã") : null)))))), obs));
+}
+// A maior letra em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
+function encaixa(f) {
+  const m = $("#tela"), q = Ficha.trabalho(f, nDia(dia())), n = q.cols.length, cel = innerWidth < 700, nc = cel ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n > 3 ? Math.max(5, n) : 3, telas = [];
+  if (!emPe()) telas.push(() => lista2(f, q)); else for (let c = 0; c < Math.max(1, n); c += nc) telas.push(() => tabela(f, q, q.cols.map((_, k) => k).slice(c, c + nc), nc));
+  pag = Math.min(pag, telas.length - 1); const fx = telas[pag](); m.replaceChildren(fx); m.scrollTop = 0;
+  const cabe = () => m.scrollHeight <= m.clientHeight + 1 && [...fx.querySelectorAll(".pi,.esq,.pesa")].every(e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1) &&
+    [...fx.querySelectorAll(".cima .q > *, .pi > *")].every(e => { const p = e.parentNode.getBoundingClientRect(), r = e.getBoundingClientRect(); return e.scrollWidth <= e.clientWidth + 1 && r.left >= p.left - 1 && r.right <= p.right + 1; });
+  for (const g of LETRAS) { LETRAS.forEach(x => fx.classList.toggle(x, x === g)); if (cabe()) break; }
+  return telas;
 }
 
 /* ---------- tela ---------- */
@@ -59,14 +76,10 @@ function desenha() {
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
   const ant = $("#bAnt"), px = $("#bProx"); ant.disabled = !fim && !pos && !pag;
   if (fim) { m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Fim da lista"), el("p", {}, `${quantas(lista.length)} da bancada ${b}.`))); px.replaceChildren("Voltar ao início"); return; }
-  const { telas, tela, nome } = monta(f); paginas = telas; pag = Math.min(pag, telas.length - 1); m.replaceChildren(tela(telas[pag])); m.scrollTop = 0;
+  paginas = encaixa(f);
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = lista[pos + 1];
-  px.replaceChildren(...(pag < paginas.length - 1 ? ["Continuar esta ficha", el("small", {}, falta(telas.slice(pag + 1), telas[pag], nome))] : prox ? ["Próxima", el("small", {}, (prox.vet ? "Veterinária: " : "") + chama(prox))] : ["Terminar a lista"]));
-}
-function falta(resto, esta, nome) {
-  const n = resto.filter(p => p.cols[0] === esta.cols[0]).flatMap(p => p.linhas.filter(l => l.x)).length, c = [...new Set(resto.flatMap(p => p.cols))].filter(k => !esta.cols.includes(k));
-  return [n && (n > 1 ? `faltam ${n} alimentos` : "falta 1 alimento"), c.length && "falta: " + c.map(nome).join(", ")].filter(Boolean).join(" · ");
+  px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : prox ? ["Próxima", el("small", {}, (prox.vet ? "Veterinária: " : "") + chama(prox))] : ["Terminar a lista"]));
 }
 const quantas = n => n > 1 ? n + " fichas" : n ? "1 ficha" : "nenhuma ficha";
 function troca(o) { fim = false; pag = 0; pos = 0; poe({ id: null, ...o }); desenha(); }

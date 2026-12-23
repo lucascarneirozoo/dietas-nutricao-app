@@ -36,29 +36,27 @@ const Ficha = (() => {
   const adianta = (f, d) => soCom(f, i => i.ant && i.dias.includes((d + 1) % 7));
   const temTrabalho = (f, d) => doDia(f, d).length + adianta(f, d).length > 0;
 
-  /* A tabela do tablet, igual em todas as fichas: um alimento por linha, uma refeição por coluna, na ordem do preparo.
-     Sem o dia, vale para a semana toda. Cada linha: { nome, forma, un, cels: [item ou nada, em cada coluna] }. */
-  function tabela(f, d) {
-    const hoje = i => d == null || i.dias.includes(d), amanha = i => d != null && i.ant && i.dias.includes((d + 1) % 7), h = o => (o.vesp ? "0" : "1") + (o.prep || "99");
-    const cols = f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))).map((o, k) => ({ o, k })).sort((a, b) => h(a.o).localeCompare(h(b.o)) || a.k - b.k).map(x => x.o);
-    const linhas = vale => {
-      const l = [];
-      cols.forEach((o, k) => o.itens.filter(vale).forEach(i => {
-        let x = l.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) l.push(x = { nome: i.nome, forma: i.forma, un: i.un, cels: cols.map(() => null) });
-        x.cels[k] = i;
-      })); return l;
-    };
-    return { cols, hoje: linhas(hoje), amanha: linhas(amanha) };
+  /* O que a bancada pesa no dia: uma linha por alimento, uma coluna por refeição, na ordem do preparo.
+     O que é adiantado aparece com a quantidade do dia seguinte (am), na mesma linha, para pesar tudo de uma vez. O que foi feito na véspera sai da conta e vai para "feito".
+     Linhas: { nome, forma, un, cels: [{ i, am } ou nada, em cada coluna] }. feito: [{ o, itens, tudo }]. */
+  const hora = o => (o.vesp ? "0" : "1") + (o.prep || "99");
+  const emOrdem = l => l.map((o, k) => ({ o, k })).sort((a, b) => hora(a.o).localeCompare(hora(b.o)) || a.k - b.k).map(x => x.o);
+  function trabalho(f, d) {
+    const hoje = i => !i.ant && i.dias.includes(d), amanha = i => i.ant && i.dias.includes((d + 1) % 7), linhas = [];
+    const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))));
+    f.refeicoes.forEach(o => { const k = cols.indexOf(o); o.itens.forEach(i => {
+      const am = !!amanha(i); if (!am && !hoje(i)) return;
+      let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, cels: cols.map(() => null) });
+      x.cels[k] = { i, am };
+    }); });
+    const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, itens: p, tudo: p.length === l.length }] : []; });
+    return { cols, linhas, feito };
   }
-  const vasilhas = (o, f) => o.vasilhas > 1 ? o.vasilhas + " vasilhas" : f.animais > 1 ? "1 para o grupo" : "1 vasilha";
-  const cada = o => o.vasilhas > 1 ? `cada uma das ${o.vasilhas}` : "";
-  const cabecalho = (o, f) => [el("b", {}, o.nome), el("span", { cls: "hp" }, o.vesp ? "Véspera " : o.tipo ? "Separado " : "Preparo ", el("b", {}, o.prep || "–")), el("span", {}, "Oferta ", el("b", {}, o.oferta || "–")), el("span", {}, vasilhas(o, f))];
-  const apresenta = x => [el("span", { cls: "fo" }, x.forma), x.un ? el("small", {}, "un de " + pesa(x.un)) : null];
-
+  const curto = o => o.nome.replace(" refeição", "");
   /* Folha A4 em pé, para a semana toda, no desenho da planilha antiga: ao lado do alimento, em quais refeições ele entra; os horários ficam embaixo.
      Uma linha por alimento. Refeições com outra quantidade, outros dias ou outra forma ficam em outra linha, para nunca somar nem trocar porções. */
   function semana(f) {
-    const { cols } = tabela(f), l = [];
+    const cols = emOrdem(f.refeicoes), l = [];
     f.refeicoes.forEach(o => o.itens.forEach(i => {
       const igual = y => y.nome === i.nome && y.forma === i.forma && y.un === i.un, dias = String(i.dias), x = l.find(y => igual(y) && y.g === i.g && String(y.dias) === dias && !y.refs.some(r => r.o === o));
       if (x) return x.refs.push({ o, ant: i.ant });
@@ -69,7 +67,7 @@ const Ficha = (() => {
     return { cols, linhas: l };
   }
   function folha(f) {
-    const { t, s } = titulo(f), { cols, linhas } = semana(f), curto = o => o.nome.replace(" refeição", ""), V = () => el("i", { cls: "fv" }, "V");
+    const { t, s } = titulo(f), { cols, linhas } = semana(f), V = () => el("i", { cls: "fv" }, "V");
     const dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
     return el("section", { cls: "folha", style: `--l:${linhas.length > 24 ? .8 : 1}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
@@ -97,5 +95,5 @@ const Ficha = (() => {
     const h = f => horas(f).map(o => o.prep || "99").sort()[0] || "99", c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
     return l.slice().sort((a, b) => b.vet - a.vet || c(h(a), h(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
   }
-  return { monta, igual, doDia, temTrabalho, tabela, cabecalho, apresenta, cada, folha, imprime, ordena, titulo, data, quanto, NOMEDIA };
+  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, titulo, data, quanto, NOMEDIA };
 })();
