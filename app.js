@@ -178,7 +178,12 @@ const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a =
 function linhaCat(c, r, calado) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
   const g = rs.reduce((t, x) => t + x.pesadoG, 0), an = +D.animais || 1, soMedia = l.length === 1 && l[0].alimento === c.media;
-  const anda = (v, d) => +Math.min(100, Math.max(0, v + d * (v < 1 || v === 1 && d < 0 ? .1 : 1))).toFixed(4); // 1 ponto por clique; abaixo de 1%, 0,1
+  // 1 ponto por clique; abaixo de 1%, 0,1. Quando o clique cruzaria os 100% do total, para exatamente neles.
+  const anda = (v, d) => {
+    const resta = +(100 - soma(D.itens)).toFixed(4), passo = d * (v < 1 || v === 1 && d < 0 ? .1 : 1);
+    const muda = Math.abs(resta) < .05 ? passo + resta : resta * d > 0 && Math.abs(resta) < Math.abs(passo) + .05 ? resta : passo; // sobra que a tela não mostra é absorvida
+    return +Math.min(100, Math.max(0, v + muda)).toFixed(4);
+  };
   const passo = d => mudou(() => mudaCat(c.id, anda(soma(itensDe(c.id)), d)));
   // Com um nutriente aberto no Resultado: o que acontece com ele se este alimento aumentar.
   const nut = r && nutAberto && NUTS.find(n => n.col === nutAberto && !/Ca\/P|EM\/PB/.test(n.col)), vn = nut && r.nutriente(nut.col);
