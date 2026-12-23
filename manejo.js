@@ -44,6 +44,14 @@ const Manejo = (() => {
   function poeGrade(i, g) { const p = partes(i, g); i.grade = g; if (p) i.parte = p; else delete i.parte; poeVespera(i, i.vespera, g); }
   // Só valem as refeições em que o item está. Sem nenhuma, o campo sai.
   function poeVespera(i, l, g = grade(i)) { const v = [...new Set(l || [])].filter(k => g[k]?.length).sort((a, b) => a - b); if (v.length) i.vespera = v; else delete i.vespera; }
+  // Lucas: toda ração é preparada na véspera. O item entra já marcado, e o formulador pode desmarcar.
+  const racaoNaVespera = (i, g = grade(i)) => { if (grupo(i) === "Ração") poeVespera(i, g.map((_, k) => k), g); return i; };
+  // As dietas que já existiam recebem a marca uma única vez, ao serem lidas. As já liberadas para a bancada ficam como estão.
+  function marcaRacoes(d) {
+    if (d.racaoVista || !Object.keys(ALIM).length) return d; // sem o Banco não dá para saber o que é ração
+    if (!d.ficha) comDieta(d, () => d.itens.forEach(i => racaoNaVespera(i)));
+    d.racaoVista = true; return d;
+  }
   const naVespera = (i, k) => !!i.vespera?.includes(k);
   const todaVespera = k => { const l = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento] && vezes(i)[k]); return l.length > 0 && l.every(i => naVespera(i, k)); };
   const dias = i => TODOS.filter(k => grade(i).some(d => d.includes(k)));
@@ -164,10 +172,10 @@ const Manejo = (() => {
     toast(typeof msg === "function" ? msg() : msg, () => { if (D.id === id) mudou(() => [D.itens, D.refeicoes] = JSON.parse(antes)); });
   }
   function marca(alimento, k, ds, liga) {
-    const i = D.itens.find(y => y.alimento === alimento), g = grade(i), p = () => { const x = calcula()?.itens.find(y => y.item === i); return x ? porcoes(x.porcoes, i) : ""; }, a = p();
+    const i = D.itens.find(y => y.alimento === alimento), g = grade(i), entrou = !g[k].length && grupo(i) === "Ração", p = () => { const x = calcula()?.itens.find(y => y.item === i); return x ? porcoes(x.porcoes, i) : ""; }, a = p();
     g[k] = TODOS.filter(d => ds.includes(d) ? liga : g[k].includes(d));
     if (!g.some(d => d.length)) { pedeDesenho(); return toast("Deixe pelo menos um dia. Para tirar da dieta, use o quadro 2."); }
-    muda(() => { poeGrade(i, g); revisa(i); }, () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
+    muda(() => { poeGrade(i, g); if (entrou) marcaVespera(i, k, true); revisa(i); }, () => { const b = p(); return a === b ? `${nomeItem(i)}: a porção continua ${b}.` : `${nomeItem(i)}: de ${a} para ${b}, para manter a média da semana.`; });
   }
   // ordem: posição atual de cada refeição, já na ordem nova. Itens e divisão acompanham.
   function reordena(ordem, msg) {
@@ -191,7 +199,7 @@ const Manejo = (() => {
   // Quem só estava na refeição retirada passa para a primeira que sobrar.
   function tiraRefeicao(k) {
     const nome = longo(k), gs = D.itens.map(grade);
-    muda(() => { dividindo = null; D.refeicoes = D.refeicoes.filter((_, z) => z !== k); D.itens.forEach((i, z) => { const g = gs[z], [d] = g.splice(k, 1); if (!g.some(q => q.length)) g[normal()] = d; i.parte?.splice(k, 1); if (i.vespera) i.vespera = i.vespera.filter(z => z !== k).map(z => z > k ? z - 1 : z); poeGrade(i, g); }); }, nome + ": retirado do manejo.");
+    muda(() => { dividindo = null; D.refeicoes = D.refeicoes.filter((_, z) => z !== k); D.itens.forEach((i, z) => { const g = gs[z], [d] = g.splice(k, 1), mudou = !g.some(q => q.length), antes = mudou && naVespera(i, k); if (mudou) g[normal()] = d; i.parte?.splice(k, 1); if (i.vespera) i.vespera = i.vespera.filter(z => z !== k).map(z => z > k ? z - 1 : z); poeGrade(i, g); if (antes) marcaVespera(i, normal(), true); }); }, nome + ": retirado do manejo.");
   }
 
   /* ---------- quanto de cada item em cada refeição ---------- */
@@ -363,5 +371,5 @@ const Manejo = (() => {
     const n = Object.keys(ordemAvisada()).length, sp = D.itens.filter(i => i.inc > 0 && semPeso(i)), p = sp.length;
     return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { c: chaveOrdem(), t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", b: "Ordem de preparo", s: ".fora" }, p && { c: sp.map(i => "peso " + i.alimento), t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", b: "Falta peso", s: ".falta" }, q && { c: "enriquecimento", t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, b: `Enriq. > ${LIMITE}%`, s: ".sepa small" }].filter(Boolean) };
   }
-  return { rotDias, cartao, resumoEtapa, sugestao, normaliza, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
+  return { rotDias, cartao, resumoEtapa, sugestao, normaliza, racaoNaVespera, marcaRacoes, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();
