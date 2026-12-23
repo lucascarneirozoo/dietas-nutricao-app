@@ -21,6 +21,8 @@ const CATS = [["Volumosos", "Volumosos", "#5E8C3A"], ["Ração", "Ração", "#8B
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 const MODELOS = [["EM Ruminante", "Ruminante"], ["EM Herb. Mono", "Herbívoro monogástrico"], ["EM Carnívoro", "Carnívoro"], ["EM Primata", "Primata"], ["EM Primata c/ ferm.", "Primata com fermentação"], ["Atwater", "Geral (Atwater)"]];
 const PREC = [1, 2, 5, 10, 20, 50, 100, 250, 500, 1000];
+// Bancadas que preparam as dietas. Para criar outra, basta acrescentar o nome aqui.
+const BANCADAS = ["Aves", "Carnes", "Primatas", "Herbívoros"];
 const PADRAO = ["PB (%MN)", "EE (%MN)", "FB (%MN)", "Ca (%MN)", "P (%MN)", "Relação Ca/P"];
 let DB = null, ALIM = {}, REQ = {}, TAXA = {}, NUTS = [];
 
@@ -41,7 +43,10 @@ function prepara(b) {
 const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "Relação Ca/P") { const g = k => l[NUTS.find(x => x.col === k).iReq] || 0; return g("P (%MN)") ? g("Ca (%MN)") / g("P (%MN)") : 0; } const v = n.iReq == null ? 0 : l[n.iReq]; return typeof v === "number" ? v : 0; };
 
 /* ---------- dieta ---------- */
-const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
+// O que ainda falta preencher sobre o animal. Não impede de salvar.
+const pendencias = d => [!d.especie && "espécie", !d.setor && "setor", !d.recinto && "recinto"].filter(Boolean);
+const faltaTexto = p => p.length ? "Falta: " + p.join(", ") : "";
+const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", bancada: "", vet: false, obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
 let atTodos = false; // lista Atenção inteira
 let fechadas = {}; // etapas que o formulador fechou com o Pronto: { dieta, manejo }
@@ -126,18 +131,22 @@ function prontoNoFim(k, fecha) {
 }
 
 function cartaoAnimal() {
-  const pronto = energia() > 0 && D.modelo && +D.peso > 0;
-  if (pronto && !animalAberto) return el("section", { cls: "card" }, el("div", { cls: "topo", style: "margin:0" },
-    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), D.especie || D.setor || D.recinto ? el("div", { cls: "muted" }, [D.especie, D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
+  const pronto = energia() > 0 && D.modelo && +D.peso > 0, falta = D.nome ? faltaTexto(pendencias(D)) : "";
+  const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
+  const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Voltar a usar")) : null;
+  if (pronto && !animalAberto) return el("section", { cls: "card" }, fora, el("div", { cls: "topo", style: "margin:0" },
+    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || D.recinto || D.bancada ? el("div", { cls: "muted" }, [D.especie, D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta ? el("div", { cls: "pende" }, el("div", {}, falta)) : null),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
-  return el("section", { cls: "card" }, el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
+  return el("section", { cls: "card" }, fora, el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
     el("div", { cls: "campos animal" },
       meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
       meia(campo("Espécie", "especie", D.especie || "", v => D.especie = v.trim(), { inputmode: "text", list: "especies" })),
       meia(campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" })),
       meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" })),
+      meia(lista("Bancada que prepara", "bancada", [["", "Escolher"], ...[...new Set([...BANCADAS, D.bancada])].filter(Boolean).map(b => [b, b])], D.bancada || "", v => D.bancada = v)),
+      meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
       campo("Peso referência (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || ""),
       campo("Quantos animais", "animais", D.animais, v => D.animais = Math.max(1, Math.round(lerNum(v)))),
       escolha("Gasto de energia: referência", "taxa", D.taxa, "Escolher espécie ou grupo", () => escolher("Gasto de energia", Object.values(TAXA).map(x => ({ v: x.Grupo, t: x.Grupo, s: x["Fórmula"] })), v => D.taxa = v)),
@@ -282,9 +291,9 @@ function escolheNuts() {
 const salvas = () => guarda.ler("lista", []);
 function salvar() {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
-  const l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: salvas().find(x => x.id === D.id)?.od, data: new Date().toISOString(), pend: true });
+  const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
-  sujo = false; guarda.por("rascunho", D); desenha(); toast(Nuvem.conectado() ? (navigator.onLine ? "Dieta salva." : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar();
+  sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? "Dieta salva." + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar();
 }
 function abre(d) { D = Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d) }); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; atTodos = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
@@ -303,29 +312,48 @@ function achaDietas(l, busca) {
   const m = guarda.ler("especies", {}).dietas || {};
   return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", x.recinto ? "recinto " + x.recinto : "", (x.setor || "").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
 }
-function verLista(busca = "") {
-  const l = salvas(), sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
+// Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
+function poeEmUso(x, uso) {
+  if (!salvas().some(y => y.id === x.id)) return;
+  trocaNaLista(x.id, y => [{ ...y, fora: !uso, pend: true }]);
+  if (D.id === x.id) { D.fora = !uso; guarda.por("rascunho", D); }
+  desenha(); Nuvem.sincronizar();
+}
+function verLista(busca = "", filtro = "") {
+  const esp = guarda.ler("especies", {}).dietas || {}, falta = x => pendencias({ ...x, especie: x.especie || esp[x.id] });
+  let l = salvas();
+  const sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
   const q = el("input", { type: "search", placeholder: "Procurar por nome, espécie ou recinto", "aria-label": "Procurar por nome, espécie ou recinto", autocomplete: "off", value: busca, oninput: () => mostra() });
   const conta = el("div", { cls: "muted conta", "aria-live": "polite" }), achadas = el("div");
+  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => x.bancada === b]), ["sem", "Sem bancada", x => !x.bancada], ["fora", "Fora de uso", () => true]];
+  const passa = ([id, , f]) => l.filter(x => !!x.fora === (id === "fora") && f(x));
+  const sf = el("select", { cls: "sel", "aria-label": "Mostrar", onchange: () => { filtro = sf.value; mostra(); } });
+  const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
+  const avisoUso = (x, uso) => { recado.replaceChildren(`${x.nome}: ${uso ? "de volta ao uso." : "fora de uso."} `, el("button", { cls: "lnk", onclick: () => { recado.replaceChildren(); poeEmUso(x, !uso); l = salvas(); mostra(); } }, "Desfazer")); };
+  const recado = el("div", { cls: "recado", role: "status" });
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
-    el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, Especies.de(x)].filter(Boolean).join(" · ")),
+    x.vet || !x.fora && falta(x).length ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null) : null,
+    el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, x.bancada && "Bancada " + x.bancada, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
     el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo")),
+    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: () => muda(x, !!x.fora) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     el("button", { cls: "x", "aria-label": "Apagar " + x.nome, onclick: () => apaga(x) }, "✕"));
   const apaga = x => {
     if (!confirm("Apagar a dieta " + x.nome + "?" + (x.od ? " Ela sai do OneDrive para todos." : ""))) return;
     const at = salvas().find(y => y.id === x.id);
     if (at?.od) guarda.por("apagadas", { ...guarda.ler("apagadas", {}), [x.id]: at.od.tag });
-    guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(q.value); Nuvem.sincronizar();
+    guarda.por("lista", salvas().filter(y => y.id !== x.id)); verLista(q.value, filtro); Nuvem.sincronizar();
   };
   const mostra = () => {
-    const r = achaDietas(l, q.value);
-    conta.textContent = !l.length ? "" : r.length === l.length ? `${l.length} ${l.length > 1 ? "dietas" : "dieta"}` : `${r.length} de ${l.length} dietas`;
-    achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada." : "Nenhuma dieta salva ainda.")]));
+    const v = FILTROS.map(f => passa(f).length); // filtro vazio não aparece, a não ser o escolhido
+    sf.replaceChildren(...FILTROS.map(([id, t], k) => v[k] || !id || id === filtro ? el("option", { value: id, selected: id === filtro }, `${t} (${v[k]})`) : "").filter(Boolean));
+    const base = passa(FILTROS.find(f => f[0] === filtro)), r = achaDietas(base, q.value);
+    conta.textContent = q.value.trim() ? `${r.length} de ${base.length} dietas` : "";
+    achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)" }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso")),
-    conta, achadas));
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso")),
+    el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus();
 }
 /* ---------- OneDrive ---------- */
@@ -344,7 +372,9 @@ const ponte = {
   apagadas: () => guarda.ler("apagadas", {}),
   esqueceApagada(id) { const a = guarda.ler("apagadas", {}); delete a[id]; guarda.por("apagadas", a); },
   // Só dá por enviada se ninguém salvou outra vez durante o envio.
-  enviada(id, data, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data }]); },
+  enviada(id, data, fora, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data || !!x.fora !== fora }]); },
+  // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
+  situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   marcas: Marcas, perfis: Perfis, especies: Especies,
   retira(id) { trocaNaLista(id, () => []); },

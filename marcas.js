@@ -54,7 +54,7 @@ const Marcas = (() => {
     const piora = b.nut.filter((x, k) => x.p < 99.5 && x.p < a.nut[k].p - .5).map(x => ({ ...x, antes: a.nut.find(y => y.n === x.n).p, vazio: !(ALIM[para][x.n.col] > 0) }));
     return { a, b, piora };
   }
-  const usam = (p, para) => { const de = p.marcas.filter(m => m !== para); return salvas().filter(d => d.itens.some(i => de.includes(i.alimento))); };
+  const usam = (p, para) => { const de = p.marcas.filter(m => m !== para); return salvas().filter(d => !d.fora && d.itens.some(i => de.includes(i.alimento))); };
   function aplica(cod, para, ids) {
     const p = tudo().produtos[cod], de = p.marcas.filter(m => m !== para), agora = new Date().toISOString();
     if (ids.length && !guarda.por("lista", salvas().map(d => ids.includes(d.id) ? { ...trocaAlimento(d, de, para), data: agora, pend: true } : d))) return toast("Não consegui salvar neste navegador. Nada foi trocado.");
