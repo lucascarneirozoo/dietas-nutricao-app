@@ -54,10 +54,16 @@
   // O que será pesado: sempre para cima, igual à planilha. Em nutrição, o erro é para mais, nunca para menos.
   function pesavel(v, p) { return v > 0 ? arredondaCima(v, p) : 0; }
 
+  // g: média por dia para o grupo. Divide igual entre as refeições e arredonda a vasilha de cada uma.
+  function porcoes(g, dias, vasilhas, passo) {
+    var l = vasilhas.map(function (v) { return pesavel(g * 7 / dias / vasilhas.length / v, passo); });
+    return { porcoes: l, media: l.reduce(function (s, p, k) { return s + p * vasilhas[k]; }, 0) * dias / 7 };
+  }
+
   // Formulação: calcula o ideal, arredonda cada porção que sai da cozinha e recalcula a dieta com o que foi pesado.
-  // d: { pesoKg, animais, vasilhas, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, dias, vezes, gUn }] }
-  // dias: quantos por semana. vezes: refeições no dia. gUn: peso de uma unidade, quando o item é contado (de meia em meia).
-  // idealG e pesadoG são a média por dia para o grupo; porcaoG é o que vai em cada vasilha, em cada refeição.
+  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, dias, vasilhas, gUn }] }
+  // dias: quantos por semana. vasilhas: quantas em cada refeição do item, como [2, 1]. gUn: peso de uma unidade, quando o item é contado (de meia em meia).
+  // idealG e pesadoG são a média por dia para o grupo; porcoes é o que vai em cada vasilha, refeição por refeição.
   function formular(d, banco) {
     var soma = d.itens.reduce(function (s, i) { return s + num(i.inclusao); }, 0);
     if (!(soma > 0) || !(d.kcal > 0) || !(d.pesoKg > 0)) return null;
@@ -66,11 +72,11 @@
     if (!(ideal.emDieta > 0)) return null;
     var animais = d.animais || 1, r = { ideal: ideal, soma: soma, pesado: 0, comido: 0, ms: 0, kcal: 0 };
     r.itens = ideal.itens.map(function (i, k) {
-      var it = d.itens[k], g = i.ofertado * animais, fator = (it.dias || 7) / 7 * (it.vezes || 1) * (d.vasilhas || 1);
-      var porcao = pesavel(g / fator, it.gUn > 0 ? it.gUn / 2 : it.precisao || d.precisao), p = porcao * fator;
+      var it = d.itens[k], g = i.ofertado * animais;
+      var q = porcoes(g, it.dias || 7, it.vasilhas || [1], it.gUn > 0 ? it.gUn / 2 : it.precisao || d.precisao), p = q.media;
       var c = p / animais * (it.ingestao || 1);
       r.pesado += p; r.comido += c; r.ms += c * i.ms; r.kcal += c * i.em;
-      return { a: i.a, em: i.em, idealG: g, pesadoG: p, porcaoG: porcao, comidoG: c, msG: c * i.ms };
+      return { a: i.a, em: i.em, ms: i.ms, idealG: g, pesadoG: p, porcoes: q.porcoes, comidoG: c, msG: c * i.ms };
     });
     r.msPV = r.ms / (d.pesoKg * 1000);
     // Teor na matéria seca do que o animal come de fato, na unidade do Banco.
@@ -82,6 +88,6 @@
     };
     return r;
   }
-  var api = { requerimento: requerimento, calcular: calcular, arredondaCima: arredondaCima, pesavel: pesavel, formular: formular, COLUNA_EM: COLUNA_EM };
+  var api = { requerimento: requerimento, calcular: calcular, arredondaCima: arredondaCima, pesavel: pesavel, porcoes: porcoes, formular: formular, COLUNA_EM: COLUNA_EM };
   if (typeof module !== "undefined") module.exports = api; else raiz.Motor = api;
 })(this);

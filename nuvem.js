@@ -112,6 +112,8 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       if (app.lista().some(x => x.pend)) denovo = true;
       await marcas(tok, drive, raiz.id, dentro.find(i => i.file && i.name === ARQ_MARCAS));
+      const pf = dentro.find(i => i.file && i.name === "Perfis.json"); // só leitura
+      if (pf && pf.cTag !== app.perfis.tag()) try { app.perfis.recebe(await (await baixa(tok, drive, pf)).json(), pf.cTag); } catch (e) { console.warn("Perfis.json ignorado", e); }
       muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
     } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
     finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } }
