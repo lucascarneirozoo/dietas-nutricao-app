@@ -271,7 +271,7 @@ const Manejo = (() => {
   // O nome entra no pedaço em que couber.
   function energiaDoDia(l, total) {
     const alt = Math.max(104, ...total) * 1.01, conta = {}, x100 = 100 / alt * 100;
-    const its = l.map(x => ({ x, nome: nomeItem(x.item), ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, n: n + 1, cor: tom(c.cor, t) }; });
+    const its = l.map(x => ({ x, nome: nomeItem(x.item), ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, c, n: n + 1, cor: tom(c.cor, t) }; });
     const cx = el("div", { cls: "energia" });
     const acende = n => cx.querySelectorAll("[data-n]").forEach(e => e.classList.toggle("apaga", n > 0 && +e.dataset.n !== n));
     const mouse = f => e => { if (e.pointerType === "mouse") f(); };
@@ -281,14 +281,21 @@ const Manejo = (() => {
       const e = sep ? o.sep[d] : o.v[d] - o.sep[d]; if (e < .05) return null;
       return el("i", { ...liga(o), cls: "pedaco" + (sep ? " listra" : ""), title: `${o.nome}${sep ? ", preparo separado" : ""}: ${pc(e)}`, style: `width:${e / alt * 100}%;${tinta(o.cor)}` }, el("span", { style: tinta(o.cor) }, el("em", {}, o.nome + " "), el("b", {}, pc(e))));
     }));
+    // Faixa sob a barra: o total de cada categoria no dia. Quando parte dela é preparo separado, o total fica escrito no pedaço comum.
+    const cats = CATS.filter(c => its.some(o => o.c.id === c.id)).map(c => { const l = its.filter(o => o.c.id === c.id); return { c, l, v: TODOS.map(d => l.reduce((s, o) => s + o.v[d], 0)), sep: TODOS.map(d => l.reduce((s, o) => s + o.sep[d], 0)) }; });
+    const faixa = d => [true, false].flatMap(sep => cats.map(({ c, l, v, sep: s }) => {
+      const e = sep ? s[d] : v[d] - s[d], so = sep && v[d] - s[d] >= .05; if (e < .05) return null;
+      const t = `${c.nome}: ${pc(v[d])} no dia` + (s[d] >= .05 ? `, ${pc(s[d])} em preparo separado` : "");
+      return el("i", { cls: "pedaco", title: t, style: `width:${e / alt * 100}%;--c:${c.cor}` }, el("span", {}, so ? null : [el("em", {}, c.nome + " "), el("b", {}, pc(v[d]))]));
+    }));
     const sep = TODOS.map(d => its.reduce((s, o) => s + o.sep[d], 0)), tem = sep.some(e => e >= .05), muito = sep.some(passa), req = energia();
     const tipos = lista(Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t)).map((t, k) => k ? TIPOS[t].toLowerCase() : TIPOS[t]));
     cx.append(el("div", { cls: "enTopo" }, el("b", {}, "Energia do dia"), el("span", {}, `% do requerimento, ${nf(req)} kcal por animal`)),
       ...(tem && muito ? [el("div", { cls: "sepa" }, el("small", {}, `${tipos} acima de ${LIMITE}% do requerimento (${nf(req * LIMITE / 100)} kcal)`))] : []),
       el("div", { cls: "dias" + (tem ? " comSep" : ""), style: `--cem:${x100}%` },
         el("span"), el("div", { cls: "marca100" }, el("span", {}, "100%")), el("span", { cls: "ct" }, "Total"), tem ? el("span", { cls: "ct" }, el("i", { cls: "listra", title: tipos }), " " + (tipos.includes(" e ") ? "Enriq. e cond." : tipos === TIPOS.enriquecimento ? "Enriq." : "Condic.")) : null,
-        TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, barra(d)), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
-      el("div", { cls: "legenda" }, its.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome))));
+        TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, el("div", { cls: "itens" }, barra(d)), el("div", { cls: "faixa" }, faixa(d))), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
+      el("div", { cls: "legenda" }, cats.map(({ c, l }) => el("div", { cls: "legCat" }, el("b", {}, c.nome), l.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome))))));
     // Mostra o nome e o valor só onde cabem inteiros.
     new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c);
       // O texto sai de baixo da linha dos 100%, quando há espaço no pedaço.
@@ -298,9 +305,9 @@ const Manejo = (() => {
     })).observe(cx);
     return cx;
   }
-  // Itens da mesma categoria: a cor dela, depois mais escura, depois mais clara. A letra é a que contrasta mais.
+  // Itens da mesma categoria: a cor dela e tons cada vez mais distantes, um mais escuro e um mais claro por vez. A letra é a que contrasta mais.
   function tom(cor, t) {
-    const [alvo, f] = [[0, 0], [0, .35], [255, .4]][t % 3], c = [1, 3, 5].map(k => Math.round(parseInt(cor.slice(k, k + 2), 16) * (1 - f) + alvo * f));
+    const [alvo, f] = [[0, 0], [0, .38], [255, .42], [0, .6], [255, .66], [0, .2], [255, .22]][t % 7], c = [1, 3, 5].map(k => Math.round(parseInt(cor.slice(k, k + 2), 16) * (1 - f) + alvo * f));
     const lum = c.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, k) => s + v * [.2126, .7152, .0722][k], 0);
     return { fundo: `rgb(${c})`, letra: 1.05 / (lum + .05) >= (lum + .05) / .0616 ? "#fff" : "#1E2A1D" };
   }
