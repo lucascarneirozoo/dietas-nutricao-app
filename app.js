@@ -41,7 +41,7 @@ function prepara(b) {
 const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "Relação Ca/P") { const g = k => l[NUTS.find(x => x.col === k).iReq] || 0; return g("P (%MN)") ? g("Ca (%MN)") / g("P (%MN)") : 0; } const v = n.iReq == null ? 0 : l[n.iReq]; return typeof v === "number" ? v : 0; };
 
 /* ---------- dieta ---------- */
-const nova = () => ({ id: Date.now().toString(36), nome: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, recinto: "", obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
+const nova = () => ({ id: Date.now().toString(36), nome: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
 const energiaBase = () => { const t = TAXA[D.taxa]; return t && +D.peso > 0 ? Motor.requerimento(t, +D.peso, +D.tmb) : 0; };
 const energia = () => +D.kcalFixa > 0 ? +D.kcalFixa : energiaBase() * (1 + D.ajuste / 100);
@@ -110,12 +110,14 @@ async function carregaBanco(arq) {
 function cartaoAnimal() {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, el("div", { cls: "topo", style: "margin:0" },
-    el("div", { style: "flex:1" }, el("h2", {}, D.nome || "Animal"), el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
+    el("div", { style: "flex:1" }, el("h2", {}, D.nome || "Animal"), D.setor || D.recinto ? el("div", { cls: "muted" }, [D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`)),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const t = TAXA[D.taxa];
   return el("section", { cls: "card" }, el("div", { cls: "topo" }, el("h2", {}, "1. Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
     el("div", { cls: "campos" },
       campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" }),
+      campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" }),
+      campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" }),
       campo("Peso de cada animal (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || ""),
       campo("Quantos animais", "animais", D.animais, v => D.animais = Math.max(1, Math.round(lerNum(v)))),
       escolha("Gasto de energia: referência", "taxa", D.taxa, "Escolher espécie ou grupo", () => escolher("Gasto de energia", Object.values(TAXA).map(x => ({ v: x.Grupo, t: x.Grupo, s: x["Fórmula"] })), v => D.taxa = v)),
