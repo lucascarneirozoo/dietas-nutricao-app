@@ -16,27 +16,28 @@ html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;height:100dvh;background:var(--fundo);color:var(--tinta);font:18px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;touch-action:manipulation;overscroll-behavior:none}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:4px solid var(--oliva);outline-offset:2px}
-header{flex:none;display:flex;align-items:center;gap:14px;background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 6px) 16px 6px}
+header{flex:none;min-height:58px;display:flex;align-items:center;gap:14px;background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 6px) 16px 6px}
 header img{height:34px}#onde{flex:1;font-weight:700;color:var(--verde);font-size:20px}#onde span{color:var(--tinta);font-weight:500}#conta{font-weight:700;font-size:20px;white-space:nowrap}
 .btn{min-height:52px;padding:0 20px;border-radius:12px;border:1px solid #A9AE9C;background:#fff;font-weight:600}.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}#bMenu{min-height:46px}
-#aviso{flex:none;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:2px solid var(--alerta);padding:6px 16px;font-weight:700}#aviso:empty{display:none}
-#vet{flex:none;background:var(--vet);color:#fff;font-weight:800;font-size:22px;padding:6px 16px;letter-spacing:.02em}
-main{flex:1;overflow:auto;padding:12px 16px}
-/* Ficha: --e é o tamanho da letra, o maior que cabe na tela */
-.fx{--e:1;font-size:calc(20px*var(--e))}
-.quem{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.2em 1em;margin-bottom:.5em}
-.quem h1{margin:0;font-size:1.7em;line-height:1.1;color:var(--verde)}.quem h1 small{font-size:.68em;color:var(--tinta);margin-left:.5em}
-.dados{display:flex;flex-wrap:wrap;gap:.3em 1.3em}.dados div{line-height:1.15}.dados small{display:block;font-size:max(14px,.62em);color:var(--cinza)}.dados b{font-size:1.15em}.dados .dt b{font-size:.85em;font-weight:600}
-.blocos{columns:var(--c,1);column-gap:14px}
-.bl{break-inside:avoid;background:#fff;border:1px solid var(--linha);border-left:.45em solid var(--t,var(--verde));border-radius:14px;padding:.45em .7em .3em;margin:0 0 12px;display:inline-block;width:100%}
-.bl.enriquecimento{--t:#5B5FA3}.bl.condicionamento{--t:#B5651D}
-.bl header{all:unset;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .9em}.bl h2{margin:0;font-size:1.2em;color:var(--t,var(--verde))}.bl h2 small{display:block;font-size:.65em}.hs{margin-left:auto;display:flex;gap:.9em}.hs span{color:var(--cinza);font-size:.8em}.hs b{font-size:1.45em;color:var(--tinta);font-variant-numeric:tabular-nums}
-.vas{font-weight:700;font-size:.85em;margin:.05em 0 .25em}.vas.varias{background:var(--oliva-cl);border-radius:8px;padding:.2em .5em}
-.it{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:0 .6em;align-items:baseline;border-top:1px solid var(--linha);padding:.28em 0}
-.it .q{font-weight:800;font-size:1.15em;line-height:1.1;font-variant-numeric:tabular-nums;grid-column:1}.it .q small{display:block;font-size:max(14px,.58em);font-weight:600;color:var(--cinza)}.it .n{font-weight:600;line-height:1.2}.it .f{font-size:.85em;font-weight:600;background:var(--oliva-cl);border-radius:.5em;padding:.1em .55em;text-align:center}
-.obs{--t:var(--alerta);background:#FFFBEC}.obs h2{color:var(--alerta-t);font-size:1em}.obs p{margin:.1em 0 .3em;white-space:pre-line;font-weight:500;line-height:1.3}
-nav{flex:none;display:grid;grid-template-columns:22% 1fr;gap:10px;padding:8px 16px calc(env(safe-area-inset-bottom) + 8px);background:#fff;border-top:1px solid var(--linha)}
-nav button{min-height:90px;border-radius:18px;border:2px solid var(--verde);background:#fff;color:var(--verde);font-weight:800;font-size:22px;user-select:none;-webkit-user-select:none}
+#aviso{max-width:46%;background:var(--ambar-cl);color:var(--alerta-t);border:2px solid var(--alerta);border-radius:10px;padding:2px 12px;font-weight:700;font-size:16px;line-height:1.2}#aviso:empty{display:none}
+main{flex:1;overflow:auto;padding:8px 16px}
+/* Ficha: a mesma letra, as mesmas posições e larguras em todas */
+.fx{display:flex;flex-direction:column;height:100%;gap:6px}
+.quem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;min-height:56px}.quem h1{flex:1;margin:0;font-size:30px;line-height:1.05;color:var(--verde)}.quem h1 small{font-size:21px;color:var(--tinta);margin-left:12px}
+.quem.vet{background:var(--vet);color:#fff;border-radius:10px;padding:4px 14px}.quem.vet :is(h1,small){color:#fff}.tv{font-weight:800;font-size:20px;line-height:1.1;border-right:2px solid #fff;padding-right:16px}.tv small{display:block;font-size:15px}
+.dados{display:flex;flex-wrap:wrap;gap:2px 22px}.dados div{line-height:1.15}.dados small{display:block;font-size:14px;color:var(--cinza)}.dados b{font-size:22px}.dados .dt b{font-size:17px;font-weight:600}
+.tab{flex:1;min-height:150px}.tab table{border-collapse:collapse;table-layout:fixed;width:100%;background:#fff}
+.tab th{height:80px;padding:3px 8px;background:var(--verde);color:#fff;text-align:left;vertical-align:bottom;font-weight:600;font-size:17px;border-left:2px solid #fff}
+.tab th.q{width:var(--c);text-align:center;line-height:1.15;font-size:15px;font-weight:500;padding:3px 2px;vertical-align:middle}.tab th.q>*{display:block;white-space:nowrap}.tab th.q>b{font-size:17px}.tab th.q .hp b{font-size:21px}.tab th.al{width:var(--al)}.tab th.ap{width:170px}
+.tab th.enriquecimento{background:#5B5FA3}.tab th.condicionamento{background:#B5651D}.tab th.sobra,.tab td.sobra{background:var(--fundo);border:0;padding:0}
+.tab td{height:41px;padding:0 8px;border-bottom:1px solid #B9BFAB;border-left:1px solid var(--linha);line-height:1.05}
+.tab td.al{font-weight:700;font-size:19px}.tab td.ap,div.ap{font-size:17px;font-weight:600}.tab td small,div.ap small{display:block;font-size:14px;font-weight:500;color:var(--cinza)}div.ap{font-size:15px;color:var(--oliva);margin-top:2px}
+.tab td.q{text-align:center;font-variant-numeric:tabular-nums;padding:1px 2px}.tab td.q b{display:block;line-height:1;font-size:23px;font-weight:800}.tab td.q small{line-height:1;margin-top:2px}.tab td.enriquecimento{background:#ECECF7}.tab td.condicionamento{background:#FBEEE2}.nao{color:#8A9080}
+.tab td.feito{background:#E9EAE4}.tab td.feito b{font-size:19px;font-weight:600;color:var(--cinza)}.tab td.feito small{color:var(--verde);font-weight:700}
+.tab .faixa td{height:36px;background:var(--oliva);color:#fff;font-weight:800;font-size:19px;border:0}.tab .faixa.nada td{background:var(--oliva-cl);color:var(--tinta)}
+.obs{flex:none;min-height:72px;background:#FFFBEC;border:1px solid var(--alerta);border-left-width:6px;border-radius:10px;padding:5px 12px;display:flex;gap:14px}.obs h2{margin:0;color:var(--alerta-t);font-size:17px}.obs p{flex:1;margin:0;white-space:pre-line;font-weight:500;font-size:16px;line-height:1.25;columns:480px 2;column-gap:24px}
+nav{flex:none;display:grid;grid-template-columns:22% 1fr;gap:10px;padding:6px 16px calc(env(safe-area-inset-bottom) + 6px);background:#fff;border-top:1px solid var(--linha)}
+nav button{min-height:72px;border-radius:18px;border:2px solid var(--verde);background:#fff;color:var(--verde);font-weight:800;font-size:22px;user-select:none;-webkit-user-select:none}
 #bProx{background:var(--verde);color:#fff;font-size:30px;line-height:1.15}#bProx small{display:block;font-size:19px;font-weight:600}#bProx:active,#bAnt:active{filter:brightness(1.25)}nav button:disabled{opacity:.35}
 .hidden{display:none!important}
 .centro{max-width:720px;margin:4vh auto;text-align:center}.centro h1{color:var(--verde)}.centro input{width:100%;min-height:52px;border:1px solid #A9AE9C;border-radius:12px;padding:0 14px;margin:6px 0 12px}
@@ -44,13 +45,12 @@ nav button{min-height:90px;border-radius:18px;border:2px solid var(--verde);back
 dialog{border:0;border-radius:16px;padding:16px;width:min(640px,calc(100vw - 24px));max-height:88vh;color:var(--tinta)}dialog::backdrop{background:rgba(20,30,20,.5)}
 .linha{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}.linha .btn{flex:1}.btn[aria-pressed=true]{background:var(--oliva-cl);border:2px solid var(--verde)}
 .ir{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;width:100%;text-align:left;border:0;border-top:1px solid var(--linha);background:none;padding:10px 4px;min-height:52px;align-items:center}.ir small{color:var(--cinza)}.ir[aria-current]{background:var(--oliva-cl)}.tagv{color:var(--vet);font-weight:800}
-@media(max-width:700px){header{gap:8px;padding-left:10px;padding-right:10px}#onde{font-size:15px;line-height:1.2}#conta{font-size:15px;white-space:normal;text-align:right}#bMenu{padding:0 12px}nav button{min-height:84px;font-size:15px;padding:0 4px}#bProx{font-size:23px}#bProx small{font-size:15px}header img{display:none}.it{grid-template-columns:5.4em minmax(0,1fr)}.it .f{grid-column:2;justify-self:start}}
+.estreita th.q{font-size:13px}.estreita th.q>b{font-size:14px}.estreita th.q .hp b{font-size:18px}.estreita td.q small{font-size:13px}
+@media(max-width:700px){header{gap:8px;padding-left:10px;padding-right:10px}#onde{font-size:15px;line-height:1.2}#conta{font-size:15px;white-space:normal;text-align:right}#bMenu{padding:0 12px}nav button{min-height:84px;font-size:15px;padding:0 4px}#bProx{font-size:23px}#bProx small{font-size:15px}header img{display:none}header{flex-wrap:wrap}#aviso{order:9;max-width:none;width:100%}.quem h1{flex:1 0 100%;font-size:25px}.dados b{font-size:18px}.dados .dt b{font-size:15px}.tab td.al{font-size:17px}.tab td.q b{font-size:20px}.estreita th.q>b{font-size:13px}.estreita th.q .hp b{font-size:16px}.tab td small{font-size:13px}.obs{display:block}}
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="Zoo São Paulo"><div id="onde">Fichas de preparo</div><div id="conta"></div><button class="btn" id="bMenu">Menu</button></header>
-<div id="aviso" role="status"></div>
-<div id="vet" class="hidden">VETERINÁRIA: preparar primeiro</div>
+<header><img src="logo.png" alt="Zoo São Paulo"><div id="onde">Fichas de preparo</div><div id="aviso" role="status"></div><div id="conta"></div><button class="btn" id="bMenu">Menu</button></header>
 <main id="tela"></main>
 <nav id="nav" class="hidden"><button id="bAnt">Anterior</button><button id="bProx">Próxima</button></nav>
 <dialog id="dlg"></dialog>
