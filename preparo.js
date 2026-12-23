@@ -1,6 +1,6 @@
 "use strict";
 // Fichas de preparo do dia, por bancada. Depois de escolhida a bancada, a única interação é passar para a próxima ficha:
-// na barra grande de baixo, ou por teclado e pedal (espaço, Enter, setas, Page Up e Page Down).
+// no botão grande do alto, ou por teclado e pedal (espaço, Enter, setas, Page Up e Page Down).
 // Guardado no aparelho: "fichas" { lida, f: { id: { tag, ficha } } } e "preparo" { bancada, hoje, amanha, id, link, renovou }.
 const BANCADAS = ["Aves", "Carnes", "Primatas", "Herbívoros"];
 let P = guarda.ler("preparo", {}), pag = 0, paginas = [], fim = false, memoria = null;
@@ -16,48 +16,36 @@ const chama = f => { const { t, s } = Ficha.titulo(f); return [s && s.length < 4
 let lista = [], pos = 0;
 
 /* ---------- ficha ---------- */
-const LETRAS = ["g1", "g2", "g3", "g4", "g5", "g6"]; // tamanhos fixos da ficha, do maior para o menor
-const emPe = () => innerHeight >= innerWidth || innerWidth < 1000;
+const LINHAS = ["c1", "c2", "c3", "c4"]; // altura da linha, da folgada à apertada. A letra é a mesma em todas as fichas; só na c4 ela diminui um pouco.
 const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", {}, u)); };
 const forma = x => x.forma + (x.un ? ", un de " + Ficha.pesa(x.un) : "");
 const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
-  return el("div", { cls: "quem" + (f.vet ? " vet" : "") }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA: preparar primeiro") : null,
-    el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais)));
+  return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA: preparar primeiro") : null,
+    el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada))));
 }
-function rodape(f, q) { // [o que veio pronto de ontem, observações, datas]
+function rodape(f, q) {
   // Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
-  const nova = q.feito.length && diaTxt(new Date(f.liberada)) === diaTxt(dia());
+  const nova = q.feito.length && diaTxt(new Date(f.liberada)) === diaTxt(dia()), n = f.obs ? f.obs.split("\n").length : 0;
   return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, "✓ Pronto de ontem, mandar hoje: "), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
-    f.obs ? el("div", { cls: "obs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("p", {}, f.obs)) : null, el("div", { cls: "datas" }, "Liberada para o preparo em " + Ficha.data(f.liberada))];
+    n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, f.obs.split("\n").map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
-// Tablet em pé: um alimento por linha, uma refeição por coluna. No alto só a hora do preparo e a refeição; oferta e vasilhas ficam no pé, na mesma coluna.
-function tabela(f, q, ks, nc) {
-  const larga = nc > 3, tudoAm = k => q.linhas.every(x => !x.cels[k] || x.cels[k].am), linhas = q.linhas.filter(x => ks.some(k => x.cels[k])), pe = (r, v) => el("tr", { cls: "pe" }, el("th", {}, r), ks.map(k => el("td", {}, v(q.cols[k]))), el("td", { cls: "sobra" }));
-  return el("div", { cls: "fx tabela" + (larga ? " muitas" : "") }, cabeca(f), el("table", { cls: "cima", style: `--nc:${nc}` },
-    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Preparo"), ks.map(k => { const o = q.cols[k]; return el("th", { cls: "q " + (o.tipo || "") + (tudoAm(k) ? " am" : "") }, el("b", {}, o.prep || "–"), el("span", {}, o.nome), tudoAm(k) ? el("em", {}, AMANHA()) : null); }), el("th", { cls: "sobra" }))),
-    el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); }), el("td", { cls: "sobra" }))))),
-    el("div", { cls: "vao" }), el("table", { cls: "baixo", style: `--nc:${nc}` }, el("tbody", {}, pe("Oferta", o => o.oferta || "–"), pe("Vasilhas", o => vasos(o, f)))), rodape(f, q));
+// Um alimento por linha, uma refeição por coluna, na ordem do preparo. Oferta e vasilhas são as duas últimas linhas, na coluna da refeição.
+function tabela(f, q, ks) {
+  const tudoAm = k => q.linhas.every(x => !x.cels[k] || x.cels[k].am), pe = (r, v) => el("tr", { cls: "pe" }, el("th", {}, r), ks.map(k => el("td", {}, v(q.cols[k]))));
+  return el("div", { cls: "fx" }, el("table", { cls: "tab" + (ks.length > 3 ? " muitas" : ""), style: `--nc:${ks.length}` },
+    el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Preparo"), ks.map(k => { const o = q.cols[k]; return el("th", { cls: "q " + (o.tipo || "") }, el("b", {}, o.prep || "–"), el("span", {}, o.nome), tudoAm(k) ? el("em", {}, AMANHA()) : null); }))),
+    el("tbody", {}, q.linhas.filter(x => ks.some(k => x.cels[k])).map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); })))),
+    el("tfoot", {}, q.cols.some(o => o.oferta) ? pe("Oferta", o => o.oferta || "–") : null, pe("Vasilhas", o => vasos(o, f)))), rodape(f, q));
 }
-// Tablet deitado: a lista de pesagem. Cada alimento com a quantidade e as horas em que entra; quantidades diferentes ficam em linhas separadas. Horários e observações ao lado.
-function lista2(f, q) {
-  const l = [], [feito, obs, datas] = rodape(f, q);
-  q.linhas.forEach(x => { const meus = []; x.cels.forEach((c, k) => { if (!c) return; const o = q.cols[k]; let y = meus.find(y => y.i.g === c.i.g && y.o.vasilhas === o.vasilhas); if (!y) meus.push(y = { x, i: c.i, o, em: [] }); y.em.push({ o, am: c.am }); }); l.push(...meus); });
-  const am = o => q.linhas.every(x => { const c = x.cels[q.cols.indexOf(o)]; return !c || c.am; });
-  return el("div", { cls: "fx lado" }, el("div", { cls: "esq" }, cabeca(f), el("table", { cls: "horas" }, el("thead", {}, el("tr", {}, ["Preparo", "Oferta", "Vasilhas"].map(t => el("th", {}, t)))),
-      el("tbody", {}, q.cols.map(o => el("tr", {}, el("td", {}, el("b", { cls: "h " + (o.tipo || "") }, o.prep || "–"), el("small", {}, o.nome + (am(o) ? ", " + AMANHA() : ""))), el("td", {}, o.oferta || "–"), el("td", {}, vasos(o, f)))))), feito, el("div", { cls: "vao" }), datas),
-    el("div", { cls: "dir" }, el("div", { cls: "pesa" + (l.length > 6 ? " duas" : ""), style: `--r:${l.length > 6 ? Math.ceil(l.length / 2) : 6}` }, l.map(y => el("div", { cls: "pi" }, quanto(y.i, y.o), el("div", { cls: "pn" }, el("b", {}, y.x.nome), el("small", {}, forma(y.x))), el("div", { cls: "ph" }, y.em.map(e => el("span", { cls: "h " + (e.o.tipo || "") + (e.am ? " am" : "") }, e.o.prep || Ficha.curto(e.o), e.am ? el("em", {}, P.amanha ? "seguinte" : "amanhã") : null)))))), obs));
-}
-// A maior letra em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
+// A linha mais folgada em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
 function encaixa(f) {
-  const m = $("#tela"), q = Ficha.trabalho(f, nDia(dia())), n = q.cols.length, cel = innerWidth < 700, nc = cel ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n > 3 ? Math.max(5, n) : 3, telas = [];
-  if (!emPe()) telas.push(() => lista2(f, q)); else for (let c = 0; c < Math.max(1, n); c += nc) telas.push(() => tabela(f, q, q.cols.map((_, k) => k).slice(c, c + nc), nc));
-  pag = Math.min(pag, telas.length - 1); const fx = telas[pag](); m.replaceChildren(fx); m.scrollTop = 0;
-  const cabe = () => m.scrollHeight <= m.clientHeight + 1 && [...fx.querySelectorAll(".pi,.esq,.pesa")].every(e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1) &&
-    [...fx.querySelectorAll(".cima .q > *, .pi > *")].every(e => { const p = e.parentNode.getBoundingClientRect(), r = e.getBoundingClientRect(); return e.scrollWidth <= e.clientWidth + 1 && r.left >= p.left - 1 && r.right <= p.right + 1; });
-  for (const g of LETRAS) { LETRAS.forEach(x => fx.classList.toggle(x, x === g)); if (cabe()) break; }
+  $("#quem").replaceChildren(cabeca(f)); const m = $("#tela"), q = Ficha.trabalho(f, nDia(dia())), n = q.cols.length, nc = innerWidth < 700 ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n, telas = [];
+  for (let c = 0; c < Math.max(1, n); c += nc || 1) telas.push(q.cols.map((_, k) => k).slice(c, c + nc));
+  pag = Math.min(pag, telas.length - 1); const fx = tabela(f, q, telas[pag]); m.replaceChildren(fx); m.scrollTop = 0;
+  for (const g of LINHAS) { LINHAS.forEach(x => fx.classList.toggle(x, x === g)); if (m.scrollHeight <= m.clientHeight + 1) break; }
   return telas;
 }
 
@@ -68,7 +56,7 @@ function desenha() {
   const k = lista.findIndex(f => f.id === P.id); if (k >= 0) pos = k; else { pos = Math.max(0, Math.min(P.id ? pos : 0, lista.length - 1)); pag = 0; }
   const f = !fim && lista[pos];
   $("#onde").replaceChildren(b && tem ? b : "Fichas de preparo", ...(b && tem ? [el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`)] : []));
-  $("#conta").textContent = f ? `${pos + 1} de ${lista.length}` : ""; $("#nav").classList.toggle("hidden", !(b && lista.length)); $("#bMenu").classList.toggle("hidden", !tem);
+  $("#conta").textContent = f ? `${pos + 1} de ${lista.length}` : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5;
   $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
@@ -79,7 +67,7 @@ function desenha() {
   paginas = encaixa(f);
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = lista[pos + 1];
-  px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : prox ? ["Próxima", el("small", {}, (prox.vet ? "Veterinária: " : "") + chama(prox))] : ["Terminar a lista"]));
+  px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : prox ? ["Próxima ›", el("small", {}, (prox.vet ? "Veterinária: " : "") + chama(prox))] : ["Terminar a lista"]));
 }
 const quantas = n => n > 1 ? n + " fichas" : n ? "1 ficha" : "nenhuma ficha";
 function troca(o) { fim = false; pag = 0; pos = 0; poe({ id: null, ...o }); desenha(); }
