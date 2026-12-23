@@ -23,14 +23,14 @@ function cabeca(f) {
 // Uma tabela só, com letra, posições e larguras iguais em todas as fichas: muda apenas o número de linhas e de colunas usadas.
 // O que não cabe continua em outra tela, com o mesmo desenho, e "Próxima" passa por elas. Devolve as telas: { linhas, cols }.
 function monta(f) {
-  const d = nDia(dia()), q = Ficha.tabela(f, d), larga = innerWidth >= 1000, w = $("#tela").clientWidth - 32, al = larga ? 460 : Math.min(300, Math.max(125, w * .32)), nc = larga ? innerWidth >= 1200 ? 5 : 4 : Math.max(1, Math.floor((w - al) / (w < 600 ? 104 : 125)));
+  const d = nDia(dia()), q = Ficha.tabela(f, d), larga = innerWidth >= 1000, w = $("#tela").clientWidth - 32, media = !larga && w >= 700, al = larga ? 460 : media ? w * .29 : Math.max(125, w * .32), nc = larga ? innerWidth >= 1200 ? 5 : 4 : media ? 5 : Math.max(1, Math.floor((w - al) / 104)); // media: tablet em pé
   const faixa = (t, cls, ks) => el("tr", { cls: "faixa " + cls }, el("td", { colspan: ks.length + (larga ? 3 : 2) }, t));
   const linha = (x, ks, am) => el("tr", {}, el("td", { cls: "al" }, x.nome, larga ? null : el("div", { cls: "ap" }, Ficha.apresenta(x))), larga ? el("td", { cls: "ap" }, Ficha.apresenta(x)) : null,
     ks.map(k => { const i = x.cels[k], o = q.cols[k], feito = i?.ant && !am; return el("td", { cls: "q " + o.tipo + (feito ? " feito" : "") }, i ? [el("b", {}, Ficha.quanto(i)), feito || o.vasilhas > 1 ? el("small", {}, feito ? "✓ feito ontem" : Ficha.cada(o)) : null] : el("span", { cls: "nao" }, "–")); }), el("td", { cls: "sobra" }));
   const linhas = [...q.hoje.map(x => ({ x })), ...(q.hoje.length ? [] : [{ t: "Hoje não tem alimentação. Só adiantar:", cls: "nada" }]), ...(q.amanha.length ? [{ t: `Adiantar para ${P.amanha ? "o dia seguinte" : "amanhã"}, ${Ficha.NOMEDIA[(d + 1) % 7]}`, cls: "" }, ...q.amanha.map(x => ({ x, am: true }))] : [])];
   // Dieta liberada hoje: o que aparece como feito ontem pode não ter sido, ou ter saído com outra quantidade.
   const confere = q.hoje.some(x => x.cels.some(i => i?.ant)) && diaTxt(new Date(f.liberada)) === diaTxt(dia());
-  const tela = p => el("div", { cls: "fx" + (larga ? "" : " estreita") }, cabeca(f), el("div", { cls: "tab" }, el("table", { style: `--al:${larga ? 290 : al}px;--c:${(w - al) / nc}px` },
+  const tela = p => el("div", { cls: "fx" + (larga ? "" : media ? " estreita media" : " estreita") }, cabeca(f), el("div", { cls: "tab" }, el("table", { style: `--al:${larga ? 290 : al}px;--c:${(w - al) / nc}px` },
     el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Alimento"), larga ? el("th", { cls: "ap" }, "Apresentação") : null, p.cols.map(k => el("th", { cls: "q " + q.cols[k].tipo }, Ficha.cabecalho(q.cols[k], f))), el("th", { cls: "sobra" }))),
     el("tbody", {}, p.linhas.map(l => l.x ? linha(l.x, p.cols, l.am) : faixa(l.t, l.cls, p.cols))))),
     f.obs || confere ? el("div", { cls: "obs" }, el("h2", {}, "Observações"), el("p", {}, confere ? el("b", {}, "Dieta liberada hoje: confira o que foi feito ontem.\n") : null, f.obs)) : null);
