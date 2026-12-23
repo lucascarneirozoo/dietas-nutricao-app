@@ -265,8 +265,8 @@ const Manejo = (() => {
   // Lucas: enriquecimento e condicionamento, somados, em geral não passam de 10% da energia do dia, para o animal não ser forçado a interagir.
   const LIMITE = 10, passa = e => e > LIMITE + .05;
   const separada = r => r ? TODOS.map(d => r.itens.reduce((s, x) => s + energiaItem(x).sep[d], 0)) : [];
-  // Uma barra por dia, em % do requerimento, com a parte de cada item. O que vai em enriquecimento ou condicionamento fica no fim, listrado.
-  // A legenda segue a ordem da barra e traz a média da semana; o nome entra no pedaço em que couber.
+  // Uma barra por dia, em % do requerimento, com a parte de cada item. O que vai em enriquecimento ou condicionamento fica no começo, listrado: faz parte da dieta, e o que passa de 100% é excesso do dia todo.
+  // O nome entra no pedaço em que couber.
   function energiaDoDia(l, total) {
     const alt = Math.max(104, ...total) * 1.01, conta = {}, x100 = 100 / alt * 100;
     const its = l.map(x => ({ x, nome: nomeItem(x.item), ...energiaItem(x) })).filter(o => o.v.some(e => e >= .05)).map((o, n) => { const c = CAT[grupo(o.x.item)], t = conta[c.id] = (conta[c.id] ?? -1) + 1; return { ...o, n: n + 1, cor: tom(c.cor, t) }; });
@@ -275,7 +275,7 @@ const Manejo = (() => {
     const mouse = f => e => { if (e.pointerType === "mouse") f(); };
     const liga = o => ({ "data-n": o.n, onpointerenter: mouse(() => acende(o.n)), onpointerleave: mouse(() => acende(0)), onclick: e => { if (e.pointerType !== "mouse") acende(cx.querySelector(".apaga") && !cx.querySelector(`[data-n="${o.n}"].apaga`) ? 0 : o.n); } });
     const pc = e => e < .05 ? "–" : e < 1 ? "<1%" : nf(e, passa(e) && e < LIMITE + .5 ? 1 : 0) + "%", tinta = c => `background-color:${c.fundo};color:${c.letra}`;
-    const barra = d => [false, true].flatMap(sep => its.map(o => {
+    const barra = d => [true, false].flatMap(sep => its.map(o => {
       const e = sep ? o.sep[d] : o.v[d] - o.sep[d]; if (e < .05) return null;
       return el("i", { ...liga(o), cls: "pedaco" + (sep ? " listra" : ""), title: `${o.nome}${sep ? ", preparo separado" : ""}: ${pc(e)}`, style: `width:${e / alt * 100}%;${tinta(o.cor)}` }, el("span", { style: tinta(o.cor) }, el("em", {}, o.nome + " "), el("b", {}, pc(e))));
     }));
@@ -284,11 +284,16 @@ const Manejo = (() => {
     cx.append(el("div", { cls: "enTopo" }, el("b", {}, "Energia do dia"), el("span", {}, `% do requerimento, ${nf(req)} kcal por animal`)),
       ...(tem && muito ? [el("div", { cls: "sepa" }, el("small", {}, `${tipos} acima de ${LIMITE}% do requerimento (${nf(req * LIMITE / 100)} kcal)`))] : []),
       el("div", { cls: "dias" + (tem ? " comSep" : ""), style: `--cem:${x100}%` },
-        el("span"), el("div", { cls: "marca100" }, el("span", {}, "100%")), el("span", { cls: "ct" }, "Total"), tem ? el("span", { cls: "ct" }, el("i", { cls: "listra", title: tipos }), " " + (tipos.includes(" e ") ? "Separado" : tipos === TIPOS.enriquecimento ? "Enriq." : "Condic.")) : null,
+        el("span"), el("div", { cls: "marca100" }, el("span", {}, "100%")), el("span", { cls: "ct" }, "Total"), tem ? el("span", { cls: "ct" }, el("i", { cls: "listra", title: tipos }), " " + (tipos.includes(" e ") ? "Enriq. e cond." : tipos === TIPOS.enriquecimento ? "Enriq." : "Condic.")) : null,
         TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, barra(d)), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
-      el("div", { cls: "legenda" }, el("small", {}, "Média da semana:"), its.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome + " ", el("small", {}, pc(o.v.reduce((s, e) => s + e, 0) / 7)))), tem ? el("span", { cls: "leg" }, el("i", { cls: "listra" }), tipos) : null));
+      el("div", { cls: "legenda" }, its.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.nome))));
     // Mostra o nome e o valor só onde cabem inteiros.
-    new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c); })).observe(cx);
+    new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c);
+      // O texto sai de baixo da linha dos 100%, quando há espaço no pedaço.
+      const cem = cx.querySelector(".marca100").getBoundingClientRect(), x = cem.left + cem.width * x100 / 100, cruza = () => { const q = p.firstChild.getBoundingClientRect(); return q.left - 2 < x && q.right + 2 > x; };
+      const desvia = () => ["", "flex-start", "flex-end"].some(lado => { p.style.justifyContent = lado; return !cruza(); });
+      if (!desvia()) { p.classList.add("so"); if (!desvia()) p.style.justifyContent = ""; }
+    })).observe(cx);
     return cx;
   }
   // Itens da mesma categoria: a cor dela, depois mais escura, depois mais clara. A letra é a que contrasta mais.
