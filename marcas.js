@@ -1,7 +1,8 @@
 "use strict";
 // Ligação entre o Estoque e o Banco. No Estoque o produto é genérico ("Ração para tucano"); no Banco cada marca é um alimento.
 // Cada produto aponta para as suas marcas e tem uma "em uso". Trocar a marca só muda as dietas que a pessoa aprovar.
-// Formato: { "001323": { nome, marcas: ["Megazoo, T19"], uso: "Megazoo, T19", data, trocas: [{ data, de, para, quem, dietas }] } }
+// Formato: { "001323": { nome, marcas: ["Megazoo, T19"], uso: "Megazoo, T19", data, trocas: [{ data, de, para, quem, dietas }], rende, peso, obs, falta } }
+// rende: kg na dieta para cada kg do Estoque. peso: kg de uma unidade do Estoque. falta: marca usada hoje que ainda não está no Banco.
 const Marcas = (() => {
   const VAZIO = { produtos: {} };
   const tudo = () => guarda.ler("marcas", VAZIO);
@@ -58,18 +59,23 @@ const Marcas = (() => {
     const p = tudo().produtos[cod], de = p.marcas.filter(m => m !== para), agora = new Date().toISOString();
     if (ids.length && !guarda.por("lista", salvas().map(d => ids.includes(d.id) ? { ...trocaAlimento(d, de, para), data: agora, pend: true } : d))) return toast("Não consegui salvar neste navegador. Nada foi trocado.");
     if (ids.includes(D.id)) { if (sujo) { D = trocaAlimento(D, de, para); guarda.por("rascunho", D); } else abre(salvas().find(d => d.id === D.id)); }
-    grava(cod, x => { x.trocas = [...(x.trocas || []), { data: agora, de: x.uso, para, quem: Nuvem.quem(), dietas: ids.length }].slice(-20); x.uso = para; });
+    grava(cod, x => { x.trocas = [...(x.trocas || []), { data: agora, de: x.uso, para, quem: Nuvem.quem(), dietas: ids.length }].slice(-20); x.uso = para; delete x.falta; });
     toast(ids.length ? `Marca trocada em ${ids.length === 1 ? "1 dieta" : ids.length + " dietas"}.` : "Marca em uso atualizada.");
   }
 
   /* ---------- telas ---------- */
   const corpo = (...f) => el("div", { cls: "corpo" }, ...f);
-  function tela() {
+  // Só estes grupos trocam de marca; carnes, grãos e outros ficam recolhidos na lista.
+  const deMarca = p => p.marcas.length > 1 || p.marcas.some(m => /^(Ração|Suplementos|Sucedâneo)$/.test(ALIM[m]?.["Grupo alimentar"]));
+  function tela(todos) {
     estoque();
+    const l = ligados(), falta = Object.entries(tudo().produtos).filter(([, p]) => p.falta && !p.uso), ids = falta.map(x => x[0]), outros = l.filter(([c, p]) => !deMarca(p) && !ids.includes(c));
+    const linha = ([c, p]) => el("button", { cls: "op", onclick: () => produto(c) }, p.nome, p.uso ? el("small", {}, "Em uso: " + p.uso) : el("small", { cls: "baixo" }, p.falta ? "Falta no Banco: " + p.falta : "Escolha a marca em uso"));
     janela("Marcas em uso", null, corpo(el("p", { cls: "muted" }, "No Estoque o produto é um só. Aqui você diz qual marca está sendo usada, porque a composição muda."),
-      ligados().map(([c, p]) => el("button", { cls: "op", onclick: () => produto(c) }, p.nome, el("small", {}, p.uso ? "Em uso: " + p.uso : "Escolha a marca em uso"))),
-      !ligados().length && el("p", {}, "Nenhum produto ligado ainda."),
-      el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque")));
+      falta.length ? [el("h3", {}, "Falta cadastrar no Banco"), falta.map(linha), el("h3", {}, "Rações e suplementos")] : null,
+      l.filter(([c, p]) => deMarca(p) && !ids.includes(c)).map(linha), !l.length && el("p", {}, "Nenhum produto ligado ainda."),
+      outros.length ? todos === true ? [el("h3", {}, "Outros alimentos"), outros.map(linha)] : el("button", { cls: "lnk", onclick: () => tela(true) }, `Mostrar os outros ${outros.length} alimentos ligados`) : null,
+      el("div", {}, el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque"))));
   }
   async function ligar() {
     const l = await estoque(), ja = ligados().map(x => x[0]);
@@ -78,16 +84,21 @@ const Marcas = (() => {
   }
   function novaMarca(cod, nome) {
     const ops = Object.values(ALIM).filter(a => !/^(Frutas|Legumes|Verduras)$/.test(a["Grupo alimentar"]) && !doAlimento(a.Alimento)).map(a => ({ v: a.Alimento, t: a.Alimento, s: CAT[a["Grupo alimentar"]]?.nome }));
-    escolher("Marca de " + nome, ops, a => { grava(cod, p => { p.nome = nome; p.marcas = [...p.marcas, a]; if (p.marcas.length === 1) p.uso = a; }); produto(cod); }, true);
+    escolher("Marca de " + nome, ops, a => { grava(cod, p => { p.nome = nome; p.marcas = [...p.marcas, a]; if (p.marcas.length === 1 && !p.falta) p.uso = a; }); produto(cod); }, true);
   }
+  const numero = (cod, k, rot, p) => el("label", { cls: "c" }, rot, el("input", { inputmode: "decimal", autocomplete: "off", placeholder: k === "rende" ? "1" : "", value: p[k] ? nf(p[k], 3) : "", onchange: e => { const v = lerNum(e.target.value); grava(cod, x => { if (v > 0) x[k] = v; else delete x[k]; }); e.target.value = v > 0 ? nf(v, 3) : ""; } }));
   function produto(cod) {
     const p = tudo().produtos[cod], emb = guarda.ler("estoque", []).find(x => x.c === cod)?.emb;
     janela(p.nome, null, corpo(el("p", { cls: "muted" }, `Código ${cod}` + (emb ? ` · no Estoque: ${emb}` : "")),
       p.marcas.map(m => el("div", { cls: "marca" }, el("div", {}, el("b", {}, m), !ALIM[m] && el("small", { cls: "baixo" }, "Não está no Banco atual")),
         m === p.uso ? el("span", { cls: "uso" }, "Em uso") : [ALIM[m] && el("button", { cls: "btn", onclick: () => revisa(cod, m) }, "Usar esta"), el("button", { cls: "x", "aria-label": "Retirar " + m, onclick: () => { grava(cod, x => x.marcas = x.marcas.filter(y => y !== m)); produto(cod); } }, "✕")])),
+      p.falta && el("div", { cls: "aviso" }, `A marca usada hoje ainda não está no Banco: ${p.falta}. Quando ela estiver, toque em "+ Outra marca" e depois em "Usar esta".`),
+      p.obs && el("p", {}, p.obs),
+      el("div", { cls: "campos", style: "margin:12px 0" }, numero(cod, "rende", "1 kg do Estoque rende na dieta (kg)", p), !/kg/.test(emb || "kg") && numero(cod, "peso", "Peso de 1 unidade do Estoque (kg)", p)),
+      el("p", { cls: "muted" }, "Rendimento: 0,5 quando metade é casca ou osso, 2 quando dobra de peso ao cozinhar. Vai servir para prever o consumo do Estoque; não muda a dieta."),
       el("p", { cls: "muted" }, "Coloque só marcas do mesmo produto. Cru, cozido ou sem pele são preparos: a escolha é feita na dieta. Se duas marcas são usadas ao mesmo tempo, cadastre dois produtos no Estoque."),
       p.trocas?.length ? el("p", { cls: "muted" }, "Última troca: " + new Date(p.trocas.at(-1).data).toLocaleDateString("pt-BR") + (p.trocas.at(-1).de ? `, de ${p.trocas.at(-1).de} para ${p.trocas.at(-1).para}.` : `, ${p.trocas.at(-1).para}.`)) : null,
-      el("div", { cls: "chips" }, el("button", { onclick: () => novaMarca(cod, p.nome) }, "+ Outra marca"), el("button", { onclick: tela }, "Voltar"),
+      el("div", { cls: "chips" }, el("button", { onclick: () => novaMarca(cod, p.nome) }, "+ Outra marca"), el("button", { onclick: () => tela() }, "Voltar"),
         el("button", { onclick: () => { if (confirm(`Desligar ${p.nome}? As dietas não mudam.`)) { grava(cod, x => { x.marcas = []; x.uso = null; }); tela(); } } }, "Desligar produto"))));
   }
   function revisa(cod, para) {
