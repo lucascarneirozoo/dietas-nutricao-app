@@ -168,6 +168,15 @@ function prontoNoFim(k, fecha) {
   } }, "Pronto"));
 }
 
+// "Tirar de uso" à esquerda e Pronto à direita. A pergunta ocupa a linha inteira, acima do Pronto.
+function fimAnimal(pronto) {
+  const t = tirarDaqui(), p = pronto && prontoNoFim("Animal", () => { animalAberto = false; tirando = null; });
+  if (!p) return t && el("div", { cls: "fim" }, t);
+  if (t?.matches(".pergunta")) return [t, p];
+  if (t) p.prepend(t);
+  return p;
+}
+
 function cartaoAnimal() {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0, falta = D.nome ? faltaTexto(pendencias(D)) : "";
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
@@ -177,7 +186,7 @@ function cartaoAnimal() {
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
-  return el("section", { cls: "card" }, fora, el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; desenha(); } }, "Pronto")),
+  return el("section", { cls: "card" }, fora, el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; tirando = null; desenha(); } }, "Pronto")),
     el("div", { cls: "campos animal" },
       meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
       meia(campo("Espécie", "especie", D.especie || "", v => D.especie = v.trim(), { inputmode: "text", list: "especies" })),
@@ -194,7 +203,7 @@ function cartaoAnimal() {
       larga(lista("Fórmula para determinação de energia", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v)),
       escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))),
     el("datalist", { id: "especies" }, Especies.todas().map(v => el("option", { value: v }))),
-    pronto && prontoNoFim("Animal", () => animalAberto = false));
+    fimAnimal(pronto));
 }
 
 // Aberta, a etapa ganha o botão Pronto. Fechada, vira título, resumo e o que ainda pede atenção: { t: resumo, falta: [avisos] }.
@@ -353,7 +362,7 @@ function salvar(msg, historico) {
   sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
 const semGuardados = d => { for (const k of ["data", "od", "pend", "historico", "ref", "alt"]) delete d[k]; return d; }; // o que fica só na versão guardada
-function abre(d) { D = semGuardados(arruma(d)); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
+function abre(d) { D = semGuardados(arruma(d)); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; tirando = null; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
@@ -379,6 +388,22 @@ function poeEmUso(x, uso) {
   if (D.id === x.id) { D.fora = !uso; guarda.por("rascunho", D); }
   desenha(); Nuvem.sincronizar();
 }
+// Pergunta antes de tirar de uso ou apagar. O Cancelar já vem escolhido e fica à direita: um segundo clique sem querer não faz nada.
+function pergunta(texto, acao, faz, sai) {
+  return el("div", { cls: "pergunta", onmousedown: e => { if (!e.target.closest("button")) e.preventDefault(); }, onkeydown: e => { if (e.key === "Escape") { e.preventDefault(); sai(); } } },
+    el("div", { role: "alert" }, texto), el("div", { cls: "resp" }, el("button", { cls: "btn faz", onclick: faz }, acao), el("button", { cls: "btn", "data-f": "cancela", onclick: sai }, "Cancelar")));
+}
+const focaPergunta = p => { p.querySelector('[data-f="cancela"]').focus({ preventScroll: true }); p.scrollIntoView({ block: "nearest" }); };
+const textoTirar = x => [el("b", {}, `Tirar ${x.nome} de uso?`), x.ficha ? " Ela sai da lista e a bancada deixa de ver a ficha." : " Ela sai da lista.", " Continua guardada em Fora de uso e pode voltar."];
+// O mesmo botão, no fim da etapa 1 da dieta aberta. Vai para fora de uso a versão salva; o que não foi salvo continua na tela.
+let tirando = null; // a dieta em que a pergunta está aberta
+function tirarDaqui() {
+  const x = salvas().find(y => y.id === D.id); if (!x || D.fora) return null;
+  if (tirando !== D.id) return el("button", { cls: "btn uso1", "data-f": "tira", onclick: () => { tirando = D.id; desenha(); focaPergunta($("#tela .pergunta")); } }, "Tirar de uso");
+  return pergunta([...textoTirar(x), sujo ? el("div", { cls: "naoSalvo" }, "As mudanças que você ainda não salvou não vão junto. Elas continuam nesta tela.") : null], "Tirar de uso",
+    () => { tirando = null; poeEmUso(x, false); scrollTo(0, 0); toast(`${x.nome}: fora de uso.`); },
+    () => { tirando = null; desenha(); $('[data-f="tira"]')?.focus({ preventScroll: true }); });
+}
 function verLista(busca = "", filtro = "") {
   const { dietas: esp = {}, bancadas: sug = {} } = guarda.ler("especies", {}), banc = x => x.bancada || sug[x.id], falta = x => pendencias({ ...x, especie: x.especie || esp[x.id] });
   let l = salvas(); const jaVi = new Map(), mudou = x => { if (!x.ficha || x.fora) return false; if (!jaVi.has(x)) jaVi.set(x, Liberacao.mudou(x)); return jaVi.get(x); };
@@ -392,18 +417,16 @@ function verLista(busca = "", filtro = "") {
   const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
   const avisoUso = (x, uso) => { recado.replaceChildren(`${x.nome}: ${uso ? "de volta ao uso." : "fora de uso."} `, el("button", { cls: "lnk", onclick: () => { recado.replaceChildren(); poeEmUso(x, !uso); l = salvas(); mostra(); } }, "Desfazer")); };
   const recado = el("div", { cls: "recado", role: "status" });
-  // A pergunta abre na própria linha. O Cancelar já vem escolhido e fica à direita, onde o botão estava: um segundo clique sem querer não faz nada.
+  // A pergunta abre na própria linha.
   const confirma = (x, ev, texto, acao, faz) => {
-    const lin = ev.currentTarget.closest(".salva"), sai = () => lin.replaceWith(linha(x)), nao = el("button", { cls: "btn", onclick: sai }, "Cancelar");
-    lin.classList.add("pergunta"); lin.onmousedown = e => { if (!e.target.closest("button")) e.preventDefault(); }; lin.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); sai(); } };
-    lin.replaceChildren(el("div", { role: "alert" }, texto), el("div", { cls: "resp" }, el("button", { cls: "btn faz", onclick: faz }, acao), nao)); nao.focus({ preventScroll: true });
-    lin.scrollIntoView({ block: "nearest" });
+    const lin = ev.currentTarget.closest(".salva"), p = pergunta(texto, acao, faz, () => p.replaceWith(linha(x)));
+    lin.replaceWith(p); focaPergunta(p);
   };
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
     x.vet || !x.fora && (falta(x).length || mudou(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null) : null,
     el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
     el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
-    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, [el("b", {}, `Tirar ${x.nome} de uso?`), x.ficha ? " Ela sai da lista e a bancada deixa de ver a ficha." : " Ela sai da lista.", " Continua guardada em Fora de uso e pode voltar."], "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
+    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
     const at = salvas().find(y => y.id === x.id);
