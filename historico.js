@@ -9,7 +9,7 @@
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
   const DA_DIETA = ["nome", "especie", "setor", "recinto", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
-  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "parte"];
+  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
   const daFicha = id => /^f.{10,}$/.test(id); // ids das dietas que vieram das fichas antigas; as criadas no app começam pela hora
@@ -55,10 +55,11 @@ const Historico = (() => {
     par.forEach((z, k) => {
       if (z == null) return; const o = A.refeicoes[k], n = B.refeicoes[z], r = b.rot[z];
       diz(`${r}, preparo`, o.prep, n.prep); diz(`${r}, oferta`, o.oferta, n.oferta); diz(`${r}, vasilhas`, txt(+o.vasilhas || 1), txt(+n.vasilhas || 1));
-      juntos.forEach(([x, y]) => { const p = x.grade[k], q = y.grade[z], v = i => !!i.vespera; if (p.join() !== q.join()) l.push(`${y.nome}, ${r}: ` + (!p.length ? "entrou, " + Manejo.rotDias(q) : !q.length ? "saiu" : `${Manejo.rotDias(p)} para ${Manejo.rotDias(q)}`));
-        const va = v(x.i) && x.i.vespera.includes(k), vb = v(y.i) && y.i.vespera.includes(z); if (va !== vb && p.length && q.length) l.push(`${y.nome}, ${r}: ${vb ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
+      juntos.forEach(([x, y]) => { const p = x.grade[k], q = y.grade[z], v = i => !!i.vespera, coz = !x.i.tratador && !y.i.tratador; if (p.join() !== q.join()) l.push(`${y.nome}, ${r}: ` + (!p.length ? "entrou, " + Manejo.rotDias(q) : !q.length ? "saiu" : `${Manejo.rotDias(p)} para ${Manejo.rotDias(q)}`));
+        const va = v(x.i) && x.i.vespera.includes(k), vb = v(y.i) && y.i.vespera.includes(z); if (coz && va !== vb && p.length && q.length) l.push(`${y.nome}, ${r}: ${vb ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
     });
     juntos.forEach(([x, y]) => {
+      if (!x.i.tratador !== !y.i.tratador) l.push(`${y.nome}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`);
       const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
       diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
       const u = i => i.gUn > 0 ? (y.cat === "Suplementos" ? "medida de " : "unidade de ") + peso(i.gUn, .1) : ""; diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");

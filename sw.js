@@ -1,6 +1,6 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v17';
+const VERSAO = 'dietas-v18';
 const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'base.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'historico.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 self.addEventListener('install', e => {
