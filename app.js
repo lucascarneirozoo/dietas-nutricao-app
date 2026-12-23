@@ -128,7 +128,7 @@ function desenha() {
   const r = calcula(); base = versaoSalva(r);
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), r && D.itens.length ? Liberacao.cartao(r, pontos.length) : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), r && D.itens.length ? Liberacao.cartao(r, pontos.length) : null, D.itens.length ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -342,16 +342,18 @@ const renomeia = d => ({ ...d, itens: d.itens.map(i => ({ ...i, alimento: nomeAt
 const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) });
-const essencia = d => { const { data, od, pend, fora, ficha, elaborada, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
+const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
 // Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
 const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
-function salvar(msg) {
+// historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
+function salvar(msg, historico) {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
-  D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
+  D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, ...(historico || Historico.leva(antes)), od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
   sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
-function abre(d) { D = arruma(d); delete D.data; delete D.od; delete D.pend; aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
+const semGuardados = d => { for (const k of ["data", "od", "pend", "historico", "ref", "alt"]) delete d[k]; return d; }; // o que fica só na versão guardada
+function abre(d) { D = semGuardados(arruma(d)); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
@@ -436,13 +438,13 @@ const ponte = {
   apagadas: () => guarda.ler("apagadas", {}),
   esqueceApagada(id) { const a = guarda.ler("apagadas", {}); delete a[id]; guarda.por("apagadas", a); },
   // Só dá por enviada se ninguém salvou outra vez durante o envio.
-  enviada(id, data, fora, od) { trocaNaLista(id, x => [{ ...x, od, pend: x.data !== data || !!x.fora !== fora }]); },
+  enviada(d, fora, od) { trocaNaLista(d.id, x => [{ ...x, od, pend: x.data !== d.data || !!x.fora !== fora || JSON.stringify(x.alt) !== JSON.stringify(d.alt) }]); },
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
-  marcas: Marcas, perfis: Perfis, especies: Especies,
+  marcas: Marcas, perfis: Perfis, especies: Especies, antigos: Historico,
   retira(id) { trocaNaLista(id, () => []); },
-  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
+  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
 $("#bLista").onclick = () => verLista(); $("#bSalvar").onclick = salvar;
 
@@ -451,9 +453,10 @@ $("#bLista").onclick = () => verLista(); $("#bSalvar").onclick = salvar;
   const ex = window.EXEMPLO; // só na versão de teste: Banco e dieta já embutidos
   const b = guarda.ler("banco", null) || ex?.banco; if (b) prepara(b);
   if (ex?.perfis) Perfis.recebe(ex.perfis);
+  if (ex?.antigos) Historico.recebe(ex.antigos);
   if (ex && !guarda.ler("lista", null)) guarda.por("lista", ex.dietas);
   if (salvas().some(d => d.itens.some(i => RENOMEADOS[i.alimento]))) guarda.por("lista", salvas().map(renomeia));
-  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }); animalAberto = !D.taxa && !D.kcalFixa; const s = salvas().find(x => x.id === D.id); sujo = !!s && essencia(s) !== essencia(D); }
+  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) })); animalAberto = !D.taxa && !D.kcalFixa; const s = salvas().find(x => x.id === D.id); sujo = !!s && essencia(s) !== essencia(D); }
   desenha();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active.postMessage("conferir"));
   Nuvem.iniciar(ponte);

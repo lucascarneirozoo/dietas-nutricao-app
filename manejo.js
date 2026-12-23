@@ -360,5 +360,5 @@ const Manejo = (() => {
     const n = Object.keys(foraDeOrdem()).length, p = D.itens.filter(i => i.inc > 0 && emUn(i) && !(i.gUn > 0)).length;
     return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", b: "Ordem de preparo", s: ".fora" }, p && { t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", b: "Falta peso", s: ".falta" }, q && { t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, b: `Enriq. > ${LIMITE}%`, s: ".sepa small" }].filter(Boolean) };
   }
-  return { cartao, resumoEtapa, sugestao, normaliza, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
+  return { rotDias, cartao, resumoEtapa, sugestao, normaliza, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();

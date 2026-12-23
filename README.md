@@ -5,6 +5,8 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `index.html` e `app.js`: a tela de formulação
 - `preparo.html` e `preparo.js`: as fichas de preparo do dia, por bancada, para o tablet da cozinha. Feita para tablet de 10,9 polegadas, deitado, com uma coluna por horário de preparo. Anterior, Próxima e os dados do animal ficam no alto. A dieta inteira fica em uma tela, com a mesma letra em todas; só a altura da linha muda. Só lê a pasta `Dietas`
 - `liberacao.js`: a etapa 4 da formulação, que libera a ficha para a bancada
+- `historico.js`: o histórico de atualizações, depois da etapa 4. Cada liberação para a bancada é comparada com a anterior e vira um registro; o que foi salvo e não liberado não entra. O responsável técnico pode alterar um registro, e o original fica guardado. Os campos `historico`, `ref` e `alt` ficam no arquivo da dieta (formato no começo do arquivo)
+- `Fichas antigas.json`, na pasta de dados: as atualizações escritas nas fichas antigas, só para leitura. As alterações apontam para a posição de cada registro: não mude a ordem nem retire linhas
 - `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
