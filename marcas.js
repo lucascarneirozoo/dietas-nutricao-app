@@ -40,7 +40,7 @@ const Marcas = (() => {
     const novo = []; d = Manejo.normaliza(structuredClone(d));
     for (const i of d.itens) {
       const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = x.alimento === para && novo.find(y => y.alimento === para);
-      if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.grade = Manejo.une(ja, x); Manejo.poeVespera(ja, [...(ja.vespera || []), ...(x.vespera || [])], ja.grade); delete ja.dias; delete ja.horas; } else novo.push(x === i ? { ...i } : x);
+      if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.grade = Manejo.une(ja, x); Manejo.poeVespera(ja, [...(ja.vespera || []), ...(x.vespera || [])], ja.grade); if (!x.tratador) delete ja.tratador; delete ja.dias; delete ja.horas; } else novo.push(x === i ? { ...i } : x);
     }
     return { ...d, itens: novo };
   }

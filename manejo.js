@@ -5,6 +5,7 @@
 // quando é preparada separada das dietas; conta na dieta como as outras).
 // No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte (forma de preparo);
 // vespera (posições das refeições em que o item é preparado um dia antes, como [0]; a ficha mostra na véspera, com as quantidades do dia em que é servido);
+// tratador (o próprio tratador oferece no recinto, como os volumosos: conta na dieta, mas não vai para a ficha da cozinha, e a véspera não vale);
 // parte (quanto do total da semana vai em cada refeição, como [.33, .67]; sem ela, a divisão é igual);
 // un (servido em unidade), gUn (peso de uma, em g) e med (g ou kg, como a pessoa digitou);
 // revisto (como estava o Animal quando o formulador decidiu as porções do item; enquanto não mudar, a sugestão não volta). Sem grade: todos os dias, na 1ª refeição.
@@ -52,8 +53,10 @@ const Manejo = (() => {
     if (!d.ficha) comDieta(d, () => d.itens.forEach(i => racaoNaVespera(i)));
     d.racaoVista = true; return d;
   }
-  const naVespera = (i, k) => !!i.vespera?.includes(k);
-  const todaVespera = k => { const l = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento] && vezes(i)[k]); return l.length > 0 && l.every(i => naVespera(i, k)); };
+  const naVespera = (i, k) => !i.tratador && !!i.vespera?.includes(k);
+  const daCozinha = k => D.itens.filter(i => i.inc > 0 && ALIM[i.alimento] && !i.tratador && vezes(i)[k]);
+  const soTratador = k => !daCozinha(k).length && D.itens.some(i => i.inc > 0 && i.tratador && vezes(i)[k]);
+  const todaVespera = k => { const l = daCozinha(k); return l.length > 0 && l.every(i => naVespera(i, k)); };
   const dias = i => TODOS.filter(k => grade(i).some(d => d.includes(k)));
   const horas = i => grade(i).flatMap((d, k) => d.length ? [k + 1] : []);
   const vas = n => +D.refeicoes[n - 1]?.vasilhas || +D.vasilhas || 1;
@@ -190,7 +193,7 @@ const Manejo = (() => {
   }
   // Refeições fora da ordem de preparo: { posição: aviso }. Aponta o menor número delas; as outras já formam uma sequência certa.
   function foraDeOrdem() {
-    const l = D.refeicoes.flatMap((o, k) => o.prep && !todaVespera(k) ? [{ k, h: o.prep }] : []), melhor = (a, b) => b.length > a.length || b.length === a.length && b.length && b.at(-1).h < a.at(-1).h ? b : a;
+    const l = D.refeicoes.flatMap((o, k) => o.prep && !todaVespera(k) && !soTratador(k) ? [{ k, h: o.prep }] : []), melhor = (a, b) => b.length > a.length || b.length === a.length && b.length && b.at(-1).h < a.at(-1).h ? b : a;
     const de = k => D.refeicoes[k].tipo ? "do " + rot(k).toLowerCase() : "da " + longo(k), fim = []; l.forEach((x, z) => fim.push([...fim.slice(0, z).filter(s => s.at(-1).h <= x.h).reduce(melhor, []), x]));
     const certas = fim.reduce(melhor, []), r = {};
     l.filter(x => !certas.includes(x)).forEach(x => { const d = l.find(y => y.k > x.k && y.h < x.h), a = l.find(y => y.k < x.k && y.h > x.h); r[x.k] = `Preparo ${d ? "depois" : "antes"} ${de((d || a).k)}`; });
@@ -270,22 +273,22 @@ const Manejo = (() => {
     const kcal = (k, d) => l.reduce((s, x) => s + (grade(x.item)[k].includes(d) ? x.porcoes[k] * vas(k + 1) / an * (x.item.come || 100) / 100 * x.em : 0), 0) / energia() * 100;
     const en = D.refeicoes.map((_, k) => TODOS.map(d => kcal(k, d))), linhaEn = (rot, v, cls) => [el("div", { cls: "nm " + cls }, rot), v.map(e => el("div", { cls: "en " + cls }, nf(e) + "%"))];
     const fora = ordemAvisada(), refs = D.refeicoes.map((o, k) => {
-      const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), toda = todaVespera(k), faltam = l.filter(x => !vezes(x.item)[k]);
+      const v = vas(k + 1), dentro = l.filter(x => vezes(x.item)[k]), cozinha = dentro.filter(x => !x.item.tratador), toda = todaVespera(k), faltam = l.filter(x => !vezes(x.item)[k]);
       return el("div", { cls: "rf " + (o.tipo || "") + (fora[k] ? " desordem" : "") },
         el("div", { cls: "cabeca" }, el("div", { cls: "tipo" }, so ? el("b", {}, longo(k)) : el("button", { cls: "pega", "data-f": "pega" + k, "aria-label": `${longo(k)}. Arraste ou use as setas para mudar a ordem`, onpointerdown: e => arrasta(e, k), onkeydown: e => { const p = k + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0); if (p !== k && D.refeicoes[p]) { e.preventDefault(); moveRefeicao(k, p); } } }, el("span", { "aria-hidden": "true" }, "⠿"), longo(k)), o.tipo ? el("small", {}, "preparo separado") : null, fora[k] ? [el("small", { cls: "fora" }, fora[k]), bCiente(chaveOrdem())] : null,
-          el("button", { cls: "vesp", "data-f": "vesp" + k, "aria-pressed": String(toda), "aria-label": "Preparar tudo na véspera: " + longo(k), onclick: () => mudou(() => dentro.forEach(x => marcaVespera(x.item, k, !toda))) }, "Tudo na véspera")),
+          dentro.length && !cozinha.length ? el("small", { cls: "trat" }, "Só tratador, fora da ficha") : el("button", { cls: "vesp", "data-f": "vesp" + k, "aria-pressed": String(toda), "aria-label": "Preparar tudo na véspera: " + longo(k), onclick: () => mudou(() => cozinha.forEach(x => marcaVespera(x.item, k, !toda))) }, "Tudo na véspera")),
         el("div", { cls: "ref" },
           hora(k, "prep", "Preparo"), hora(k, "oferta", "Oferta"), campo("Vasilhas", "vasilhas" + k, v, t => D.refeicoes[k].vasilhas = Math.max(1, Math.round(lerNum(t)))),
           so ? el("span") : el("button", { cls: "x", "aria-label": `Retirar: ${longo(k)}`, onclick: () => tiraRefeicao(k) }, "✕"))),
         el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
-          el("div", { cls: "nm cab" }, el("span", {}, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), dentro.length ? el("span", { cls: "vp" }, "Véspera") : null), DIAS.map(d => el("div", { cls: "en cab" }, d)),
+          el("div", { cls: "nm cab" }, el("span", {}, v > 1 ? "Por vasilha" : an > 1 ? "Para o grupo" : ""), cozinha.length ? el("span", { cls: "vp" }, "Véspera") : null), DIAS.map(d => el("div", { cls: "en cab" }, d)),
           dentro.map(x => {
             const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i, true), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
             const varias = horas(i).length > 1, aberto = varias && dividindo?.id === D.id && dividindo.a === i.alimento && dividindo.k === k;
-            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i)),
+            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i), i.tratador ? [" ", el("em", { cls: "etq" }, "Tratador")] : null),
               varias ? el("button", { cls: "parte", "data-f": `div${k}${i.alimento}`, "aria-expanded": String(aberto), "aria-label": `${nomeItem(i)}: ${nf(partesOuIgual(i)[k] * 100)}% em ${longo(k)}. Mudar a divisão`, onclick: () => { dividindo = aberto ? null : { id: D.id, a: i.alimento, k, mao: [] }; pedeDesenho(); } }, nf(partesOuIgual(i)[k] * 100) + "%") : null,
               varias ? el("button", { cls: "tira", "data-f": `tira${k}${i.alimento}`, "aria-label": `Tirar ${nomeItem(i)} de: ${longo(k)}`, onclick: () => marca(i.alimento, k, TODOS, false) }, "✕") : null,
-              el("label", { cls: "vp" }, el("input", { type: "checkbox", "data-f": `vespi${k}${i.alimento}`, "aria-label": `${nomeItem(i)}, ${longo(k)}: preparar na véspera`, checked: naVespera(i, k), onchange: e => mudou(() => marcaVespera(i, k, e.target.checked)) }), el("em", {}, "Véspera"))),
+              i.tratador ? el("span", { cls: "vp vazia" }) : el("label", { cls: "vp" }, el("input", { type: "checkbox", "data-f": `vespi${k}${i.alimento}`, "aria-label": `${nomeItem(i)}, ${longo(k)}: preparar na véspera`, checked: naVespera(i, k), onchange: e => mudou(() => marcaVespera(i, k, e.target.checked)) }), el("em", {}, "Véspera"))),
               TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${longo(k)}` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); }), aberto ? painel(x, k) : null];
           }),
           dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
@@ -358,9 +361,10 @@ const Manejo = (() => {
     const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
     return el("section", { cls: "card manejo" }, el("div", { cls: "topo" }, tituloEtapa(3, "Manejo alimentar"), D.refeicoes.length > 1 ? el("button", { cls: "btn", "data-f": "ordena", onclick: ordenaPreparo }, "Ordenar pelo preparo") : null),
       quadro(l),
-      el("h3", { cls: "sec" }, "Forma de preparo e unidades"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
+      el("h3", { cls: "sec" }, "Forma de preparo, tratador e unidades"), el("div", { cls: "cortes" }, el("div", { cls: "rot" }, "Item"), el("div", { cls: "rot" }, "Forma de preparo"), el("div", { cls: "rot un" }, "Direto pelo tratador"), el("div", { cls: "rot un" }, "Em unidade"), el("div", { cls: "rot" }, l.some(x => emUn(x.item)) ? "Peso da unidade" : ""),
         l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeItem(i)),
           el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Forma de preparo de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
+          el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "trat" + i.alimento, "aria-label": nomeItem(i) + ": oferecido direto pelo tratador, fora da ficha da cozinha", checked: !!i.tratador, onchange: e => mudou(() => { if (e.target.checked) i.tratador = true; else delete i.tratador; }) }), el("span", {}, "Pelo tratador")),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
           emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "un" + i.alimento, "aria-label": `Peso de uma unidade de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
             el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m))), semPeso(i) ? bCiente("peso " + i.alimento) : null) : el("div", { cls: "pun vazio" })])),

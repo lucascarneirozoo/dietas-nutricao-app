@@ -79,7 +79,7 @@ function versaoSalva(r) {
   return composicao(D, r) === guardada.c ? null : guardada;
 }
 // Desfaz só o que mudou na composição. Véspera, horários, corte, recinto e o resto do teste ficam.
-const DA_COMPOSICAO = ["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "precisao"], DO_PREPARO = ["corte", "vespera"], DOS_HORARIOS = ["prep", "oferta", "tipo"];
+const DA_COMPOSICAO = ["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "precisao"], DO_PREPARO = ["corte", "vespera", "tratador"], DOS_HORARIOS = ["prep", "oferta", "tipo"];
 function comoSalva(s) {
   const d = structuredClone(D), poe = (de, em, ks) => ks.forEach(k => { if (de && k in de) em[k] = structuredClone(de[k]); else if (de) delete em[k]; });
   poe(s, d, DA_COMPOSICAO);
