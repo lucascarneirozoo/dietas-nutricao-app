@@ -83,6 +83,15 @@ const Historico = (() => {
     if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
     h.ref = resume(D); return h;
   }
+  // Volumosos marcados pelo app em uma dieta já liberada: vira um registro, e a próxima liberação não os aponta de novo.
+  // O registro não leva hora nem nome de quem abriu o app: dois aparelhos que façam a mesma marca gravam o mesmo conteúdo, sem conflito.
+  function poeTratador(d, nomes) {
+    if (!d.historico?.length || !nomes.length) return d;
+    const { id, em } = d.historico.at(-1);
+    d.historico.push({ id: id + "t", em: em > PEDIDO ? em : PEDIDO, por: "", mudou: nomes.map(n => `${n}: passou a ser oferecido direto pelo tratador`), motivo: "Marcado pelo app em todos os volumosos" });
+    d.ref?.itens.forEach(Manejo.doTratador); return d;
+  }
+  const PEDIDO = "2026-12-23T23:18:53.000Z"; // quando o responsável técnico pediu a marca em todas
   const liberou = () => { motivo = { id: null, t: "" }; };
 
   /* ---------- tela ---------- */
@@ -124,6 +133,6 @@ const Historico = (() => {
       ab && n ? el("div", { cls: "regs" }, el("p", { cls: "muted" }, "Só entra o que foi liberado para a bancada. O responsável técnico (RT) pode alterar um registro."), vistos.map(linha),
         n > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${n})`) : null) : null);
   }
-  return { cartao, campoMotivo, libera, liberou, leva, comBase, compara, resume,
+  return { cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, resume,
     tag: () => antigos().tag, recebe(p, tag) { if (!p?.registros || typeof p.registros !== "object") throw new Error("formato"); if (!guarda.por("antigos", { registros: p.registros, bases: p.bases || {}, tag })) throw new Error("sem espaço"); pedeDesenho(); } };
 })();

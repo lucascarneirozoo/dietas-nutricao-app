@@ -124,7 +124,7 @@ function desenha() {
   const m = $("#tela");
   $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
-  Manejo.marcaRacoes(D); // o rascunho e a dieta nova não passam por arruma
+  Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
   const r = calcula(); base = versaoSalva(r);
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
@@ -257,7 +257,7 @@ function cartaoDieta(r) {
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
 }
 const rotP = p => p >= 1000 ? p / 1000 + " kg" : p + " g";
-const poeItem = (alimento, inc) => D.itens.push(Manejo.racaoNaVespera({ alimento, inc, come: 100 }));
+const poeItem = (alimento, inc) => D.itens.push(Manejo.comPadroes({ alimento, inc, come: 100 }));
 function novaCat(c) {
   const inc = Math.max(0, Math.min(10, +(100 - soma(D.itens)).toFixed(2)));
   if (c.media && ALIM[c.media]) return mudou(() => poeItem(c.media, inc));
@@ -372,7 +372,7 @@ function escolheNuts() {
 const renomeia = d => ({ ...d, itens: d.itens.map(i => ({ ...i, alimento: nomeAtual(i.alimento) })) }); // a ficha já liberada não muda
 const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
-const arruma = d => Manejo.marcaRacoes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
+const arruma = d => Manejo.marcaPadroes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
 const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
 // Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
 const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
@@ -495,6 +495,12 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   marcas: Marcas, perfis: Perfis, especies: Especies, antigos: Historico,
+  // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
+  ajusta() {
+    const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;
+    const aberta = Liberacao.poeTratador(D); if (aberta) { D = aberta; guarda.por("rascunho", D); }
+    guardada = { id: null }; pedeDesenho(); toast(`Volumosos marcados para o tratador em ${n > 1 ? n + " dietas já liberadas" : "1 dieta já liberada"}.`);
+  },
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };

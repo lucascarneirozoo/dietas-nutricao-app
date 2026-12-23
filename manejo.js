@@ -47,12 +47,19 @@ const Manejo = (() => {
   function poeVespera(i, l, g = grade(i)) { const v = [...new Set(l || [])].filter(k => g[k]?.length).sort((a, b) => a - b); if (v.length) i.vespera = v; else delete i.vespera; }
   // Lucas: toda ração é preparada na véspera. O item entra já marcado, e o formulador pode desmarcar.
   const racaoNaVespera = (i, g = grade(i)) => { if (grupo(i) === "Ração") poeVespera(i, g.map((_, k) => k), g); return i; };
-  // As dietas que já existiam recebem a marca uma única vez, ao serem lidas. As já liberadas para a bancada ficam como estão.
-  function marcaRacoes(d) {
-    if (d.racaoVista || !Object.keys(ALIM).length) return d; // sem o Banco não dá para saber o que é ração
-    if (!d.ficha) comDieta(d, () => d.itens.forEach(i => racaoNaVespera(i)));
-    d.racaoVista = true; return d;
+  // Lucas: nenhum volumoso é pesado na cozinha. O item entra marcado para o tratador, e o formulador pode desmarcar.
+  const volumoso = nome => ALIM[nome]?.["Grupo alimentar"] === "Volumosos";
+  const doTratador = i => { if (volumoso(i.alimento)) i.tratador = true; return i; };
+  const comPadroes = i => doTratador(racaoNaVespera(i));
+  // As dietas que já existiam recebem cada marca uma única vez, ao serem lidas. Nas já liberadas para a bancada, a ração fica como está,
+  // e os volumosos são marcados junto com a ficha (Liberacao.poeTratador).
+  function marcaPadroes(d) {
+    if (d.racaoVista && d.volumosoVisto || !Object.keys(ALIM).length) return d; // sem o Banco não dá para saber o que é cada alimento
+    if (!d.racaoVista) { if (!d.ficha) comDieta(d, () => d.itens.forEach(i => racaoNaVespera(i))); d.racaoVista = true; }
+    if (!d.volumosoVisto && !(d.ficha && temVolumoso(d))) { d.itens.forEach(doTratador); d.volumosoVisto = true; }
+    return d;
   }
+  const temVolumoso = d => d.itens.some(i => volumoso(i.alimento)) || !!d.ficha?.refeicoes?.some(o => o.itens.some(i => volumoso(i.nome)));
   const naVespera = (i, k) => !i.tratador && !!i.vespera?.includes(k);
   const daCozinha = k => D.itens.filter(i => i.inc > 0 && ALIM[i.alimento] && !i.tratador && vezes(i)[k]);
   const soTratador = k => !daCozinha(k).length && D.itens.some(i => i.inc > 0 && i.tratador && vezes(i)[k]);
@@ -375,5 +382,5 @@ const Manejo = (() => {
     const n = Object.keys(ordemAvisada()).length, sp = D.itens.filter(i => i.inc > 0 && semPeso(i)), p = sp.length;
     return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { c: chaveOrdem(), t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", b: "Ordem de preparo", s: ".fora" }, p && { c: sp.map(i => "peso " + i.alimento), t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", b: "Falta peso", s: ".falta" }, q && { c: "enriquecimento", t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, b: `Enriq. > ${LIMITE}%`, s: ".sepa small" }].filter(Boolean) };
   }
-  return { rotDias, cartao, resumoEtapa, sugestao, normaliza, racaoNaVespera, marcaRacoes, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
+  return { rotDias, cartao, resumoEtapa, sugestao, normaliza, comPadroes, marcaPadroes, volumoso, doTratador, temVolumoso, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();
