@@ -285,10 +285,10 @@ const Manejo = (() => {
           dentro.map(x => {
             const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i, true), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
             const varias = horas(i).length > 1, aberto = varias && dividindo?.id === D.id && dividindo.a === i.alimento && dividindo.k === k;
-            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i)),
+            return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i), i.tratador ? [" ", el("em", { cls: "etq" }, "Tratador")] : null),
               varias ? el("button", { cls: "parte", "data-f": `div${k}${i.alimento}`, "aria-expanded": String(aberto), "aria-label": `${nomeItem(i)}: ${nf(partesOuIgual(i)[k] * 100)}% em ${longo(k)}. Mudar a divisão`, onclick: () => { dividindo = aberto ? null : { id: D.id, a: i.alimento, k, mao: [] }; pedeDesenho(); } }, nf(partesOuIgual(i)[k] * 100) + "%") : null,
               varias ? el("button", { cls: "tira", "data-f": `tira${k}${i.alimento}`, "aria-label": `Tirar ${nomeItem(i)} de: ${longo(k)}`, onclick: () => marca(i.alimento, k, TODOS, false) }, "✕") : null,
-              i.tratador ? el("span", { cls: "vp trat" }, "Tratador") : el("label", { cls: "vp" }, el("input", { type: "checkbox", "data-f": `vespi${k}${i.alimento}`, "aria-label": `${nomeItem(i)}, ${longo(k)}: preparar na véspera`, checked: naVespera(i, k), onchange: e => mudou(() => marcaVespera(i, k, e.target.checked)) }), el("em", {}, "Véspera"))),
+              i.tratador ? el("span", { cls: "vp vazia" }) : el("label", { cls: "vp" }, el("input", { type: "checkbox", "data-f": `vespi${k}${i.alimento}`, "aria-label": `${nomeItem(i)}, ${longo(k)}: preparar na véspera`, checked: naVespera(i, k), onchange: e => mudou(() => marcaVespera(i, k, e.target.checked)) }), el("em", {}, "Véspera"))),
               TODOS.map(d => { const on = g[k].includes(d); return el("button", { cls: "dia" + (on && mexeu ? " mexeu" : ""), "data-f": `d${k}${d}${i.alimento}`, "data-d": d, "data-k": k, "data-a": i.alimento, "aria-pressed": String(on), "aria-label": `${nomeItem(i)}, ${NOMEDIA[d]}, ${longo(k)}` + (on ? ": " + q : ": não vai"), onpointerdown: e => pinta(e, i.alimento, k, !on), onclick: e => { if (!e.detail) marca(i.alimento, k, [d], !on); } }, on ? [el("b", {}, n), " " + u] : "+"); }), aberto ? painel(x, k) : null];
           }),
           dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
