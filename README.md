@@ -11,6 +11,7 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
 - `recintos.js`: a dieta que vai para mais de um recinto (campo `recintos`), com a lista, a conferência com o relatório do plantel e o envio direto para a bancada quando só muda o número de animais
+- `propria.js`: o botão Separar, que cria a dieta de um animal só a partir da dieta do grupo, com os dados e o histórico dele (`saiuDe` e `herdado`, na dieta nova). O animal só sai do grupo quando a dieta nova é liberada, no mesmo salvamento, e a ficha dos outros não é refeita
 - `plantel.js`: lê o relatório do sistema de plantel (.xls ou .xlsx), no próprio navegador, e conta os animais por recinto a partir de uma idade mínima. O relatório não é guardado
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
 - `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive

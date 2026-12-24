@@ -31,7 +31,7 @@ const Padroes = (() => {
 
   /* ---------- da dieta para a padrão, e da padrão para a dieta ---------- */
   // O que é do animal, e não da dieta.
-  const DO_ANIMAL = ["recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao"];
+  const DO_ANIMAL = ["recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe"];
   const semAnimal = d => { semGuardados(d); DO_ANIMAL.forEach(k => delete d[k]); return Object.assign(d, { id: Date.now().toString(36), animais: 1, setor: "", recinto: "", vet: false }); };
   function deDieta(x) {
     const d = arruma(x), n = +d.animais || 1, sps = (d.especie || "").split(/\),\s*/);
@@ -155,7 +155,7 @@ const Padroes = (() => {
   // No alto da etapa 1: o que é esta tela, na padrão; o que falta preencher, na dieta que começou por uma.
   function faixa() {
     if (D.padrao) return el("div", { cls: "modelo" }, el("span", {}, el("b", {}, "Dieta padrão. "), "Não vai para a bancada."), acha(D.id) ? el("button", { cls: "btn", "data-f": "usaPadrao", onclick: () => { if (!perde()) usa(acha(D.id)); } }, "Usar em uma dieta nova") : null);
-    if (!D.origem) return null;
+    if (!D.origem || D.saiuDe && !D.saiuDe.em) return null;
     const x = salvas().find(x => x.id === D.id);
     if (x) return mudancas(x) ? el("div", { cls: "modelo mudou" }, el("span", {}, el("b", {}, `A dieta padrão ${acha(x.origem.id).nome} mudou. `), "Esta dieta espera o seu Ciente."), el("button", { cls: "btn", "data-f": "verPadrao", onclick: () => telaMudou(x.origem.id) }, "Ver o que mudou")) : null;
     const falta = [!D.nome && "nome", !(+D.peso > 0) && "peso", ...pendencias(D)].filter(Boolean), kcal = D.origem.kcal && !(+D.kcalFixa > 0);

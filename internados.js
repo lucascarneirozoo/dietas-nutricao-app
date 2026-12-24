@@ -157,6 +157,18 @@ const Internados = (() => {
     if (!igual) guarda.por(ID, { ...i, ...n, pend: true });
   }
 
+  // Um animal passou a ter a dieta própria: o internado que saiu do grupo passa a ser descontado dela. de: { d, r }, de onde ele era descontado.
+  // resta: como fica a linha de quem dividia o recinto com ele. Nesse caso, só muda o internado com o número ou o nome dele.
+  function saiu(b, de, para, resta) {
+    const i = ler(); if (!i.ficha && !i.resp) return;
+    const dele = a => a.cads.some(c => c.replace(/\D/g, "") === String(b.i || "-").replace(/\D/g, "")) || pal(b.a).length > 0 && pal(b.a).every(p => pal(a.ident).includes(p)), era = o => o && o.d === de.d && o.r === de.r;
+    const novo = sim => sim ? { d: para } : { d: de.d, r: resta }, r = structuredClone(resp(i)), x = { ...i, resp: r }; let mexeu = false;
+    const l = [...(i.ficha?.animais || []), ...(i.nova?.animais || [])], chavesDele = new Set(l.filter(dele).flatMap(chaves));
+    for (const k in r.or) if (era(r.or[k])) { r.or[k] = novo(!resta || chavesDele.has(k)); mexeu = true; }
+    if (i.ficha) x.ficha = { ...i.ficha, animais: i.ficha.animais.map(a => { if (!era(a.o)) return a; mexeu = true; return { ...a, o: novo(!resta || dele(a)) }; }) };
+    if (mexeu) guarda.por(ID, { ...x, data: new Date().toISOString(), pend: true }); refaz();
+  }
+
   /* ---------- pasta de dados ---------- */
   const conteudo = () => { const { tag, pend, nova, mudou, ...x } = ler(); return JSON.stringify({ versao: 1, id: ID, ...x }, null, 1); };
   // Vale a ficha enviada por último. As respostas dos dois lados se somam.
@@ -273,5 +285,5 @@ const Internados = (() => {
     return [saem && sub?.s && `${saem > 1 ? saem + " internados" : "1 internado"} na Veterinária: a bancada ${sub.ficha ? `recebe para ${nA(sub.ficha.animais)}` : "não recebe esta ficha"} até a alta.`, usam && `Usada na Veterinária por ${usam > 1 ? usam + " internados" : "1 internado"}.`].filter(Boolean).join(" ");
   }
   const resumo = () => { const i = ler(); return i.nova ? `Ficha de ${dataTxt(i.nova.dia)} ainda não foi para a bancada` : i.ficha ? `Última ficha: ${dataTxt(i.ficha.dia)}, ${nA(i.ficha.animais.reduce((s, a) => s + a.n, 0))}` : "Enviar a ficha diária da Veterinária"; };
-  return { ID, tela, resumo, naDieta, refaz, lerFicha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ID, tela, resumo, naDieta, refaz, saiu, lerFicha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
