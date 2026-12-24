@@ -257,7 +257,7 @@ function cartaoDieta(r) {
   return el("section", { cls: "card dieta" }, el("div", { cls: "topo" }, tituloEtapa(2, "Dieta"),
     el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px" }, "Pesar de", el("select", { cls: "sel", style: "width:auto;margin:0", "data-f": "prec", onchange: e => mudou(() => D.precisao = +e.target.value) }, PREC.map(p => el("option", { value: p, selected: p === D.precisao }, `${rotP(p)} em ${rotP(p)}`))))),
     boa < D.precisao ? aviso("precisao", "Precisão da balança ruim para esta dieta", "Pesar mais fino", `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
-    r ? el("div", { cls: "muted pordia" }, D.animais > 1 || D.recintos ? "Média por dia, por animal" : "Média por dia") : null,
+    r && usadas.length ? el("div", { cls: "lin muted titulos" }, el("span", { title: "Matéria natural: o alimento como é servido, com a água" }, "% em MN"), el("span", { cls: "ms", title: "Quanto o item representa da matéria seca da dieta" }, "% em MS"), el("span", { cls: "g" }, D.animais > 1 || D.recintos ? ["Média por dia,", el("br"), "por animal (MN)"] : ["Média por", el("br"), "dia (MN)"])) : null,
     usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
     saiu.length ? el("div", { cls: "antes saiu" }, "Retirado neste teste: " + saiu.map(i => { const x = base.r?.itens.find(q => q.item === i); return `${Manejo.nomeItem(i)} (${[pctTela(+i.inc || 0), x && Manejo.media(x.pesadoG / (+base.d.animais || 1))].filter(Boolean).join(" · ")})`; }).join(", ")) : null,
     fora.length ? aviso("banco " + fora.map(i => i.alimento).join(), "Alimento fora do Banco", "Fora do Banco", "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
@@ -265,6 +265,11 @@ function cartaoDieta(r) {
       el("div", { cls: "soma" + (Math.abs(falta) > 0.05 && !jaViu("total") ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"), Math.abs(falta) > 0.05 && !jaViu("total") && bCiente("total"))) : null,
     livres.length ? [el("div", { cls: "muted", style: "margin-top:14px" }, "Adicionar"), el("div", { cls: "chips" }, vistas.map(c => el("button", { onclick: () => novaCat(c) }, "+ " + c.nome)),
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
+}
+// Quanto um ou mais itens representam da matéria seca da dieta, a partir da % em matéria natural escolhida pelo formulador.
+function msDe(xs, r) {
+  const ms = l => l.reduce((t, x) => t + (+x.item.inc || 0) * (x.ms || 0), 0), tot = r ? ms(r.itens) : 0, v = tot > 0 ? ms(xs) / tot * 100 : 0;
+  return el("small", { cls: "ms" }, v > 0 ? pctTela(v) : "–");
 }
 const rotP = p => p >= 1000 ? p / 1000 + " kg" : p + " g";
 const poeItem = (alimento, inc) => D.itens.push(Manejo.comPadroes({ alimento, inc, come: 100 }));
@@ -297,10 +302,10 @@ function linhaCat(c, r, calado) {
   return el("div", { cls: "cat", style: "--cor:" + c.cor }, el("div", { cls: "lin" },
     el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", { cls: l.length > 1 ? "" : "um" }, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
     antesDe([...new Set([...l, ...(base ? base.d.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] === c.id) : [])].map(i => i.alimento))], s, r && g / an) || el("span", { cls: "antes" }),
-    pct(c.nome, c.id, s, () => passo(-1), () => passo(1), v => mudaCat(c.id, v)),
+    pct(c.nome, c.id, s, () => passo(-1), () => passo(1), v => mudaCat(c.id, v)), msDe(rs, r),
     el("div", { cls: "g" }, r ? Manejo.media(g / an) : "–", l.length === 1 ? seta(l[0]) : null)),
     l.length > 1 && l.map((i, k) => { const x = rs.find(q => q.item === i), n = i.alimento === c.media ? "Média" : i.alimento, f = c.id + "_" + k, vai = d => () => mudou(() => i.inc = anda(+i.inc || 0, d));
-      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), antesDe([i.alimento], +i.inc || 0, x && x.pesadoG / an) || el("span", { cls: "antes" }), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–"))); }),
+      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), antesDe([i.alimento], +i.inc || 0, x && x.pesadoG / an) || el("span", { cls: "antes" }), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), msDe(x ? [x] : [], r), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–"))); }),
     avisos, ab && el("div", { cls: "det" }, l.map((i, k) => {
       const x = rs.find(q => q.item === i), f = c.id + k;
       return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "revisto"].forEach(k => delete i[k]); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
