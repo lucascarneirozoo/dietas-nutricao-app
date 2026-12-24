@@ -14,6 +14,7 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `propria.js`: o botão Separar, que cria a dieta de um animal só a partir da dieta do grupo, com os dados e o histórico dele (`saiuDe` e `herdado`, na dieta nova). O animal só sai do grupo quando a dieta nova é liberada, no mesmo salvamento, e a ficha dos outros não é refeita
 - `plantel.js`: lê o relatório do sistema de plantel (.xls ou .xlsx), no próprio navegador, e conta os animais por recinto a partir de uma idade mínima. O relatório não é guardado
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
+- `copia.js`: a proteção das dietas na pasta. Se a pasta `Dietas` sai do lugar, ou se somem de uma vez 10 dietas, ou 3 que sejam um quinto do total, o app não envia nem retira nada até a pessoa resolver. Nas fichas de preparo, se some mais da metade, ficam as últimas recebidas. Uma vez por semana, com tudo sincronizado, copia as dietas, o Banco e os cadastros para `Cópia de segurança das dietas/AAAA-MM-DD`, ao lado da pasta de dados. Ficam as 12 últimas. Configurações, Cópia de segurança: fazer uma na hora, recuperar o que foi apagado e abrir a versão antiga de uma dieta
 - `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive
 - Alimento que muda de nome no Banco: acrescente em `RENOMEADOS`, no `base.js`. O Banco, as dietas e as marcas com o nome antigo passam a ser lidos com o novo
 - `marcas.js`: ligação de cada produto do Estoque com as marcas do Banco e a marca em uso (guardada em `Marcas.json`, na pasta de dados)
