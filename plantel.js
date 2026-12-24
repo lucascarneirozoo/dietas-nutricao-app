@@ -1,6 +1,6 @@
 "use strict";
 // Lê o relatório do sistema de gestão de plantel (.xls antigo ou .xlsx) no próprio navegador, sem enviar o arquivo para lugar nenhum.
-// O relatório tem um animal por linha. Interessam três colunas: espécie, recinto atual e idade ("1Y,0M,10D").
+// O relatório tem um animal por linha. Interessam: espécie, recinto atual, idade ("1Y,0M,10D") e, se houver, o número, o nome (House Name) e o último peso do animal.
 const Plantel = (() => {
   /* ---------- .xls antigo (BIFF8, dentro de um arquivo OLE) ---------- */
   function fluxo(buf) {
@@ -58,7 +58,11 @@ const Plantel = (() => {
   const NAO = "Este arquivo não é o relatório do plantel. Ele precisa ter o recinto (Current Enclosure) e a idade (Age) de cada animal.";
   const txt = x => String(x ?? "").trim();
   const idade = t => { const p = u => { const m = new RegExp("(\\d+)\\s*" + u, "i").exec(t); return m ? +m[1] : null; }, a = p("[YA]"), m = p("M"); return a == null && m == null && p("D") == null ? null : (a || 0) * 12 + (m || 0); };
-  // [{ especie, recinto (como está no relatório), meses (nada: sem idade) }]
+  // "[Fulano/ZOO]" vira "Fulano". Com mais de um, fica o primeiro.
+  const dentro = t => { const m = /\[([^\]]*)\]/.exec(t); return (m ? m[1].replace(/\/[^/]*$/, "") : t).trim(); };
+  const KG = [[/^(kg|kilo|quilo)/i, 1], [/^(g|gr|gram.*)$/i, .001], [/^(lb|pound|libra)/i, .45359237], [/^(oz|ounce|on[çc]a)/i, .028349523]];
+  const quilos = (v, u) => { const n = typeof v === "number" ? v : parseFloat(txt(v).replace(",", ".")), k = KG.find(x => x[0].test(txt(u)))?.[1]; return n > 0 && k ? +(n * k).toFixed(4) : 0; };
+  // [{ especie, recinto (como está no relatório), meses (nada: sem idade), i: número do animal, a: nome, kg: último peso }]; i, a e kg só quando o relatório traz.
   async function ler(buf) {
     const c = new Uint8Array(buf, 0, Math.min(4, buf.byteLength)); let linhas;
     try { linhas = c[0] === 0xD0 && c[1] === 0xCF ? lerXls(buf) : c[0] === 0x50 && c[1] === 0x4B ? await Leitor.primeiraAba(buf) : null; }
@@ -66,8 +70,12 @@ const Plantel = (() => {
     if (!linhas) throw new Error(NAO);
     const acha = (l, r) => l.findIndex(x => r.test(txt(x))), RE = /enclosure|recinto/i, ID = /^(age|idade)\b/i;
     const cab = linhas.findIndex(l => acha(l, RE) >= 0 && acha(l, ID) >= 0); if (cab < 0) throw new Error(NAO);
-    const kr = acha(linhas[cab], RE), ki = acha(linhas[cab], ID), ke = acha(linhas[cab], /scientific|cient[íi]fico|esp[ée]cie|taxon/i);
-    const l = linhas.slice(cab + 1).filter(x => txt(x[kr]) || txt(x[ki])).map(x => ({ especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: idade(txt(x[ki])) }));
+    const kr = acha(linhas[cab], RE), ki = acha(linhas[cab], ID), ke = acha(linhas[cab], /scientific|cient[íi]fico|esp[ée]cie|taxon/i), ka = acha(linhas[cab], /^house name|^nome (do animal|da casa)/i), kp = acha(linhas[cab], /weight.*value|^peso/i), ku = acha(linhas[cab], /weight.*(uom|unit)/i);
+    const kn = [/^preferred id/i, /\bgan\b/i].map(r => acha(linhas[cab], r)).find(k => k >= 0) ?? -1;
+    const l = linhas.slice(cab + 1).filter(x => txt(x[kr]) || txt(x[ki])).map(x => {
+      const i = kn < 0 ? "" : dentro(txt(x[kn])), a = ka < 0 ? "" : dentro(txt(x[ka])), kg = kp < 0 ? 0 : quilos(x[kp], ku < 0 ? "kg" : x[ku]);
+      return { especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: idade(txt(x[ki])), ...(i && { i }), ...(a && { a }), ...(kg && { kg }) };
+    });
     if (!l.length) throw new Error("O relatório não tem nenhum animal."); return l;
   }
   // Nome curto do recinto: "X1 (SETOR 10)" vira "Setor 10"; códigos como R-04 ficam como estão.
@@ -77,11 +85,11 @@ const Plantel = (() => {
   }
   // O mesmo recinto escrito de outro jeito: R05, R-05 e r 5.
   const chave = r => limpa(r).replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(\d)/g, "$1 $2").trim().split(" ").map(p => /^\d+$/.test(p) ? String(+p) : p).join(" ");
-  // Animais por recinto, a partir da idade mínima em meses. Sem idade no relatório, o animal conta: na dúvida, para mais.
+  // Animais por recinto (l: quais são), a partir da idade mínima em meses. Sem idade no relatório, o animal conta: na dúvida, para mais.
   function conta(l, min) {
-    const r = new Map(), fora = new Map(), soma = (m, z) => m.set(z, (m.get(z) || 0) + 1);
-    l.forEach(a => soma(a.meses != null && a.meses < min ? fora : r, a.recinto || "Sem recinto"));
-    const c = (a, b) => nome(a.z).localeCompare(nome(b.z), "pt", { numeric: true }), lista = m => [...m].map(([z, n]) => ({ z, n })).sort(c);
+    const r = new Map(), fora = new Map(), soma = (m, z, a) => m.set(z, [...(m.get(z) || []), a]);
+    l.forEach(a => soma(a.meses != null && a.meses < min ? fora : r, a.recinto || "Sem recinto", a));
+    const c = (a, b) => nome(a.z).localeCompare(nome(b.z), "pt", { numeric: true }), lista = m => [...m].map(([z, l]) => ({ z, n: l.length, l })).sort(c);
     return { recintos: lista(r), jovens: lista(fora), semIdade: l.filter(a => a.meses == null).length };
   }
   return { ler, conta, nome, chave };

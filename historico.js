@@ -8,7 +8,7 @@
 //   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
-  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
+  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
   const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
@@ -47,7 +47,7 @@ const Historico = (() => {
     // Animal e quantidade
     const A = a.d, B = b.d, txt = v => String(v ?? "").trim(), kcal = v => v > 0 ? nf(v) + " kcal" : "", mod = v => MODELOS.find(m => m[0] === v)?.[1] || v;
     diz("Peso do animal", A.peso ? nf(+A.peso, 3) + " kg" : "", B.peso ? nf(+B.peso, 3) + " kg" : ""); const varios = d => d.recintos ? Recintos.resumo(d.recintos) : "";
-    if (A.recintos && B.recintos) l.push(...Recintos.diferenca(A.recintos, B.recintos, A.setor, B.setor)); else if (A.recintos || B.recintos) l.push(B.recintos ? `Passou a valer para vários recintos: ${varios(B)} (${B.recintos.map(x => `${x.r}: ${x.n}${x.setor ? ` no setor ${x.setor}` : ""}`).join(", ")})` : `Voltou a ser de um recinto só, com ${Recintos.nAnimais(+B.animais || 1)} (era ${varios(A)})`); else diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
+    if (A.recintos && B.recintos && !A.individual !== !B.individual) l.push(B.individual ? "Passou a ser individual, com a porção pelo peso de cada animal" : "Voltou a ter a mesma porção para todos"); else if (A.recintos && B.recintos) l.push(...Recintos.diferenca(A.recintos, B.recintos, A.setor, B.setor)); else if (A.recintos || B.recintos) l.push(B.recintos ? `Passou a valer para vários recintos: ${varios(B)} (${B.recintos.map(x => `${Recintos.rotulo(x)}: ${x.n}${x.setor ? ` no setor ${x.setor}` : ""}`).join(", ")})` : `Voltou a ser de um recinto só, com ${Recintos.nAnimais(+B.animais || 1)} (era ${varios(A)})`); else diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
     diz("Energia necessária por dia, por animal", kcal(a.kcal), kcal(b.kcal)); diz("Total por dia, por animal", a.dia, b.dia);
     diz("Fórmula de energia", mod(A.modelo), mod(B.modelo)); diz("Recomendação de nutrientes", A.recom, B.recom);
     // Refeições
@@ -70,7 +70,7 @@ const Historico = (() => {
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
     [["Nome", "nome"], ["Espécie", "especie"], ["Setor", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => { if (k !== "recinto" || !A.recintos && !B.recintos) diz(r, txt(A[k]), txt(B[k])); });
     if (!!A.vet !== !!B.vet) l.push(B.vet ? "Está na Veterinária" : "Saiu da Veterinária");
-    if (A.recintos && B.recintos) B.recintos.forEach(x => { const y = A.recintos.find(z => z.r === x.r); if (y) diz(`Observação de ${x.r}`, txt(y.obs), txt(x.obs), "nenhuma"); });
+    if (A.recintos && B.recintos) { const p = Recintos.par(A.recintos, B.recintos); B.recintos.forEach(x => { const y = p.de(x); if (y) diz(`Observação de ${Recintos.rotulo(x)}`, txt(y.obs), txt(x.obs), "nenhuma"); }); }
     if (txt(A.obs) !== txt(B.obs)) l.push(txt(B.obs) ? `Observações: ${curto(txt(B.obs).replace(/\s+/g, " "))}` : "Observações: retiradas");
     return l;
   }

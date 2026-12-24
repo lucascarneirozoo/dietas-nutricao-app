@@ -97,7 +97,7 @@ const Manejo = (() => {
   // A sugestão de arredondamento aparece até o formulador decidir o item, aceitando uma opção ou mexendo no quadro da semana.
   // Só volta se algo mudar no quadro 1, fora o nome. Mudar a proporção não a traz de volta.
   const doAnimal = () => JSON.stringify(["peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom"].map(k => String((k === "animais" && D.recintos ? "menor " + menorGrupo() : D[k]) ?? "")));
-  const menorGrupo = () => Math.min(...D.recintos.map(x => x.n)); // onde o arredondamento mais pesa
+  const menorGrupo = () => Math.min(...D.recintos.map(x => x.n * (D.individual ? +Ficha.fator(Ficha.pesoBase(), x).toFixed(4) : 1))); // onde o arredondamento mais pesa
   const revisa = i => { i.revisto = doAnimal(); };
 
   /* ---------- conta ---------- */
@@ -150,14 +150,15 @@ const Manejo = (() => {
   // Vários recintos: em quais o arredondamento para cima passa de 30%. Se o ideal de 1 animal está logo acima de um número redondo, propõe acertar a proporção:
   // 5,01 g por animal viram 10, 15 e 20 g para 1, 2 e 3 animais; com 5 g, são 5, 10 e 15.
   function emRecintos(x, r) {
-    const i = x.item, p = passoDe(i, D.precisao), g = grade(i), v = g.map(d => d.length), t = partes(i), ns = [...new Set(D.recintos.map(y => y.n))].sort((a, b) => a - b); if (i.revisto === doAnimal() || !(x.idealG > 0) || i.tratador) return null;
+    const i = x.item, p = passoDe(i, D.precisao), g = grade(i), v = g.map(d => d.length), t = partes(i), gs = D.individual ? D.recintos.map(y => ({ n: 1, t: Recintos.rotulo(y), f: Ficha.fator(Ficha.pesoBase(), y) })).sort((a, b) => a.f - b.f) : [...new Set(D.recintos.map(y => y.n))].sort((a, b) => a - b).map(n => ({ n, f: 1 })); if (i.revisto === doAnimal() || !(x.idealG > 0) || i.tratador) return null;
     const conta = (ideal, n, passo = p) => Motor.porcoes(ideal * n, v, D.refeicoes.map(o => o.porAnimal ? n : +o.vasilhas || 1), passo, t);
-    const pesam = (ideal, passo) => ns.map(n => ({ n, q: conta(ideal, n, passo), ideal })).filter(o => o.q.media / (ideal * o.n) > 1.3), l = pesam(x.idealG); if (!l.length) return null;
+    const pesam = (ideal, passo) => gs.map(o => ({ ...o, q: conta(ideal * o.f, o.n, passo), ideal: ideal * o.f })).filter(o => o.q.media / (ideal * o.n) > 1.3), l = pesam(x.idealG); if (!l.length) return null;
     const uma = Math.min(...x.porcoes.filter(q => q > 0)), alvo = Math.floor(+(uma / (p / 2)).toFixed(6)) * p / 2, meta = x.idealG * alvo / uma, prop = alvo > 0 && uma > alvo && uma / alvo <= 1.05 && proporcao(x, r, meta), melhora = prop && pesam(meta).length < l.length;
     const soma = l => l.reduce((s, o) => s + o.q.media / o.ideal / o.n, 0), sup = grupo(i) === "Suplementos" && MEDIDAS.map(m => ({ m, l: pesam(x.idealG, m / 2) })).find(o => (o.m === MEDIDAS[1] || o.l.every(y => y.q.media / (y.ideal * y.n) < 1.5)) && soma(o.l) < soma(l) - .01);
-    const diz = o => `${o.n === 1 ? "1 animal" : o.n + " animais"}: ${nf((o.q.media / (o.ideal * o.n) - 1) * 100)}% a mais`;
-    return aviso("arredondamento " + i.alimento, `${nomeItem(i)}: arredondamento alto nos recintos menores`, "Recinto pequeno", el("b", {}, `${nomeItem(i)}: o arredondamento pesa nos recintos menores.`), ` O ideal é ${peso1(uma)} por animal${D.refeicoes.length > 1 ? " em cada vez" : ""}. Com ${l.map(diz).join("; com ")}.`,
-      melhora ? el("div", {}, el("button", { "data-f": "acerta" + i.alimento, onclick: () => mudou(() => r.itens.forEach((y, k) => y.item.inc = prop[k])) }, `Acertar para ${peso1(alvo)} por animal`), el("small", {}, pesam(meta).length ? "Continua alto só com " + pesam(meta).map(diz).join("; com ") : "Resolve em todos os recintos")) : null,
+    const muitos = l => l.length > 4 ? [...l.slice(0, 3).map(diz), `mais ${l.length - 3} animais também passam de 30%`] : l.map(diz), menores = D.individual ? "animais menores" : "recintos menores";
+    const diz = o => `${o.t ? o.t : o.n === 1 ? "1 animal" : o.n + " animais"}: ${nf((o.q.media / (o.ideal * o.n) - 1) * 100)}% a mais`;
+    return aviso("arredondamento " + i.alimento, `${nomeItem(i)}: arredondamento alto nos ${menores}`, D.individual ? "Animal pequeno" : "Recinto pequeno", el("b", {}, `${nomeItem(i)}: o arredondamento pesa nos ${menores}.`), ` O ideal é ${peso1(uma)} por animal${D.refeicoes.length > 1 ? " em cada vez" : ""}. Com ${muitos(l).join("; com ")}.`,
+      melhora ? el("div", {}, el("button", { "data-f": "acerta" + i.alimento, onclick: () => mudou(() => r.itens.forEach((y, k) => y.item.inc = prop[k])) }, `Acertar para ${peso1(alvo)} por animal`), el("small", {}, pesam(meta).length ? "Continua alto só com " + muitos(pesam(meta)).join("; com ") : D.individual ? "Resolve para todos" : "Resolve em todos os recintos")) : null,
       sup ? el("div", {}, el("button", { "data-f": "medida" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = sup.m; i.med = "g"; }) }, `Servir em medida de ${nf(sup.m, 1)} g`)) : null,
       el("div", {}, el("button", { "data-f": "fica" + i.alimento, onclick: () => mudou(() => revisa(i)) }, "Deixar assim")));
   }

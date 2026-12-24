@@ -1,6 +1,6 @@
 "use strict";
 // Impressões das fichas de preparo, para o computador ligado à impressora. Usado por preparo.html.
-// Guardado no aparelho, em "impressas": { "id|bancada": { l: versão (a liberação ou a última mudança nos recintos), t: nome, r: onde } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
+// Guardado no aparelho, em "impressas": { "id|bancada": { l: versão (a liberação ou a última mudança nos recintos), t: nome, r: onde, s: 1 se é de vários recintos } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
 const Impressao = (() => {
   let quais = null, amanha = false; // quais: a bancada escolhida; nada: todas
   const papeis = () => guarda.ler("impressas", {}), chave = f => f.id + "|" + f.bancada;
@@ -46,7 +46,7 @@ const Impressao = (() => {
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),
     el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga de"].map(t => el("th", {}, t)))),
-      el("tbody", {}, sai.map(x => el("tr", {}, el("td", { cls: "c" }, quadrinho("")), el("td", {}, el("b", {}, x.t), x.r ? el("small", {}, " " + (/recinto/i.test(x.r) ? x.r : "Recinto " + x.r)) : null), el("td", {}, x.por), el("td", {}, Ficha.data(x.l)))))),
+      el("tbody", {}, sai.map(x => el("tr", {}, el("td", { cls: "c" }, quadrinho("")), el("td", {}, el("b", {}, x.t), x.r ? el("small", {}, " " + (x.s || /recinto/i.test(x.r) ? x.r : "Recinto " + x.r)) : null), el("td", {}, x.por), el("td", {}, Ficha.data(x.l)))))),
     el("p", { cls: "nota" }, "Jogue fora as fichas retiradas, para que só a nova fique na pasta."));
 
   /* ---------- imprimir e confirmar ---------- */
@@ -55,7 +55,7 @@ const Impressao = (() => {
     addEventListener("afterprint", () => confirma(fichas, apaga), { once: true }); Ficha.imprime(folhas);
   }
   function confirma(fichas, apaga) {
-    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f) }); guarda.por("impressas", p); } d.close(); };
+    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f), ...(f.recintos && { s: 1 }) }); guarda.por("impressas", p); } d.close(); };
     d.className = "impr"; d.replaceChildren(el("h2", {}, "As folhas saíram da impressora?"), el("p", {}, "Com o Sim, o app guarda que estas fichas estão na pasta e, da próxima vez, mostra só o que mudar."),
       el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: fim(true) }, "Sim, saíram"), el("button", { cls: "btn", onclick: fim(false) }, "Não")));
     if (!d.open) d.showModal();
