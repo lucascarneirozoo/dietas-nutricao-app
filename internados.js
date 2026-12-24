@@ -85,7 +85,7 @@ const Internados = (() => {
   // Nome da caixa para a cozinha, sempre com o CAD: há várias gaiolas e caixas sem número, e o nome não pode mudar porque o vizinho teve alta.
   const nomeLugar = a => [a.lugar, a.cads.join("/") || a.ident].filter(Boolean).join(" · ");
   // De onde o animal pode ter saído: os recintos das dietas liberadas da espécie dele, menos as da própria Veterinária.
-  const origens = a => daEspecie(a).filter(d => d.ficha && !d.vet).flatMap(d => d.ficha.recintos ? d.ficha.recintos.map(x => ({ d: d.id, r: x.r, t: `${d.nome}, ${x.r} (${x.n})` })) : [{ d: d.id, t: `${d.nome} (${d.ficha.animais})` }]);
+  const origens = a => daEspecie(a).filter(d => d.ficha && !d.vet).flatMap(d => d.ficha.recintos ? d.ficha.recintos.map(x => ({ d: d.id, r: Recintos.deOnde(d.ficha, x), t: `${d.nome}, ${x.r}${x.onde ? ", " + x.onde : ""} (${x.n})` })) : [{ d: d.id, t: `${d.nome} (${d.ficha.animais})` }]);
   // Cada linha com a decisão: { a, r: { d } ou { sem, obs } ou nada, auto, l: dietas possíveis, os: origens possíveis, o: a origem, 0 ou nada }.
   function prepara(ficha, r) {
     return semRepetir(ficha.animais, r).map(a => {
@@ -109,7 +109,7 @@ const Internados = (() => {
   function daVet(dieta, recs, nome) {
     const d = aprovada(dieta), n = +d.animais || 1, varios = !!d.recintos;
     d.refeicoes.forEach(o => { const v = +o.vasilhas || 1; if (!varios && n > 1) { if (v >= n) o.porAnimal = true; o.vasilhas = 1; } });
-    Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel;
+    Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual;
     const f = conta(d, r => Ficha.monta(r));
     if (f && f.comum.includes(",")) f.comum = ""; // a dieta é de várias espécies, e o nome já diz qual está internada
     return f;
@@ -126,7 +126,7 @@ const Internados = (() => {
   function semInternados(d, saem, em) {
     const f = d.ficha, tira = r => saem.filter(x => (x.r || "") === (r || "")).reduce((s, x) => s + x.n, 0);
     if (f.recintos) {
-      const l = f.recintos.map(x => ({ ...x, n: x.n - tira(x.r) })).filter(x => x.n > 0); if (!l.length) return null;
+      const l = f.recintos.map(x => ({ ...x, n: x.n - tira(Recintos.deOnde(f, x)) })).filter(x => x.n > 0); if (!l.length) return null;
       const rec = Recintos.registro(f, l, em); return { ...f, recintos: l, animais: Recintos.total(l), ...(rec && { rec }) };
     }
     const n = f.animais - tira(); if (n < 1) return null;
