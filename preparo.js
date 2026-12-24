@@ -25,10 +25,12 @@ function cabeca(f) {
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
     el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada))));
 }
+// Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
+const recente = f => diaTxt(new Date(f.liberada)) === diaTxt(dia());
+const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
-  // Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
-  const nova = q.feito.length && diaTxt(new Date(f.liberada)) === diaTxt(dia()), n = f.obs ? f.obs.split("\n").length : 0;
-  return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, "✓ Pronto de ontem, mandar hoje: "), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
+  const nova = q.feito.length && recente(f), n = f.obs ? f.obs.split("\n").length : 0;
+  return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, f.obs.split("\n").map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
@@ -120,18 +122,28 @@ function abre(f) {
   poe({ id: f.id, fora: p ? p !== f : pronta(f) }); desenha();
 }
 function linha(f) {
-  const p = parou(), aqui = p === f, ok = pronta(f), h = horaHoje(f), hora = h === "99" ? "" : h || (Ficha.trabalho(f, nDia(dia())).linhas.length ? AMANHA() : "só mandar"), { t, s } = Ficha.titulo(f);
+  const p = parou(), aqui = p === f, ok = pronta(f), h = horaHoje(f), hora = h === "99" ? "" : h || (Ficha.trabalho(f, nDia(dia())).linhas.length ? AMANHA() : "já pronta"), { t, s } = Ficha.titulo(f);
   return el("div", { cls: "ir" + (ok ? " ok" : "") + (aqui ? " aqui" : "") },
     el("button", { cls: "marca", "aria-pressed": String(ok), "aria-label": (ok ? "Desmarcar " : "Marcar como pronta: ") + t, onclick: () => { marca(f, !ok); desenha(); if ($("#dlg").open) indice(true); } }),
     el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), mudou(f) && el("span", { cls: "tagm" }, "Mudou, refazer "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · ")])), el("small", {}, hora)));
+}
+// As refeições inteiras que ficaram prontas na véspera, por hora. As que ainda levam algo do dia ficam só na ficha, porque não podem sair antes disso.
+function expedicao() {
+  const h = {}; // hora: { nome: quantas refeições }
+  lista.forEach(f => Ficha.trabalho(f, nDia(dia())).feito.filter(x => x.tudo).forEach(({ o }) => {
+    const l = h[o.prep || o.oferta || "Sem hora"] ||= {}, n = Ficha.titulo(f).t + (o.tipo ? ` (${Ficha.curto(o).toLowerCase()})` : "") + (recente(f) ? "*" : ""); l[n] = (l[n] || 0) + 1;
+  }));
+  const horas = Object.keys(h).sort(); if (!horas.length) return null;
+  return el("div", { cls: "exped" }, el("h3", {}, `✓ ${ONTEM()}, separar para expedição`), horas.map(k => el("p", {}, el("b", {}, k), el("span", {}, Object.entries(h[k]).map(([n, q]) => n + (q > 1 ? ` (${q} refeições)` : "")).join(" · ")))),
+    lista.some(f => recente(f) && Ficha.trabalho(f, nDia(dia())).feito.some(x => x.tudo)) ? el("small", {}, "* Dieta liberada hoje: confira antes de separar.") : null);
 }
 function indice(fica) {
   const d = $("#dlg"), y = $(".itens")?.scrollTop, falta = faltam().length, p = parou(); d.className = "indice";
   d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : "tudo pronto")),
     p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.titulo(p).t) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
-    el("div", { cls: "itens" }, lista.map(linha)));
+    el("div", { cls: "itens" }, expedicao(), lista.map(linha)));
   if (!d.open) d.showModal();
-  if (fica) $(".itens").scrollTop = y; else $(".itens .aqui")?.scrollIntoView({ block: "center" });
+  if (fica) $(".itens").scrollTop = y; else if (falta < lista.length) $(".itens .aqui")?.scrollIntoView({ block: "center" });
 }
 $("#bLista").onclick = () => indice();
 
