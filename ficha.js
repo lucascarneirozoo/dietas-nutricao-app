@@ -97,29 +97,39 @@ const Ficha = (() => {
   const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
   const curto = o => o.nome.replace(" refeição", "");
   const obsRecintos = f => (f.recintos || []).filter(x => x.obs).map(x => `${x.r}: ${x.obs}`);
-  /* Papel da dieta de vários recintos: até três porções por folha A4, lado a lado, uma para cada número de animais, com as caixas de cada setor embaixo. */
+  /* Papel da dieta de vários recintos, uma porção para cada número de animais, com as caixas de cada setor embaixo. Se tudo vai todos os dias, até três porções por folha A4, lado a lado.
+     Se algum item muda com o dia, cada porção traz a tabela de segunda a domingo da ficha de um recinto só: duas por folha quando cabem sem diminuir a letra, senão uma. */
   function folhasVarios(f) {
     const { t, s } = titulo(f), { cols, linhas } = semana(f), gs = grupos(f), V = () => el("i", { cls: "fv" }, "V"), nomeRef = o => o.tipo ? el("em", { cls: o.tipo }, curto(o)) : curto(o), regras = vasRegras(cols);
     const dado = (r, v) => el("div", {}, el("small", {}, r), el("b", {}, v || "–")), obs = [f.obs, ...obsRecintos(f)].filter(Boolean).join("\n"), nObs = obs.split("\n").length;
-    const folhas = [], nf = Math.ceil(gs.length / 3); for (let k = 0, i = 0; k < nf; k++) { const q = Math.ceil((gs.length - i) / (nf - k)); folhas.push(gs.slice(i, i += q)); }
+    const varia = linhas.some(x => x.dias.length < 7), caixas = g => porSetor({ ...f, recintos: g.recs }), pe = Math.max(6 * (cols.length + 1), 5.2 * (nObs > 4 ? nObs / 2 + 2 : nObs + 1)) + 9;
+    const bloco = g => 14 + 6.3 * linhas.length + 6.3 * caixas(g).reduce((n, p) => n + Math.ceil((40 + p.recs.map(x => x.r).join(", ").length) / 120), 0), cabemDuas = varia && gs.length > 1 && 27 + 2 * Math.max(...gs.map(bloco)) + pe <= 191;
+    const folhas = [], nf = Math.ceil(gs.length / (varia ? cabemDuas ? 2 : 1 : 3)); for (let k = 0, i = 0; k < nf; k++) { const q = Math.ceil((gs.length - i) / (nf - k)); folhas.push(gs.slice(i, i += q)); }
     const nomes = (p, g) => p.recs.map(x => x.r + (g.n ? "" : ` (${x.n})`)).join(", ");
+    const caixa = (p, g, sep) => el("p", {}, el("b", {}, !p.s ? "Sem setor" : /^setor\b/i.test(p.s) ? p.s : "Setor " + p.s), ": " + vasTexto(regras, { ...g, recs: p.recs }), sep, nomes(p, g));
     const cartao = g => el("div", { cls: "cart" }, el("h2", {}, rotGrupo(g)[0].toUpperCase() + rotGrupo(g).slice(1), el("small", {}, g.recs.length === 1 ? "1 recinto" : g.recs.length + " recintos")),
       el("table", {}, el("colgroup", {}, [54, 18, 28].map(w => el("col", { style: `width:${w}%` }))),
         el("tbody", {}, regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vs" }, el("td", { colspan: 2 }, "Vasilhas", regras.length > 1 ? el("small", {}, " " + x.os.map(curto).join(", ")) : ""), el("td", { cls: "n" }, el("b", {}, c.total))); }),
           linhas.map(x => { const [n, u] = quanto({ ...x, g: porcao(x, x.refs[0].o, g.n || 1) }).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" },
-            el("td", {}, x.nome, el("small", {}, [x.forma, uma(x), x.dias.length < 7 && x.dias.map(d => DIAS[d]).join(", ")].filter(Boolean).join(" · "))), el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", nomeRef(r.o), r.ant ? V() : null])), el("td", { cls: "n" }, el("b", {}, n), " " + (x.med ? "med." : u))); }))),
-      el("div", { cls: "cxs" }, porSetor({ ...f, recintos: g.recs }).map(p => el("p", {}, el("b", {}, !p.s ? "Sem setor" : /^setor\b/i.test(p.s) ? p.s : "Setor " + p.s), el("span", {}, ": " + vasTexto(regras, { ...g, recs: p.recs })), el("br"), nomes(p, g)))));
+            el("td", {}, x.nome, el("small", {}, [x.forma, uma(x)].filter(Boolean).join(" · "))), el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", nomeRef(r.o), r.ant ? V() : null])), el("td", { cls: "n" }, el("b", {}, n), " " + (x.med ? "med." : u))); }))),
+      el("div", { cls: "cxs" }, caixas(g).map(p => caixa(p, g, el("br")))));
+    const semanal = g => el("div", { cls: "bloco fdieta" }, el("h2", {}, rotGrupo(g)[0].toUpperCase() + rotGrupo(g).slice(1), el("span", {}, regras.map(x => el("span", {}, "Vasilhas ", regras.length > 1 ? x.os.map(curto).join(", ") + " " : "", el("b", {}, x.conta(g).total)))), el("small", {}, g.recs.length === 1 ? "1 recinto" : g.recs.length + " recintos")),
+      tabelaSemana(linhas.map(x => ({ ...x, g: porcao(x, x.refs[0].o, g.n || 1) })), V), el("div", { cls: "cxs" }, caixas(g).map(p => caixa(p, g, " · "))));
     // Diminui a letra só quando a folha não daria conta. Medidas em mm, com folga.
-    const alto = l => 47 + 7.5 * regras.length + 9.6 * linhas.length + Math.max(...l.map(g => porSetor({ ...f, recintos: g.recs }).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + Math.max(6 * (cols.length + 1), 5.2 * (nObs > 4 ? nObs / 2 + 2 : nObs + 1)) + 9;
+    const alto = l => varia ? 27 + l.reduce((h, g) => h + bloco(g), 0) + pe : 38 + 7.5 * regras.length + 9.6 * linhas.length + Math.max(...l.map(g => caixas(g).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + 9 + pe;
     return folhas.map((l, k) => el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto(l)).toFixed(3)}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), folhas.length > 1 ? dado("Folha", `${k + 1} de ${folhas.length}`) : null, dado("Recintos", f.recintos.length), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado("Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
-      el("div", { cls: "carts" }, l.map(cartao)),
+      varia ? l.map(semanal) : el("div", { cls: "carts" }, l.map(cartao)),
       el("div", { cls: "fpe" }, quadroHoras(cols, V),
         el("div", { cls: "fobs" + (nObs > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, (obs || "–").split("\n").map(l => el("p", {}, l))))),
       el("p", { cls: "fleg" }, "Quantidade em cada vasilha.", linhas.some(x => x.refs.some(r => r.ant)) ? [V(), " Preparar um dia antes do dia marcado."] : null),
       el("p", { cls: "frod" }, "Vale até a dieta ser liberada de novo ou o número de animais mudar.")));
   }
+  // De segunda a domingo: a quantidade aparece só nos dias em que o item vai.
+  const tabelaSemana = (linhas, V) => el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
+    el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome, x.med ? el("small", { cls: "med" }, " " + uma(x)) : null),
+      el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, x.med ? el("small", {}, "med.") : u), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? el("small", {}, " " + uma(x)) : null)); })));
   const quadroHoras = (cols, V) => el("table", {}, el("thead", {}, el("tr", {}, ["Refeição", "Preparo", "Oferta"].map(x => el("th", {}, x)))),
     el("tbody", {}, cols.map(o => el("tr", {}, el("td", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : el("b", {}, curto(o))), el("td", {}, el("b", {}, o.prep || "–"), o.vesp ? V() : null), el("td", {}, o.oferta || "–")))));
   /* Folha A4 em pé, para a semana toda, no desenho da planilha antiga: ao lado do alimento, em quais refeições ele entra; os horários ficam embaixo.
@@ -148,9 +158,7 @@ const Ficha = (() => {
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" }, vasilhas(cols, f),
-        el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
-          el("tbody", {}, linhas.map(x => { const [n, u] = quanto(x).split(" "); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome, x.med ? el("small", { cls: "med" }, " " + uma(x)) : null),
-            el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, x.med ? el("small", {}, "med.") : u), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? el("small", {}, " " + uma(x)) : null)); })))),
+        tabelaSemana(linhas, V)),
       el("div", { cls: "fpe" },
         quadroHoras(cols, V),
         el("div", { cls: "fobs" + (f.obs.split("\n").length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, (f.obs || "–").split("\n").map(l => el("p", {}, l))))),
@@ -179,7 +187,9 @@ const Ficha = (() => {
     const papel = el("div", { id: "papel" }, l.map(x => x.nodeType ? x : folha(x))); document.body.append(papel);
     // Mede fora da tela: a dieta de vários recintos que ainda passar da altura do A4 (194 mm úteis) diminui mais um pouco a letra.
     papel.style.cssText = "display:block;position:absolute;left:-400mm;top:0;width:281mm"; const mm = papel.offsetWidth / 281;
-    papel.querySelectorAll(".folha:has(.carts)").forEach(x => { for (let k = +x.style.getPropertyValue("--l"); x.offsetHeight > 193 * mm && k > .55; ) x.style.setProperty("--l", (k -= .02).toFixed(3)); });
+    papel.querySelectorAll(".folha:has(.carts, .bloco)").forEach(x => { for (let k = +x.style.getPropertyValue("--l"); x.offsetHeight > 193 * mm && k > .55; ) x.style.setProperty("--l", (k -= .02).toFixed(3)); });
+    // A folha do dia com dieta de vários recintos que passa só um pouco da página encolhe até 10%, para a última linha não ir sozinha para outra folha.
+    papel.querySelectorAll(".dia:has(.falt)").forEach(x => { const h = x.offsetHeight; for (let z = 1; x.offsetHeight * z > 193 * mm && h < 212 * mm && z > .9; ) x.style.zoom = z = +(z - .02).toFixed(2); });
     papel.removeAttribute("style");
     Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
   }
