@@ -1,6 +1,7 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
 // O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", e os setores de entrega, em "Configuracoes.json".
+// Os animais internados ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
   const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json";
@@ -71,7 +72,7 @@ const Nuvem = (() => {
       catch (e) { if (e.status) throw e; return app.aviso(`Não consegui ler o arquivo ${nome} da pasta. ${oque} daqui não foram enviadas.`); } // não escreve por cima
     }
     if (!m.pend()) return;
-    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${nome}:/content`;
+    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${encodeURIComponent(nome)}:/content`;
     m.enviado(corpo, (await graph(tok, url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo })).cTag);
     if (m.pend()) denovo = true;
   }
@@ -95,11 +96,11 @@ const Nuvem = (() => {
       let dir; try { dir = await pastaDietas(tok, app.fichas.link()); }
       catch (e) { if ([400, 403, 404].includes(e.status)) return muda("Pasta não encontrada", true); throw e; }
       const drive = dir.parentReference.driveId, tinha = app.fichas.guardadas(), novas = {}, baixar = [];
-      for (const i of await filhos(tok, drive, dir.id)) { const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag) novas[id] = tinha[id]; else baixar.push([id, i]); }
+      for (const i of await filhos(tok, drive, dir.id)) { const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag && (id !== "internados" || tinha[id].vet)) novas[id] = tinha[id]; else baixar.push([id, i]); }
       while (baixar.length) await Promise.all(baixar.splice(0, 6).map(async ([id, i]) => {
-        const r = await baixa(tok, drive, i); let ficha = null;
-        try { ficha = (await r.json()).ficha || null; } catch { console.warn("arquivo ignorado", i.name); if (tinha[id]) { novas[id] = tinha[id]; return; } }
-        novas[id] = { tag: i.cTag, ficha };
+        const r = await baixa(tok, drive, i); let ficha = null, vet;
+        try { const j = await r.json(); if (id === "internados") vet = { fichas: j.fichas || [], subs: j.subs || {} }; else ficha = j.ficha || null; } catch { console.warn("arquivo ignorado", i.name); if (tinha[id]) { novas[id] = tinha[id]; return; } }
+        novas[id] = { tag: i.cTag, ficha, ...(vet && { vet }) };
       }));
       app.fichas.recebe(novas); muda("Atualizado");
     } catch (e) { console.warn(e); muda("Não consegui atualizar", true); }
@@ -130,6 +131,7 @@ const Nuvem = (() => {
       const pasta = async fora => pastas[fora] ||= dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)) || await graph(tok, `/drives/${drive}/items/${raiz.id}/children`, json("POST", { name: fora ? SUBFORA : SUBPASTA, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
       const la = {};
       for (const fora of [true, false]) (await filhos(tok, drive, (await pasta(fora)).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; }); // nas duas pastas, vale a em uso
+      const inter = la[app.internados.ID]; delete la[app.internados.ID]; // não é uma dieta
 
       // 1. o que foi apagado aqui (vai para a lixeira do OneDrive), se ninguém mudou lá depois
       for (const [id, tag] of Object.entries(app.apagadas())) {
@@ -162,6 +164,8 @@ const Nuvem = (() => {
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
       for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
+      app.internados.refaz();
+      await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }

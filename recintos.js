@@ -27,6 +27,14 @@ const Recintos = (() => {
     a.forEach(x => { if (!casa(b, x)) l.push(`${x.r}: saiu`); }); return l;
   }
   const daFicha = (l, geral) => validos(l).map(({ r, n, setor, z, obs }) => ({ r, n, ...(setor && !mesmo(setor, geral) && { setor }), ...(z && { z }), ...(obs && { obs }) }));
+  // O registro da mudança na lista de uma ficha que já está na bancada, ou nada se ela não mudou.
+  function registro(f, l, em) {
+    const mudou = diferenca(f.recintos, l, f.setor); if (!mudou.length) return null;
+    // O que mudou para cada número de animais, porque cada um tem a sua ficha na bancada.
+    const s = { ...f.rec?.s }, com = (x, n) => x.filter(y => y.n === n);
+    new Set(l.map(x => x.n)).forEach(n => { const m = diferenca(com(f.recintos, n), com(l, n), f.setor); if (m.length) s[n] = { em, mudou: m }; });
+    return { em, mudou, s };
+  }
   // d: a dieta como vai ser guardada; antes: como estava. Devolve os campos que mudam quando só a lista mudou depois de liberada, ou nada.
   // A observação do recinto é instrução para a cozinha, e o setor da dieta vale para todos: os dois só chegam lá quando ela é liberada.
   function direto(d, antes) {
@@ -35,12 +43,9 @@ const Recintos = (() => {
       const y = f.recintos.find(y => x.z && y.z === x.z || Plantel.chave(y.r) === Plantel.chave(x.r)), s = setor || (y && !y.setor ? "" : d.setor);
       return { r: x.r, n: x.n, ...(s && !mesmo(s, f.setor) && { setor: s }), ...(x.z && { z: x.z }), ...(y?.obs && { obs: y.obs }) };
     });
-    const mudou = diferenca(f.recintos, l, f.setor); if (!mudou.length) return null;
-    const em = new Date().toISOString(), h = Historico.leva(antes);
-    // O que mudou para cada número de animais, porque cada um tem a sua ficha na bancada.
-    const s = { ...f.rec?.s }, com = (x, n) => x.filter(y => y.n === n);
-    new Set(l.map(x => x.n)).forEach(n => { const m = diferenca(com(f.recintos, n), com(l, n), f.setor); if (m.length) s[n] = { em, mudou: m }; });
-    return { mudou, ficha: { ...f, recintos: l, animais: total(l), rec: { em, mudou, s } },
+    const em = new Date().toISOString(), rec = registro(f, l, em); if (!rec) return null;
+    const h = Historico.leva(antes), { mudou } = rec;
+    return { mudou, ficha: { ...f, recintos: l, animais: total(l), rec },
       historico: { ...h, historico: [...(h.historico || []), { id: Date.now().toString(36), em, por: Nuvem.quem(), mudou, direto: true }], ...(h.ref && { ref: { ...h.ref, recintos: structuredClone(l) } }) } };
   }
 
@@ -142,5 +147,5 @@ const Recintos = (() => {
     mostra(); janela("Conferir os recintos", null, corpo);
   }
   const curto = l => l.length > 3 ? l.slice(0, 2).join("; ") + ` e mais ${l.length - 2}` : l.join("; ");
-  return { nAnimais, total, resumo, onde, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, daFicha, direto, curto, marca, quadro, confere };
+  return { nAnimais, total, resumo, onde, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere };
 })();
