@@ -71,11 +71,11 @@ const Marcas = (() => {
     estoque();
     const l = ligados(), falta = Object.entries(tudo().produtos).filter(([, p]) => p.falta && !p.uso), ids = falta.map(x => x[0]), outros = l.filter(([c, p]) => !deMarca(p) && !ids.includes(c));
     const linha = ([c, p]) => el("button", { cls: "op", onclick: () => produto(c) }, p.nome, p.uso ? el("small", {}, "Em uso: " + p.uso) : el("small", { cls: "baixo" }, p.falta ? "Falta no Banco: " + p.falta : "Escolha a marca em uso"));
-    janela("Marcas em uso", null, corpo(el("p", { cls: "muted" }, "No Estoque o produto é um só. Aqui você diz qual marca está sendo usada, porque a composição muda."),
+    janela("Rações em uso", null, corpo(el("p", { cls: "muted" }, "No Estoque o produto é um só. Aqui você diz qual marca está sendo usada, porque a composição muda."),
       falta.length ? [el("h3", {}, "Falta cadastrar no Banco"), falta.map(linha), el("h3", {}, "Rações e suplementos")] : null,
       l.filter(([c, p]) => deMarca(p) && !ids.includes(c)).map(linha), !l.length && el("p", {}, "Nenhum produto ligado ainda."),
       outros.length ? todos === true ? [el("h3", {}, "Outros alimentos"), outros.map(linha)] : el("button", { cls: "lnk", onclick: () => tela(true) }, `Mostrar os outros ${outros.length} alimentos ligados`) : null,
-      el("div", {}, el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque"))));
+      el("div", {}, el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque")), el("div", { cls: "chips" }, el("button", { onclick: () => Ajustes.tela() }, "Voltar"))));
   }
   async function ligar() {
     const l = await estoque(), ja = ligados().map(x => x[0]);

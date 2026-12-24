@@ -1,6 +1,6 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json".
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", e os setores de entrega, em "Configuracoes.json".
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
   const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json";
@@ -64,14 +64,14 @@ const Nuvem = (() => {
     return m !== marcaDe(d) && m !== app.enviando(d.id);
   }
 
-  async function marcas(tok, drive, raiz, i) {
-    const m = app.marcas;
+  // Um arquivo de cadastro que é lido e escrito: as marcas (Marcas.json) ou as configurações. m cuida do conteúdo; i é o arquivo na pasta, se existe.
+  async function cadastro(tok, drive, raiz, i, m, nome, oque) {
     if (i && i.cTag !== m.tag()) {
       try { m.junta(await (await baixa(tok, drive, i)).json(), i.cTag); }
-      catch (e) { if (e.status) throw e; return app.aviso("Não consegui ler o arquivo Marcas.json da pasta. As marcas daqui não foram enviadas."); } // não escreve por cima
+      catch (e) { if (e.status) throw e; return app.aviso(`Não consegui ler o arquivo ${nome} da pasta. ${oque} daqui não foram enviadas.`); } // não escreve por cima
     }
     if (!m.pend()) return;
-    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${ARQ_MARCAS}:/content`;
+    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${nome}:/content`;
     m.enviado(corpo, (await graph(tok, url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo })).cTag);
     if (m.pend()) denovo = true;
   }
@@ -161,7 +161,7 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
-      await marcas(tok, drive, raiz.id, dentro.find(i => i.file && i.name === ARQ_MARCAS));
+      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }

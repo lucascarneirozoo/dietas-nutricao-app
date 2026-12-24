@@ -40,7 +40,7 @@ const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "R
 
 /* ---------- dieta ---------- */
 // O que ainda falta preencher sobre o animal. Não impede de salvar.
-const pendencias = d => [!d.especie && "espécie", Recintos.semSetor(d) && "setor", Recintos.falta(d) && "recinto"].filter(Boolean);
+const pendencias = d => [!d.especie && "espécie", Recintos.semSetor(d) && "setor", Recintos.foraDaLista(d) && `setor da lista (está “${Recintos.deFora(d).join("”, “")}”)`, Recintos.falta(d) && "recinto"].filter(Boolean);
 const faltaTexto = p => p.length ? "Falta: " + p.join(", ") : "";
 const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", bancada: "", vet: false, obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
@@ -124,7 +124,7 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
   const m = $("#tela");
-  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB);
+  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
@@ -198,6 +198,11 @@ function fimAnimal(pronto) {
   return p;
 }
 
+// Escolher o setor Veterinária liga a prioridade no preparo; sair dele desliga. Nos outros setores, a marca fica como o formulador deixou.
+function campoSetor() {
+  const fora = D.setor && !Ajustes.oficial(D.setor);
+  return el("label", { cls: "c" }, "Setor", el("select", { cls: fora ? "falta" : "", "data-f": "setor", onchange: e => mudou(() => { const era = Ajustes.vet(D.setor); D.setor = e.target.value; const e1 = Ajustes.vet(D.setor); if (era !== e1 && (!D.recintos || D.vet)) D.vet = e1; }) }, Recintos.opcoes(D.setor, "Escolher").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))));
+}
 function cartaoAnimal() {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0, falta = D.nome ? faltaTexto(pendencias(D)) : "";
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
@@ -211,7 +216,7 @@ function cartaoAnimal() {
     el("div", { cls: "campos animal" },
       meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
       meia(campo("Espécie", "especie", D.especie || "", v => D.especie = v.trim(), { inputmode: "text", list: "especies" })),
-      meia(campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" })),
+      meia(campoSetor()),
       D.recintos ? null : meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" })),
       meia(lista("Bancada que prepara", "bancada", [["", "Escolher"], ...[...new Set([...BANCADAS, D.bancada])].filter(Boolean).map(b => [b, b])], D.bancada || "", v => D.bancada = v)),
       D.recintos && !D.vet ? null : meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
@@ -438,10 +443,9 @@ function verLista(busca = "") {
   const { dietas: esp = {}, bancadas: sug = {} } = guarda.ler("especies", {}), banc = x => x.bancada || sug[x.id], falta = x => pendencias({ ...x, especie: x.especie || esp[x.id] });
   let l = salvas(); const jaVi = new Map(), mudou = x => { if (!x.ficha || x.fora) return false; if (!jaVi.has(x)) jaVi.set(x, Liberacao.mudou(x)); return jaVi.get(x); };
   const sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
-  const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
   const q = el("input", { type: "search", placeholder: "Procurar por nome, espécie ou recinto", "aria-label": "Procurar por nome, espécie ou recinto", autocomplete: "off", value: busca, oninput: () => mostra() });
   const conta = el("div", { cls: "muted conta", "aria-live": "polite" }), achadas = el("div");
-  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["lib", "Na bancada (liberadas)", x => x.ficha], ["mudou", "Mudou depois de liberada", mudou], ["nlib", "Ainda não liberadas", x => !x.ficha], ["fora", "Fora de uso", () => true]];
+  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ["setor", "Setor fora da lista", Recintos.foraDaLista], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["lib", "Na bancada (liberadas)", x => x.ficha], ["mudou", "Mudou depois de liberada", mudou], ["nlib", "Ainda não liberadas", x => !x.ficha], ["fora", "Fora de uso", () => true]];
   const passa = ([id, , f]) => l.filter(x => !!x.fora === (id === "fora") && f(x));
   const sf = el("select", { cls: "sel", "aria-label": "Mostrar", onchange: () => { filtro = naLista.filtro = sf.value; mostra(); } });
   const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
@@ -471,7 +475,7 @@ function verLista(busca = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), inp, el("button", { onclick: () => inp.click() }, "Trocar o Banco"), el("button", { onclick: () => Marcas.tela() }, "Marcas em uso"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(() => abre(nova())) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus({ preventScroll: true });
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
@@ -479,7 +483,7 @@ function verLista(busca = "") {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); if (!DB) desenha();
@@ -499,7 +503,7 @@ const ponte = {
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
-  marcas: Marcas, perfis: Perfis, especies: Especies, antigos: Historico,
+  marcas: Marcas, ajustes: Ajustes, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;
@@ -509,7 +513,7 @@ const ponte = {
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
-$("#bLista").onclick = () => verLista(); $("#bSalvar").onclick = salvar;
+$("#bLista").onclick = () => verLista(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
 
 /* ---------- início ---------- */
 (function () {
