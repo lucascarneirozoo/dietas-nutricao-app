@@ -54,7 +54,7 @@ const energia = () => +D.kcalFixa > 0 ? +D.kcalFixa : energiaBase() * (1 + D.aju
 // Também não propõe passo menor do que um milésimo da dieta, nem quando a balança mais fina não resolve.
 function precisaoBoa(r) {
   if (D.recintos) return D.precisao; // o arredondamento é de cada recinto
-  const g = r.itens.filter(x => x.item.inc >= 5 && !(x.item.gUn > 0)), piso = r.itens.reduce((s, x) => s + x.idealG, 0) / 1000, t = g.reduce((s, x) => s + x.idealG * x.em, 0);
+  const g = r.itens.filter(x => x.item.inc >= 5 && !(x.item.gUn > 0) && !x.item.presas), piso = r.itens.reduce((s, x) => s + x.idealG, 0) / 1000, t = g.reduce((s, x) => s + x.idealG * x.em, 0);
   const vale = p => { let k = 0; for (const x of g) { const q = Manejo.pesado(x, p); k += q * x.em; if (q / x.idealG > 1.3) return false; } return !t || k / t <= 1.1; };
   return vale(D.precisao) ? D.precisao : PREC.filter(p => p < D.precisao && p >= piso).reverse().find(vale) || D.precisao;
 }
@@ -65,7 +65,7 @@ const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
   const it = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento]);
   const um = !!D.recintos; // para vários recintos: os valores de 1 animal, sem arredondar; cada recinto é arredondado na ficha
-  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
+  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && (i.presas ? Manejo.passo(i) : i.precisao) || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
   if (r) r.itens.forEach((x, k) => x.item = it[k]);
   return r;
 };
@@ -296,6 +296,7 @@ function linhaCat(c, r, calado) {
   const avisos = l.map(Marcas.aviso);
   rs.forEach(x => {
     if (!calado || c.id === "Suplementos" || x.item.inc < 5 || x.item.gUn > 0) avisos.push(Manejo.sugestao(x, r));
+    avisos.push(Manejo.pedeTamanho(x));
     if (!(x.em > 0) && !["Suplementos", "Bebidas"].includes(c.id)) avisos.push(aviso("semEnergia " + x.item.alimento, x.item.alimento + ": sem energia no Banco", "Sem energia", `${x.item.alimento} está sem energia no Banco para a fórmula escolhida. A dieta pode sair maior do que deveria.`));
   });
   if (c.media && s > 20 && l.some(i => i.alimento === c.media)) avisos.push(aviso("media " + c.id, `${c.nome}: média acima de 20% da dieta`, "Média > 20%", `Acima de 20%, a média pode ficar longe do que é servido. `, el("button", { onclick: () => { aberta = c.id; desenha(); } }, "Escolher os alimentos")));
@@ -308,7 +309,7 @@ function linhaCat(c, r, calado) {
       return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), antesDe([i.alimento], +i.inc || 0, x && x.pesadoG / an) || el("span", { cls: "antes" }), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), msDe(x ? [x] : [], r), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–"))); }),
     avisos, ab && el("div", { cls: "det" }, l.map((i, k) => {
       const x = rs.find(q => q.item === i), f = c.id + k;
-      return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "revisto"].forEach(k => delete i[k]); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
+      return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "presas", "revisto"].forEach(k => delete i[k]); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
         campo("Quanto ele come (%)", "come" + f, i.come || 100, v => i.come = Math.min(100, Math.max(1, lerNum(v) || 100))),
         lista("Pesar de", "pr" + f, [["", "Igual ao geral"], ...PREC.map(p => [p, rotP(p)])], i.precisao || "", v => i.precisao = +v || null));
     }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => poeItem(v, 0)) }, "+ Outro alimento em " + c.nome.toLowerCase())));
@@ -498,7 +499,7 @@ function verLista(busca = "") {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); if (!DB) desenha();
@@ -519,7 +520,7 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes,
-  marcas: Marcas, ajustes: Ajustes, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
+  marcas: Marcas, ajustes: Ajustes, medidas: Medidas, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;

@@ -6,7 +6,7 @@
 .fdados{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 20px;margin:4px 0}.fdados h1{flex:1;font-size:20pt;line-height:1.1;margin:0;color:var(--v)}.fdados h1 small{font-size:13pt;color:#111;margin-left:10px;font-weight:600}.fdados div small{display:block;color:#444;font-size:8.5pt}.fdados div b{font-size:12pt}
 .folha table{width:100%;border-collapse:collapse;table-layout:fixed}.folha th,.folha td{padding:0 4px;text-align:center;border-bottom:.5pt solid #C9CEBB}
 .fvas{display:flex;align-items:center;flex-wrap:wrap;gap:0 18px;background:#DDE2C4;border-left:4pt solid var(--o);padding:3px 8px;margin-bottom:4px}.fvas strong{font-size:14pt}.fvas small{margin-left:auto;font-size:9.5pt}
-.fdieta th{background:var(--v);color:#fff;height:6.4mm}.fdieta th.al{width:28%}.fdieta th.re{width:13.5%}.fdieta th.u{width:4%}.fdieta th.ap{width:17%}.fdieta :is(th,td):first-child{text-align:left}
+.fdieta th{background:var(--v);color:#fff;height:6.4mm}.fdieta th.al{width:28%}.fdieta th.re{width:13.5%}.fdieta th.u{width:4%}.fdieta th.ap{width:17%}.nomes th.al{width:26%}.nomes th.re{width:12%}.nomes th.u{width:8%}.nomes td.u{font-size:.92em}.nomes td.ap{white-space:normal}.nomes td.ap small{display:inline-block;white-space:nowrap}.fdieta :is(th,td):first-child{text-align:left}
 .fdieta td{height:calc(6.3mm*var(--l,1));line-height:1.05}.fdieta td:first-child{font-weight:600}.fdieta td.re{font-weight:700;color:var(--v)}.fdieta td.u{color:#555}.fdieta td.n{font-weight:600;font-variant-numeric:tabular-nums;border-left:.5pt solid #E3E6D8}.fdieta td.ap{font-size:.92em;border-left:.5pt solid #E3E6D8;white-space:nowrap}.fdieta td small{font-size:.8em;color:#555}.fdieta .med{white-space:nowrap;display:inline-block;margin-left:4px}
 .fdieta .parcial td{background:#EEF0E1}
 /* Dieta de vários recintos: um cartão por número de animais */
@@ -30,3 +30,4 @@
 /* Aviso de versão nova. Com uma ficha aberta ele não cobre a tela: fica só um ponto no Menu, e o botão dentro dele. */
 .versao{position:fixed;right:16px;bottom:16px;z-index:15;display:flex;align-items:center;gap:12px;background:#fff;color:#1E2A1D;border:2px solid #767E45;border-radius:12px;padding:6px 6px 6px 14px;font-size:16px;font-weight:600;box-shadow:0 3px 12px rgba(30,42,29,.25)}.versao button{min-height:44px;border:0;border-radius:9px;padding:0 16px;background:#30582F;color:#fff;font-weight:700}
 header.ficha~.versao{display:none}.temversao #bMenu{position:relative}.temversao #bMenu::after{content:"";position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:50%;background:#E39A00;border:2px solid #fff}
+.folha .cod{color:#1E2A1D;font-weight:800}.folha small.pz{color:#1E2A1D;font-weight:600}

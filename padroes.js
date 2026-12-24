@@ -50,7 +50,7 @@ const Padroes = (() => {
   /* ---------- a padrão mudou ---------- */
   const DA_PADRAO = ["especie", "bancada", "taxa", "tmb", "ajuste", "modelo", "recom", "precisao", "obs", "nuts"];
   const NOMES_CAMPO = { especie: "espécie", bancada: "bancada", taxa: "gasto de energia", tmb: "taxa basal", ajuste: "ajuste de energia", modelo: "fórmula de energia", recom: "recomendação de nutrientes", precisao: "precisão da balança", obs: "observações", nuts: "nutrientes à vista" };
-  const DO_PREPARO_ITEM = ["corte", "tratador", "gUn", "un", "med", "precisao"], DOS_DIAS = ["grade", "parte", "vespera"], j = JSON.stringify, prod = i => Marcas.produto(i.alimento);
+  const DO_PREPARO_ITEM = ["corte", "tratador", "gUn", "un", "med", "presas", "precisao"], DOS_DIAS = ["grade", "parte", "vespera"], j = JSON.stringify, prod = i => Marcas.produto(i.alimento);
   // A dieta em partes que se comparam sozinhas. Marcas do mesmo produto contam como iguais: a troca de marca tem a tela dela.
   const composto = d => j(d.itens.map(i => [prod(i), +(+i.inc || 0).toFixed(3), +i.come || 100]).sort());
   const horarios = (d, so) => comDieta(d, () => j([d.refeicoes.map(o => [o.tipo || "", o.prep || "", o.oferta || ""]), d.itens.filter(i => so.has(prod(i))).map(i => [prod(i), Manejo.grade(i), (Manejo.partes(i) || []).map(v => +v.toFixed(3)), i.vespera || []]).sort()]));

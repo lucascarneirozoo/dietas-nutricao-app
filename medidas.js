@@ -1,0 +1,107 @@
+"use strict";
+// Medidas do setor, em Configurações: a escala de tamanho das presas, o peso padrão do que é servido por unidade e as medidas de suplemento.
+// Ficam em "Medidas.json", na pasta de dados, criado só na primeira mudança. Sem ele, vale PADRAO:
+//   { versao: 1, presas: [{ t: "Rato", ate (só se o maior tamanho tem limite), meia: 1 (também vai meia presa: o coelho, segundo o Lucas), l: [{ c: "D4", de: 130, d: "adulto jovem" }] }], pesos: { alimento: g }, suplemento: [2, 0.5], nomes: { alimento: "feixe" }, medidas: { "2": "colher" }, data }
+// nomes e medidas (o nome de cada medida de suplemento, pelo peso) só têm o que é diferente do comum: ver "comum".
+// As faixas não têm espaço entre elas (Lucas): cada tamanho vai do seu "de" até o começo do próximo. Sem "de", o tamanho está na lista, mas não é sugerido.
+// Nada daqui muda uma dieta sozinho. No item da dieta ficam só presas (quantas em cada porção, com o tamanho achado pelo peso) ou gUn (o peso da unidade).
+const Medidas = (() => {
+  const ARQUIVO = "Medidas.json";
+  const e = (t, ate, l, meia) => ({ t, ...(ate && { ate }), ...(meia && { meia }), l: l.map(([c, de, d]) => ({ c, ...(de && { de }), ...(d && { d }) })) });
+  const PADRAO = {
+    presas: [
+      e("Camundongo", 35, [["A", 1.4, "neonato, sem pelo, rosa"], ["B1", 3.5, "neonato, com penugem, olho fechado"], ["B2", 5, "bebê, com pelo, olho fechado"], ["C1", 7, "fase de desmame, com pelo, olho aberto (pipoquinha)"], ["C2", 12, "subadulto"], ["D1", 18, "subadulto"], ["E1", 22, "adulto jovem"], ["E2", 30, "adulto velho"]]),
+      e("Rato", 500, [["A", 5.5, "neonato, sem pelo, rosa"], ["B1", 12, "neonato, com penugem, olho fechado"], ["B2", 22, "bebê, com pelo, olho fechado"], ["C1", 30, "fase de desmame, com pelo, olho aberto"], ["C2", 42, "subadulto"], ["C3", 50, "subadulto"], ["D1", 70, "subadulto"], ["D2", 90, "subadulto"], ["D3", 110, "adulto jovem"], ["D4", 130, "adulto jovem"], ["E1", 150, "adulto jovem"], ["E2", 250, "adulto velho"], ["E3", 400, "adulto velho"]]),
+      e("Gerbil", 0, [["PP", 0, "neonato"], ["P", 14, "jovem"], ["M", 25, "subadulto"], ["G", 40, "adulto jovem"], ["GG", 60, "reprodutores"]]),
+      e("Cobaia", 0, [["PP", 120], ["P", 200], ["M", 300], ["G", 400], ["GG", 500]]),
+      e("Coelho", 0, [["P", 800], ["M", 1500], ["G", 3000]], 1)],
+    // O peso mais usado nas dietas em 24/12/2026.
+    pesos: { "Capim elefante roxo": 10000, "Feijão Guandú, ramos": 10000, "Hibiscus, ramos": 10000, "Alfafa, Fresca": 5000, "Alfafa, feno": 20000, "Tifton, feno": 15000, "Codorna inteira, 6 semanas": 120, "Pintainho, presa completa": 40, "Ovo de codorna, inteiro": 15, "Sardinha": 120, "Pimenta vermelha": 10 },
+    suplemento: [2, .5]
+  };
+  const ler = () => guarda.ler("medidas", {}), tudo = () => { const c = ler(); return { presas: c.presas || PADRAO.presas, pesos: c.pesos || PADRAO.pesos, suplemento: c.suplemento || PADRAO.suplemento, nomes: c.nomes || {}, medidas: c.medidas || {} }; };
+  const suplemento = () => [...tudo().suplemento].sort((a, b) => b - a), pesoPadrao = a => tudo().pesos[a] || 0;
+  // Como se chama uma unidade: fardo para fenos, feixe para os outros volumosos, medida para suplementos e unidade para o resto, se Configurações não disser outro nome.
+  const comum = a => { const g = ALIM[a]?.["Grupo alimentar"]; return g === "Suplementos" ? "medida" : g !== "Volumosos" || /silagem|moida/.test(limpa(a)) ? "unidade" : /feno/.test(limpa(a)) ? "fardo" : "feixe"; };
+  const nome = (a, g) => { const t = tudo(); return ALIM[a]?.["Grupo alimentar"] === "Suplementos" ? t.medidas[g] || "medida" : t.nomes[a] || comum(a); };
+  // Os tamanhos com peso, do menor para o maior.
+  const faixas = p => p.l.filter(x => x.de > 0).sort((a, b) => a.de - b.de);
+  // A escala de um alimento do Banco: Rato "Grande" e Rato "Pequeno" são Rato. Do coelho, só o inteiro ou a carne, que é como ele está nas dietas; os miúdos não.
+  const escala = a => { const n = limpa(a || ""); return /figado|rim|cozid/.test(n) ? null : tudo().presas.find(p => { const t = limpa(p.t); return n === t || n.startsWith(t + " ") || n.startsWith(t + ","); }) || null; };
+
+  /* ---------- pasta de dados ---------- */
+  const numero = v => typeof v === "number" && v > 0;
+  const valida = o => Array.isArray(o?.presas) && o.presas.every(p => p.t && Array.isArray(p.l) && p.l.every(x => typeof x.c === "string" && x.c && (x.de == null || numero(x.de)))) && o.pesos && Object.values(o.pesos).every(numero) && Array.isArray(o.suplemento) && o.suplemento.length > 0 && o.suplemento.every(numero) && [o.nomes, o.medidas].every(m => m == null || Object.values(m).every(t => typeof t === "string" && t));
+  const conteudo = () => JSON.stringify({ versao: 1, ...tudo(), data: ler().data }, null, 1);
+  // Vale a versão alterada por último.
+  function junta(la, tag) {
+    if (!valida(la)) throw new Error("formato");
+    const c = ler(); guarda.por("medidas", c.pend && (c.data || "") > (la.data || "") ? { ...c, tag } : { presas: la.presas, pesos: la.pesos, suplemento: la.suplemento, nomes: la.nomes, medidas: la.medidas, data: la.data, tag }); pedeDesenho();
+  }
+  function enviado(texto, tag) { guarda.por("medidas", { ...ler(), tag, pend: conteudo() !== texto }); }
+  function grava(muda) {
+    const n = structuredClone(tudo()); muda(n);
+    if (!guarda.por("medidas", { ...ler(), ...n, data: new Date().toISOString(), pend: true })) { toast("Não consegui guardar neste navegador."); return false; }
+    Nuvem.sincronizar(); pedeDesenho(); return true;
+  }
+
+  /* ---------- telas ---------- */
+  const corpo = (...f) => el("div", { cls: "corpo" }, ...f), recado = t => el("div", { cls: "recado", role: "status" }, t), voltar = () => el("div", { cls: "chips" }, el("button", { onclick: () => Ajustes.tela() }, "Voltar"));
+  const g = v => v >= 1000 ? nf(v / 1000, 3) + " kg" : nf(v, 2) + " g", escreve = v => v > 0 ? nf(v, 2) : "";
+  const faixa = (p, x) => { if (!(x.de > 0)) return "sem peso"; const l = faixas(p), n = l[l.indexOf(x) + 1]?.de || p.ate; return !n ? `a partir de ${g(x.de)}` : x.de < 1000 && n < 1000 ? `${nf(x.de, 2)} a ${g(n)}` : `${g(x.de)} a ${g(n)}`; };
+  // Muda, mostra o que aconteceu e deixa desfazer.
+  function faz(muda, t, tela) {
+    const antes = structuredClone(tudo()); if (!grava(muda)) return;
+    tela([t + " ", el("button", { cls: "lnk", onclick: () => { if (grava(n => Object.assign(n, antes))) tela(); } }, "Desfazer")]);
+  }
+  let especie = "Rato"; // a escala aberta
+  function telaPresas(aviso) {
+    const l = tudo().presas, p = l.find(x => x.t === especie) || l[0], k = l.indexOf(p), lista = [...p.l].sort((a, b) => (a.de || 0) - (b.de || 0)), tela = telaPresas;
+    const rec = recado(aviso), diz = t => rec.replaceChildren(t), igualDe = (v, menos) => lista.find(x => x !== menos && x.de === v);
+    const linha = x => el("div", { cls: "marca tam" }, el("b", {}, x.c), el("div", {}, el("b", {}, faixa(p, x)), el("small", {}, x.d)),
+      el("label", {}, "A partir de", el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${p.t} ${x.c}: a partir de quantos gramas`, value: escreve(x.de), placeholder: "sem peso", onfocus: ev => ev.target.select(), onchange: ev => {
+        const v = lerNum(ev.target.value), j = p.l.indexOf(x), o = v > 0 && igualDe(v, x); if (v === (x.de || 0)) return;
+        if (o) { diz(`O ${o.c} já começa em ${g(v)}.`); ev.target.value = escreve(x.de); return; }
+        if (p.ate && v >= p.ate) { diz(`O maior ${p.t.toLowerCase()} tem ${g(p.ate)}.`); ev.target.value = escreve(x.de); return; }
+        faz(n => { const y = n.presas[k].l[j]; if (v > 0) y.de = v; else delete y.de; }, v > 0 ? `${p.t} ${x.c}: a partir de ${g(v)}.` : `${p.t} ${x.c}: sem peso, não será sugerido.`, tela); } }), "g"),
+      el("button", { cls: "x", title: "Tirar da lista", "aria-label": `Tirar ${p.t} ${x.c}`, onclick: () => faz(n => n.presas[k].l.splice(p.l.indexOf(x), 1), `${p.t} ${x.c}: fora da lista.`, tela) }, "✕"));
+    const cod = el("input", { cls: "sel", "aria-label": "Código do novo tamanho", placeholder: "Código", autocomplete: "off", maxlength: 12 }), de = el("input", { cls: "sel", "aria-label": "A partir de quantos gramas", placeholder: "A partir de (g)", inputmode: "decimal", autocomplete: "off" });
+    const novo = ev => { ev.preventDefault(); const c = cod.value.trim(), v = lerNum(de.value); if (!c) return diz("Escreva o código do tamanho."); if (lista.some(x => limpa(x.c) === limpa(c))) return diz(`${c} já está na lista.`); if (v > 0 && igualDe(v)) return diz(`O ${igualDe(v).c} já começa em ${g(v)}.`); if (p.ate && v >= p.ate) return diz(`O maior ${p.t.toLowerCase()} tem ${g(p.ate)}.`);
+      faz(n => n.presas[k].l.push({ c, ...(v > 0 && { de: v }) }), `${p.t} ${c}: na lista.`, tela); };
+    janela("Tamanho das presas", null, corpo(el("div", { cls: "chips especies" }, l.map(x => el("button", { "aria-pressed": String(x === p), onclick: () => { especie = x.t; tela(); } }, x.t))),
+      el("p", { cls: "muted" }, "Cada tamanho vai até o começo do próximo. As dietas já liberadas não mudam."), rec, lista.map(linha),
+      el("form", { cls: "marca setor", onsubmit: novo }, cod, de, el("button", { cls: "btn pri" }, "Acrescentar")), voltar()));
+  }
+
+  const comPeso = i => i.inc > 0 && i.gUn > 0, nDietas = n => n === 1 ? "1 dieta" : n + " dietas";
+  function telaPesos(aviso) {
+    const { pesos } = tudo(), sup = suplemento(), tela = telaPesos, rec = recado(aviso), diz = t => rec.replaceChildren(t), emUso = salvas().filter(d => !d.fora), cat = a => ALIM[a]?.["Grupo alimentar"];
+    const nomes = Object.keys(pesos).sort((a, b) => CATS.findIndex(c => c.id === cat(a)) - CATS.findIndex(c => c.id === cat(b)) || a.localeCompare(b, "pt"));
+    // Quem usa outro peso continua com ele: aqui só aparece quem é.
+    function uso(a) {
+      const l = emUso.filter(d => d.itens.some(i => i.alimento === a && comPeso(i))), outras = l.flatMap(d => { const i = d.itens.find(i => i.alimento === a && comPeso(i)); return i.gUn !== pesos[a] ? [{ d, g: i.gUn }] : []; }); if (!l.length) return el("small", {}, "Nenhuma dieta em unidade");
+      return el("small", {}, nDietas(l.length) + " em unidade", outras.length ? [". ", el("details", {}, el("summary", {}, `${outras.length} com outro peso`), el("ul", {}, outras.map(o => el("li", {}, `${o.d.nome}: ${g(o.g)}`))))] : null);
+    }
+    // O nome da unidade. Em branco, volta ao comum.
+    const campo = (rot, atual, padrao, onde, chave) => el("input", { cls: "sel nomeUn", autocomplete: "off", autocapitalize: "none", maxlength: 24, "aria-label": "Nome da unidade: " + rot, value: atual, placeholder: padrao, onfocus: ev => ev.target.select(), onchange: ev => {
+      const t = ev.target.value.trim().replace(/\s+/g, " ").toLowerCase() || padrao; if (/^[^a-zà-ÿ]/.test(t)) { ev.target.value = atual; return diz("Escreva só o nome, como feixe ou colher."); } if (t === atual) { ev.target.value = atual; return; }
+      faz(n => { if (t === padrao) delete n[onde][chave]; else n[onde][chave] = t; }, `${rot}: ${[.5, 1, 2].map(q => Ficha.conta(q, t)).join(", ")}.`, tela); } });
+    const linha = a => { const kg = pesos[a] >= 1000; return el("div", { cls: "marca tam" }, el("div", {}, el("b", {}, a), uso(a)), campo(a, nome(a), comum(a), "nomes", a),
+      el("label", {}, "de", el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": "Peso de 1 unidade de " + a, value: nf(kg ? pesos[a] / 1000 : pesos[a], 3), onfocus: ev => ev.target.select(), onchange: ev => { const v = lerNum(ev.target.value) * (kg ? 1000 : 1); if (!(v > 0)) { ev.target.value = nf(kg ? pesos[a] / 1000 : pesos[a], 3); return diz("Escreva o peso. Para tirar da lista, use o ✕."); } if (v !== pesos[a]) faz(n => n.pesos[a] = v, `${a}: ${g(v)}. As dietas de agora continuam como estão.`, tela); } }), el("span", { cls: "med1" }, kg ? "kg" : "g")),
+      el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + a, onclick: () => faz(n => { delete n.pesos[a]; delete n.nomes[a]; }, `${a}: fora da lista.`, tela) }, "✕")); };
+    const outro = () => escolher("Qual alimento?", Object.values(ALIM).filter(a => !pesos[a.Alimento] && !escala(a.Alimento) && a["Grupo alimentar"] !== "Suplementos").map(a => ({ v: a.Alimento, t: a.Alimento, s: CAT[a["Grupo alimentar"]]?.nome })), a => novoPeso(a), true);
+    const nova = el("input", { cls: "sel", "aria-label": "Nova medida, em gramas", placeholder: "Outra medida (g)", inputmode: "decimal", autocomplete: "off" });
+    let ultima; const cabeca = a => cat(a) === ultima ? null : el("h3", {}, CAT[ultima = cat(a)]?.nome || "Fora do Banco");
+    janela("Pesos por unidade", null, corpo(el("p", { cls: "muted" }, "Ao marcar “Em unidade” em uma dieta, o nome e o peso vêm daqui."), rec,
+      nomes.map(a => [cabeca(a), linha(a)]), el("button", { cls: "lnk", onclick: outro }, "+ Outro alimento"),
+      el("h3", {}, "Medidas de suplemento"), el("p", { cls: "muted" }, "O app sugere a maior e usa a menor só em doses pequenas."),
+      sup.map(m => el("div", { cls: "marca tam" }, el("div", {}, el("b", {}, g(m))), campo("medida de " + g(m), tudo().medidas[m] || "medida", "medida", "medidas", m), sup.length > 1 && el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar a medida de " + g(m), onclick: () => faz(n => { n.suplemento = n.suplemento.filter(x => x !== m); delete n.medidas[m]; }, `Medida de ${g(m)}: fora da lista.`, tela) }, "✕"))),
+      el("form", { cls: "marca setor", onsubmit: ev => { ev.preventDefault(); const v = lerNum(nova.value); if (!(v > 0)) return diz("Escreva quantos gramas a medida tem."); if (sup.includes(v)) return diz(`A medida de ${g(v)} já está na lista.`); faz(n => n.suplemento.push(v), `Medida de ${g(v)}: na lista.`, tela); } }, nova, el("button", { cls: "btn pri" }, "Acrescentar")), voltar()));
+  }
+  function novoPeso(a) {
+    const v = el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": "Peso de 1 unidade" }), m = el("select", { cls: "sel", "aria-label": "Medida" }, ["g", "kg"].map(x => el("option", {}, x))), rec = recado();
+    janela(a, null, corpo(rec, el("form", { cls: "marca setor", onsubmit: ev => { ev.preventDefault(); const p = lerNum(v.value) * (m.value === "kg" ? 1000 : 1); if (!(p > 0)) return rec.replaceChildren("Escreva o peso de 1 unidade."); faz(n => n.pesos[a] = p, `${a}: ${g(p)}.`, telaPesos); } }, "Peso de 1 unidade", v, m, el("button", { cls: "btn pri" }, "Acrescentar")), el("div", { cls: "chips" }, el("button", { onclick: () => telaPesos() }, "Voltar"))));
+    v.focus();
+  }
+  return { ARQUIVO, escala, faixas, suplemento, pesoPadrao, nome, telaPresas: () => telaPresas(), telaPesos: () => telaPesos(), resumoPresas: () => tudo().presas.map(p => p.t).join(", "), conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+})();

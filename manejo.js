@@ -8,6 +8,7 @@
 // tratador (o próprio tratador oferece no recinto, como os volumosos: conta na dieta, mas não vai para a ficha da cozinha, e a véspera não vale);
 // parte (quanto do total da semana vai em cada refeição, como [.33, .67]; sem ela, a divisão é igual);
 // un (servido em unidade), gUn (peso de uma, em g) e med (g ou kg, como a pessoa digitou);
+// presas (quantas presas inteiras em cada porção, ou 0,5, para meio coelho, escolhido pelo formulador; o tamanho sai do peso, pela escala de Configurações, e a dieta conta o peso calculado, não o da faixa);
 // revisto (como estava o Animal quando o formulador decidiu as porções do item; enquanto não mudar, a sugestão não volta). Sem grade: todos os dias, na 1ª refeição.
 const Manejo = (() => {
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], TODOS = [0, 1, 2, 3, 4, 5, 6];
@@ -83,9 +84,52 @@ const Manejo = (() => {
   const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0];
   const rotDias = d => d.length === 7 ? "todo dia" : d.length === 6 ? "todo dia, menos " + DIAS[TODOS.find(k => !d.includes(k))] : lista(d.map(k => DIAS[k]));
   const media = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg";
-  // Suplemento contado é em medidas: "1,5 medida de 0,5 g". No quadro da semana, curto: "1,5 med.".
-  const emMedida = i => i.gUn > 0 && grupo(i) === "Suplementos", medidas = (n, g) => `${nf(n, 1)} ${n >= 2 ? "medidas" : "medida"} de ${nf(g, 2)} g`;
-  const quanto = (g, i, curto) => emMedida(i) ? curto ? nf(g / i.gUn, 1) + " med." : medidas(g / i.gUn, i.gUn) : i.gUn > 0 ? nf(g / i.gUn, 1) + " un" : peso(g);
+  // O contado sai com o nome da unidade: "1,5 feixe", "2 medidas de 0,5 g". No quadro da semana, os dois mais comuns ficam curtos: "1,5 med.", "2 un".
+  const emMedida = i => i.gUn > 0 && grupo(i) === "Suplementos", nomeUn = i => Medidas.nome(i.alimento, i.gUn);
+  // Presa inteira: { n, t, c } para a ficha de uma porção de g gramas. Com vários recintos, vai a escala no lugar do tamanho, porque o peso muda com o recinto.
+  function presaDe(i, g, varios) {
+    const p = Medidas.escala(i.alimento), l = Medidas.faixas(p).map(x => [x.c, x.de]);
+    return varios ? { n: i.presas, t: p.t, l, ...(p.ate && { ate: p.ate }) } : { n: i.presas, t: p.t, c: tamanho(p, g / i.presas) };
+  }
+  const tamanho = (p, g) => { const w = Ficha.presaUma(g); return (!p.ate || w <= p.ate) && Medidas.faixas(p).findLast(x => x.de <= w)?.c || ""; };
+  const plural = (n, t) => Ficha.conta(n, t.toLowerCase()), cadaUma = (n, g) => Ficha.cada(n, g);
+  // As porções de um item: [{ q: quem recebe ou em que refeição, g }]. Na dieta individual, a de cada animal.
+  function porcoesDe(x) {
+    const i = x.item, p = passoDe(i.presas ? i : { ...i, gUn: 0, presas: 1 }, D.precisao), g = grade(i), base = simula({ ...x, item: { ...i, gUn: 0, presas: 1 } }, D.precisao).porcoes, l = base.map((q, k) => ({ q: rot(k), g: q })).filter((_, k) => g[k].length);
+    if (!D.recintos) return l;
+    const cru = Motor.porcoes(x.idealG, g.map(d => d.length), vasilhas(), 0, partes(i)).porcoes.map((q, k) => ({ q: rot(k), g: q })).filter((_, k) => g[k].length), arr = v => Motor.arredondaCima(v, p);
+    return D.individual ? D.recintos.flatMap(r => cru.map(o => ({ q: Recintos.rotulo(r), g: arr(o.g * Ficha.fator(Ficha.pesoBase(), r)) }))) : cru.map(o => ({ ...o, g: arr(o.g) }));
+  }
+  // Quantas presas servem para a porção, com o tamanho de cada caso. Só as que existem na escala, em todas as porções: [{ n, t }].
+  function opcoesPresa(x, max = 12) {
+    const p = Medidas.escala(x.item.alimento), l = p ? porcoesDe(x).filter(o => o.g > 0) : [], r = []; if (!l.length) return r;
+    for (const n of [...(p.meia ? [.5, 1, 1.5] : [1]), ...Array.from({ length: Math.floor(max) - 1 }, (_, k) => k + 2)]) { // meia presa, só nas espécies em que se usa
+      const cs = l.map(o => ({ ...o, c: tamanho(p, o.g / n) })); if (cs.some(o => !o.c)) continue;
+      const por = new Map(); cs.forEach(o => { const k = o.c + "|" + o.g, y = por.get(k); if (!y) por.set(k, { ...o, qs: [o.q] }); else if (!y.qs.includes(o.q)) y.qs.push(o.q); });
+      const v = [...por.values()]; r.push({ n, t: v.length === 1 ? `${plural(n, p.t)} ${v[0].c}` : plural(n, p.t), ...(v.length > 1 && { v: `${plural(n, p.t)} ${[...new Set(v.map(o => o.c))].join(" / ")}` }), s: v.map(o => (v.length > 1 ? `${lista(o.qs)}: ${o.c}, ` : "") + cadaUma(n, o.g)).join(" · ") });
+    }
+    return r;
+  }
+  function poePresas(i, n) { i.un = true; i.presas = n; delete i.gUn; delete i.gAntes; }
+  // Presa inteira sem tamanho escolhido: o app mostra as possibilidades para a quantidade calculada, e o formulador escolhe.
+  function pedeTamanho(x) {
+    const i = x.item, p = Medidas.escala(i.alimento); if (!p || corte(i) !== "Inteiro" || i.tratador) return null;
+    if (i.presas) { // a ficha já diz o tamanho: a observação antiga pode dizer outro
+      const v = (D.obs || "").split("\n").filter(t => limpa(t).includes(limpa(p.t)) && /\d\s*g|\b[A-E][1-4]\b/i.test(t)); if (!v.length) return opcoesPresa(x, i.presas).some(o => o.n === i.presas) ? null : aviso("tamanho " + i.alimento, `${nomeItem(i)}: fora da escala de tamanho`, "Tamanho da presa", el("b", {}, `${plural(i.presas, p.t)} não ${i.presas > 1 ? "servem" : "serve"} mais para esta porção.`), " Escolha outra quantidade.", botoesPresa(x));
+      return aviso("obsPresa " + i.alimento, `${p.t}: as observações também dizem um tamanho`, "Tamanho nas obs.", el("b", {}, `As observações também falam do tamanho: “${v.join("” e “")}”.`), " A ficha já mostra o tamanho e o peso.",
+        el("div", {}, el("button", { "data-f": "obsPresa" + i.alimento, onclick: () => { const antes = D.obs, id = D.id; mudou(() => D.obs = antes.split("\n").filter(t => !v.includes(t)).join("\n").trim()); toast("Tirado das observações.", () => { if (D.id === id) mudou(() => D.obs = antes); }); } }, "Tirar das observações")));
+    }
+    if (i.gUn > 0) return null; // peso de uma, digitado
+    const b = botoesPresa(x); return b && aviso("tamanho " + i.alimento, `${nomeItem(i)}: escolher o tamanho`, "Tamanho da presa", el("b", {}, `Que ${p.t.toLowerCase()} mandar?`), " Estes servem para a quantidade calculada.", b);
+  }
+  function botoesPresa(x) {
+    // Um prato para o grupo: primeiro as quantidades que dão o mesmo para cada animal.
+    const k = D.recintos ? 1 : Math.max(1, Math.round((+D.animais || 1) / Math.min(...horas(x.item).map(vas)))), todas = opcoesPresa(x, Math.max(12, 4 * k)), passo = Medidas.escala(x.item.alimento)?.meia ? .5 : 1, iguais = todas.filter(o => o.n / k % passo === 0), l = (iguais.length ? iguais : todas).slice(0, 4); if (!l.length) return null;
+    return el("div", { cls: "presas" }, l.map(o => el("button", { "data-f": `presa${o.n}${x.item.alimento}`, onclick: () => mudou(() => poePresas(x.item, o.n)) }, o.t, el("small", {}, o.s))));
+  }
+  const quanto = (g, i, curto) => i.presas ? textoPresa(g, i, curto) : i.gUn > 0 ? contado(g / i.gUn, i, curto) : peso(g);
+  function contado(n, i, curto) { const t = nomeUn(i), c = curto && { medida: "med.", unidade: "un" }[t]; return c ? `${nf(n, 1)} ${c}` : Ficha.conta(n, t) + (emMedida(i) && !curto ? ` de ${nf(i.gUn, 2)} g` : ""); }
+  function textoPresa(g, i, curto) { const p = Medidas.escala(i.alimento), c = tamanho(p, g / i.presas); return curto ? `${Ficha.conta(i.presas, "").trim()} ${c || "un"}` : `${plural(i.presas, p.t)}${c ? " " + c : ""}, ${cadaUma(i.presas, g)}`; }
   // "2×16 g": duas refeições de 16 g. Quando muda de uma para outra: "1ª 500 g, 2ª 1 kg".
   function porcoes(l, i) {
     const u = l.map((p, k) => [p, k]).filter(x => x[0] > 0);
@@ -102,7 +146,7 @@ const Manejo = (() => {
 
   /* ---------- conta ---------- */
   // O que seria pesado com outra precisão ou outra grade: { porcoes, media por dia }.
-  const passoDe = (i, prec) => i.gUn > 0 ? i.gUn / 2 : i.precisao || prec;
+  const passoDe = (i, prec) => i.gUn > 0 ? i.gUn / 2 : i.precisao || (i.presas ? Math.min(prec || 5, 5) : prec); // a presa não é pesada na balança, e 10 em 10 g pularia tamanhos
   const simula = (x, prec, g = grade(x.item)) => Motor.porcoes(x.idealG, g.map(d => d.length), vasilhas(), passoDe(x.item, prec), partes(x.item, g));
   const pesado = (x, prec) => simula(x, prec).media;
   // O mesmo, com a porção arredondada para baixo. Só para itens servidos por unidade, até 10% abaixo do ideal.
@@ -136,14 +180,13 @@ const Manejo = (() => {
     });
   }
   // Suplemento em que o arredondamento dá 1,5 vez a dose ou mais. Fica até ser resolvido, mesmo com o item já revisto.
-  // Só duas medidas (Lucas): a de 2 g é o padrão, e a de 0,5 g fica para quando a de 2 g ainda daria 1,5 vez a dose ou mais. No máximo 5 por vez.
+  // Só duas medidas (Lucas), que estão em Configurações: a de 2 g é o padrão, e a de 0,5 g fica para quando a de 2 g ainda daria 1,5 vez a dose ou mais. No máximo 5 por vez.
   // Quando o excesso é menor que meia medida das pequenas, não há o que melhorar.
-  const MEDIDAS = [2, .5];
-  function doseAlta(x) {
+    function doseAlta(x) {
     const i = x.item, vz = x.pesadoG / x.idealG; if (grupo(i) !== "Suplementos" || !(vz >= 1.5)) return null;
     const g = grade(i).map(d => d.length), v = vasilhas(), conta = m => Motor.porcoes(x.idealG, g, v, m / 2, partes(i));
-    if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= MEDIDAS[1] / 2) return null;
-    const m = MEDIDAS.find(m => { const q = conta(m); return (m === MEDIDAS[1] || q.media / x.idealG < 1.5) && q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
+    if ((x.pesadoG - x.idealG) * 7 / g.reduce((s, n, k) => s + n * v[k], 0) <= Medidas.suplemento().at(-1) / 2) return null;
+    const m = Medidas.suplemento().find(m => { const q = conta(m); return (m === Medidas.suplemento().at(-1) || q.media / x.idealG < 1.5) && q.media < x.pesadoG - 1e-9 && Math.max(...q.porcoes) <= 5 * m; });
     return aviso("dose " + i.alimento, `${nomeItem(i)}: ${nf(vz, 1)} vezes a dose`, `Dose ${nf(vz, 1)}×`, el("b", {}, `${nomeItem(i)}: o arredondamento dá ${nf(vz, 1)} vezes a dose calculada.`), ` São ${porcoes(x.porcoes, i)}${cada(grade(i))}. `,
       m ? el("div", {}, el("button", { "data-f": "dose" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = m; i.med = "g"; revisa(i); }) }, "Servir " + porcoes(conta(m).porcoes, { ...i, gUn: m }))) : "Para acertar, use uma medida maior, em unidade, ou sirva em menos dias.");
   }
@@ -154,12 +197,12 @@ const Manejo = (() => {
     const conta = (ideal, n, passo = p) => Motor.porcoes(ideal * n, v, D.refeicoes.map(o => o.porAnimal ? n : +o.vasilhas || 1), passo, t);
     const pesam = (ideal, passo) => gs.map(o => ({ ...o, q: conta(ideal * o.f, o.n, passo), ideal: ideal * o.f })).filter(o => o.q.media / (ideal * o.n) > 1.3), l = pesam(x.idealG); if (!l.length) return null;
     const uma = Math.min(...x.porcoes.filter(q => q > 0)), alvo = Math.floor(+(uma / (p / 2)).toFixed(6)) * p / 2, meta = x.idealG * alvo / uma, prop = alvo > 0 && uma > alvo && uma / alvo <= 1.05 && proporcao(x, r, meta), melhora = prop && pesam(meta).length < l.length;
-    const soma = l => l.reduce((s, o) => s + o.q.media / o.ideal / o.n, 0), sup = grupo(i) === "Suplementos" && MEDIDAS.map(m => ({ m, l: pesam(x.idealG, m / 2) })).find(o => (o.m === MEDIDAS[1] || o.l.every(y => y.q.media / (y.ideal * y.n) < 1.5)) && soma(o.l) < soma(l) - .01);
+    const soma = l => l.reduce((s, o) => s + o.q.media / o.ideal / o.n, 0), sup = grupo(i) === "Suplementos" && Medidas.suplemento().map(m => ({ m, l: pesam(x.idealG, m / 2) })).find(o => (o.m === Medidas.suplemento().at(-1) || o.l.every(y => y.q.media / (y.ideal * y.n) < 1.5)) && soma(o.l) < soma(l) - .01);
     const muitos = l => l.length > 4 ? [...l.slice(0, 3).map(diz), `mais ${l.length - 3} animais também passam de 30%`] : l.map(diz), menores = D.individual ? "animais menores" : "recintos menores";
     const diz = o => `${o.t ? o.t : o.n === 1 ? "1 animal" : o.n + " animais"}: ${nf((o.q.media / (o.ideal * o.n) - 1) * 100)}% a mais`;
     return aviso("arredondamento " + i.alimento, `${nomeItem(i)}: arredondamento alto nos ${menores}`, D.individual ? "Animal pequeno" : "Recinto pequeno", el("b", {}, `${nomeItem(i)}: o arredondamento pesa nos ${menores}.`), ` O ideal é ${peso1(uma)} por animal${D.refeicoes.length > 1 ? " em cada vez" : ""}. Com ${muitos(l).join("; com ")}.`,
       melhora ? el("div", {}, el("button", { "data-f": "acerta" + i.alimento, onclick: () => mudou(() => r.itens.forEach((y, k) => y.item.inc = prop[k])) }, `Acertar para ${peso1(alvo)} por animal`), el("small", {}, pesam(meta).length ? "Continua alto só com " + muitos(pesam(meta)).join("; com ") : D.individual ? "Resolve para todos" : "Resolve em todos os recintos")) : null,
-      sup ? el("div", {}, el("button", { "data-f": "medida" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = sup.m; i.med = "g"; }) }, `Servir em medida de ${nf(sup.m, 1)} g`)) : null,
+      sup ? el("div", {}, el("button", { "data-f": "medida" + i.alimento, onclick: () => mudou(() => { i.un = true; i.gUn = sup.m; i.med = "g"; }) }, `Servir em ${nomeUn({ ...i, gUn: sup.m })} de ${nf(sup.m, 1)} g`)) : null,
       el("div", {}, el("button", { "data-f": "fica" + i.alimento, onclick: () => mudou(() => revisa(i)) }, "Deixar assim")));
   }
   const peso1 = g => g < 100 ? nf(g, 2) + " g" : peso(g);
@@ -291,7 +334,7 @@ const Manejo = (() => {
   const hora = (k, c, rot) => el("label", { cls: "c" }, rot, el("input", { type: "time", "data-f": c + k, value: D.refeicoes[k][c], onchange: e => mudou(() => D.refeicoes[k][c] = e.target.value) }));
   // O Ciente da ordem de preparo vale para os horários como estão: se mudarem e continuarem fora de ordem, o aviso volta.
   const chaveOrdem = () => "ordem " + D.refeicoes.map(o => o.prep).join(), ordemAvisada = () => jaViu(chaveOrdem()) ? {} : foraDeOrdem();
-  const semPeso = i => emUn(i) && !(i.gUn > 0) && !jaViu("peso " + i.alimento);
+  const semPeso = i => emUn(i) && !(i.gUn > 0) && !i.presas && !jaViu("peso " + i.alimento);
   // Vários recintos: quantas vasilhas em cada um, ou uma para cada animal.
   const lista2 = k => { const o = D.refeicoes[k], n = +o.vasilhas || 1; return el("label", { cls: "c", title: "Em cada recinto" }, "Vasilhas", el("select", { "data-f": "vasilhas" + k, onchange: e => mudou(() => { if (e.target.value === "a") { o.porAnimal = true; o.vasilhas = 1; } else { delete o.porAnimal; o.vasilhas = +e.target.value; } }) },
     [...new Set([1, 2, 3, 4, n])].sort((a, b) => a - b).map(q => el("option", { value: q, selected: !o.porAnimal && q === n }, String(q))), el("option", { value: "a", selected: !!o.porAnimal }, "1/animal"))); };
@@ -311,7 +354,7 @@ const Manejo = (() => {
         el("div", { cls: "grade", role: "group", "aria-label": longo(k) },
           el("div", { cls: "nm cab" }, el("span", {}, v > 1 ? "Por vasilha" : D.recintos ? "Por animal" : an > 1 ? "Para o grupo" : ""), cozinha.length ? el("span", { cls: "vp" }, "Véspera") : null), DIAS.map(d => el("div", { cls: "en cab" }, d)),
           dentro.map(x => {
-            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i, true), [n, u] = q.split(" "), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
+            const i = x.item, g = grade(i), q = quanto(x.porcoes[k], i, true), [, n, u] = q.match(/^(\S+) ?(.*)$/), ch = k + "|" + i.alimento; novo[ch] = q; const mexeu = antes && antes[ch] && antes[ch] !== q;
             const varias = horas(i).length > 1, aberto = varias && dividindo?.id === D.id && dividindo.a === i.alimento && dividindo.k === k;
             return [el("div", { cls: "nm" }, el("span", {}, nomeItem(i), i.tratador ? [" ", el("em", { cls: "etq" }, "Tratador")] : null),
               varias ? el("button", { cls: "parte", "data-f": `div${k}${i.alimento}`, "aria-expanded": String(aberto), "aria-label": `${nomeItem(i)}: ${nf(partesOuIgual(i)[k] * 100)}% em ${longo(k)}. Mudar a divisão`, onclick: () => { dividindo = aberto ? null : { id: D.id, a: i.alimento, k, mao: [] }; pedeDesenho(); } }, nf(partesOuIgual(i)[k] * 100) + "%") : null,
@@ -380,10 +423,23 @@ const Manejo = (() => {
     return { fundo: `rgb(${c})`, letra: 1.05 / (lum + .05) >= (lum + .05) / .0616 ? "#fff" : "#1E2A1D" };
   }
   /* Peso da unidade: guardado em gramas, mostrado como a pessoa escolheu. */
-  const emUn = i => i.un ?? i.gUn > 0, med = i => i.med || (i.gUn >= 1000 ? "kg" : "g"), num = i => i.gUn / (med(i) === "kg" ? 1000 : 1);
-  function marcaUn(i, liga) { i.un = liga; if (liga) { if (i.gAntes) i.gUn = i.gAntes; } else if (i.gUn) { i.med = med(i); i.gAntes = i.gUn; delete i.gUn; } }
+  const emUn = i => i.un ?? (i.gUn > 0 || !!i.presas), med = i => i.med || (i.gUn >= 1000 ? "kg" : "g"), num = i => i.gUn / (med(i) === "kg" ? 1000 : 1);
+  function marcaUn(i, liga) { i.un = liga; if (liga) { if (i.gAntes) i.gUn = i.gAntes; else if (Medidas.pesoPadrao(i.alimento)) i.gUn = Medidas.pesoPadrao(i.alimento); else if (grupo(i) === "Suplementos") i.gUn = Medidas.suplemento()[0]; } else if (i.presas) delete i.presas; else if (i.gUn) { i.med = med(i); i.gAntes = i.gUn; delete i.gUn; } }
   // Trocar g por kg vale para o número digitado (10 g vira 10 kg). Só converte quando manter o número não faria sentido (10.000 g vira 10 kg; 0,5 kg vira 500 g).
   function trocaMed(i, m) { if (i.gUn > 0 && m !== med(i)) { const n = num(i); if (m === "kg" ? n < 1000 : n >= 1) i.gUn = n * (m === "kg" ? 1000 : 1); } i.med = m; }
+  // Na linha do item: quantas presas, com o tamanho de cada opção, ou o peso de uma digitado.
+  function celulaPresa(x) {
+    const i = x.item, l = opcoesPresa(x, Math.max(12, 2 * (+D.animais || 1), i.presas || 0));
+    return el("div", { cls: "pun presa" }, el("select", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "presas" + i.alimento, "aria-label": "Tamanho de " + nomeItem(i), onchange: e => mudou(() => { const n = +e.target.value; if (n) poePresas(i, n); else if (e.target.value) { const g = Math.max(...x.porcoes) / (i.presas || 1); delete i.presas; i.gUn = Math.round(g) || 1; i.med = "g"; } }) },
+      !i.presas ? el("option", { value: "", selected: true }, "Escolher o tamanho") : !l.some(o => o.n === i.presas) ? el("option", { value: i.presas, selected: true }, `${i.presas}: fora da escala`) : null,
+      l.map(o => el("option", { value: o.n, selected: o.n === i.presas }, o.v || `${o.t}, ${o.s}`)), el("option", { value: "peso" }, "Digitar o peso de uma")), semPeso(i) ? bCiente("peso " + i.alimento) : null);
+  }
+  // Com o peso digitado: o atalho para a escala, na presa, ou para o peso padrão, nos outros.
+  function outroPeso(x) {
+    const i = x.item, p = Medidas.pesoPadrao(i.alimento), bt = (t, f) => el("button", { cls: "lnk", "data-f": "padraoUn" + i.alimento, onclick: () => mudou(f) }, t);
+    if (Medidas.escala(i.alimento)) return bt("Escolher pelo tamanho", () => { i.un = true; delete i.gUn; delete i.gAntes; });
+    return p && i.gUn !== p ? bt(`Usar o padrão: ${peso(p, .1)}`, () => { i.gUn = p; i.med = p >= 1000 ? "kg" : "g"; }) : null;
+  }
   function cartao(r) {
     if (!r) return null;
     const l = CATS.flatMap(c => r.itens.filter(x => grupo(x.item) === c.id));
@@ -394,8 +450,8 @@ const Manejo = (() => {
           el("select", { cls: "sel", "data-f": "corte" + i.alimento, "aria-label": "Forma de preparo de " + nomeItem(i), onchange: e => mudou(() => i.corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "trat" + i.alimento, "aria-label": nomeItem(i) + ": oferecido direto pelo tratador, fora da ficha da cozinha", checked: !!i.tratador, onchange: e => mudou(() => { if (e.target.checked) i.tratador = true; else delete i.tratador; }) }), el("span", {}, "Pelo tratador")),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
-          emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "un" + i.alimento, "aria-label": `Peso de uma unidade de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
-            el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m))), semPeso(i) ? bCiente("peso " + i.alimento) : null) : el("div", { cls: "pun vazio" })])),
+          emUn(i) && Medidas.escala(i.alimento) && !(i.gUn > 0) ? celulaPresa(l.find(x => x.item === i)) : emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "un" + i.alimento, "aria-label": `Peso de 1 ${nomeUn(i)} de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
+            el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m))), semPeso(i) ? bCiente("peso " + i.alimento) : null, el("small", { cls: "de1" }, "peso de 1 " + nomeUn(i)), outroPeso(l.find(x => x.item === i))) : el("div", { cls: "pun vazio" })])),
       el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)));
   }
   function resumoEtapa(r) {
@@ -403,5 +459,5 @@ const Manejo = (() => {
     const n = Object.keys(ordemAvisada()).length, sp = D.itens.filter(i => i.inc > 0 && semPeso(i)), p = sp.length;
     return { t: D.refeicoes.map((o, k) => longo(k) + (o.oferta ? " às " + o.oferta : "")).join(" · "), falta: [n && { c: chaveOrdem(), t: (n > 1 ? n + " refeições" : "1 refeição") + " fora da ordem de preparo", b: "Ordem de preparo", s: ".fora" }, p && { c: sp.map(i => "peso " + i.alimento), t: (p > 1 ? p + " itens" : "1 item") + " sem o peso da unidade", b: "Falta peso", s: ".falta" }, q && { c: "enriquecimento", t: `Enriquecimento e condicionamento acima de ${LIMITE}% do requerimento em ${q > 1 ? q + " dias" : "1 dia"}`, b: `Enriq. > ${LIMITE}%`, s: ".sepa small" }].filter(Boolean) };
   }
-  return { rotDias, passo: i => passoDe(i, D.precisao), cartao, resumoEtapa, sugestao, normaliza, comPadroes, marcaPadroes, volumoso, doTratador, temVolumoso, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
+  return { rotDias, presaDe, pedeTamanho, passo: i => passoDe(i, D.precisao), cartao, resumoEtapa, sugestao, normaliza, comPadroes, marcaPadroes, volumoso, doTratador, temVolumoso, une, poeVespera, naVespera, todaVespera, grade, partes, rot, dias, horas, vezes, vasilhas, pesado, resumo, media, nomeItem, forma: i => CORTES.find(c => c[0] === corte(i))?.[1] || corte(i) };
 })();

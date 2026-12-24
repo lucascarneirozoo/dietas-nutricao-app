@@ -10,7 +10,7 @@
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
   const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
-  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "tratador", "parte"];
+  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "presas", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
   const daFicha = id => /^f.{10,}$/.test(id); // ids das dietas que vieram das fichas antigas; as criadas no app começam pela hora
@@ -65,7 +65,7 @@ const Historico = (() => {
       if (!x.i.tratador !== !y.i.tratador) l.push(`${y.nome}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`);
       const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
       diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
-      const u = i => i.gUn > 0 ? (y.cat === "Suplementos" ? "medida de " : "unidade de ") + peso(i.gUn, .1) : ""; diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
+      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
       const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
@@ -79,11 +79,13 @@ const Historico = (() => {
   /* ---------- registro, ao liberar ---------- */
   let motivo = { id: null, t: "" };
   const campoMotivo = () => el("label", { cls: "c motivo" }, "Motivo da mudança (opcional)", el("input", { "data-f": "motivo", value: motivo.id === D.id ? motivo.t : "", autocomplete: "off", maxlength: 300, placeholder: "Vai para o histórico", oninput: e => motivo = { id: D.id, t: e.target.value } }));
+  // A ficha sem o que vem de Configurações e não muda a quantidade.
+  const semNomes = f => ({ ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.map(({ nu, pr, ...i }) => ({ ...i, ...(pr && { pr: pr.n }) })) })) });
   // Os campos que a liberação acrescenta à dieta. antes: a versão guardada; fichaAntes: a que estava na bancada.
   function libera(antes, fichaAntes) {
     const h = leva(antes, D), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
     // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
-    if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push("Quantidades recalculadas com o Banco atual");
+    if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push(Ficha.igual(semNomes(fichaAntes), semNomes(D.ficha)) ? "Nomes das unidades ou tamanhos das presas atualizados, como em Configurações" : "Quantidades recalculadas com o Banco atual");
     if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
     h.ref = resume(D); return h;
   }
