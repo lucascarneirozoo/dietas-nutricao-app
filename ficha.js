@@ -94,9 +94,26 @@ const Ficha = (() => {
       linhas.some(x => x.refs.some(r => r.ant)) ? el("p", { cls: "fleg" }, V(), " Preparar um dia antes do dia marcado.") : null,
       el("p", { cls: "frod" }, "Vale até a dieta ser liberada de novo."));
   }
+  // "1ª inteira · 2ª, 3ª: ração": as refeições com os mesmos alimentos ficam juntas.
+  function pronto(feito) {
+    const g = {}; feito.forEach(x => (g[x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", ")] ||= []).push(curto(x.o)));
+    return Object.entries(g).map(([o, l]) => l.join(", ") + (l.length > 1 ? o.replace("inteira", "inteiras") : o)).join(" · ");
+  }
+  // As refeições inteiras que ficaram prontas na véspera, por turno, cada animal uma vez. As que ainda levam algo do dia ficam só na ficha, porque não podem sair antes disso.
+  const TURNOS = ["Dietas manhã", "Dietas tarde", "Sem horário preenchido"];
+  function expede(lista, d) {
+    const t = TURNOS.map(() => []);
+    lista.forEach(f => {
+      const g = {}; trabalho(f, d).feito.filter(x => x.tudo).forEach(x => { const h = x.o.prep || x.o.oferta; (g[!h ? 2 : h < "12:00" ? 0 : 1] ||= []).push(x); });
+      Object.entries(g).forEach(([k, l]) => t[k].push({ f, l, h: l.map(x => x.o.prep || x.o.oferta || "").sort()[0] }));
+    });
+    t.forEach(l => l.sort((a, b) => a.h.localeCompare(b.h))); return t;
+  }
+  const quais = l => l.length > 1 || l[0].o.tipo ? l.map(x => curto(x.o)).join(" + ") : "";
+  // Fichas ou folhas já montadas.
   function imprime(l) {
     document.getElementById("papel")?.remove();
-    document.body.append(el("div", { id: "papel" }, l.map(folha)));
+    document.body.append(el("div", { id: "papel" }, l.map(x => x.nodeType ? x : folha(x))));
     Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
   }
   // A primeira hora do que se prepara no próprio dia; sem dia, na semana. O que fica pronto na véspera não conta. "99": sem hora. Nada: a dieta só tem o que adiantar para o dia seguinte.
@@ -107,5 +124,5 @@ const Ficha = (() => {
     const h = f => horaDoDia(f, d), v = f => h(f) || cedo(d == null ? f.refeicoes : adianta(f, d)), c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
     return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
   }
-  return { monta, igual, doDia, temTrabalho, trabalho, refaz, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
+  return { monta, igual, doDia, temTrabalho, trabalho, refaz, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
 })();
