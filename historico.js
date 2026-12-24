@@ -4,6 +4,7 @@
 //   historico: [{ id, em, por, mudou: ["Alfafa: 19% para 22,5%"], motivo, primeira }]
 //   ref: a dieta como foi liberada pela última vez ou, antes da primeira liberação, como veio da ficha antiga. É com ela que se compara.
 //   alt: { id do registro: [{ em, por, texto, naoValeu }] }, o que o responsável técnico alterou. O registro original não muda.
+//   herdado { nome: a dieta do grupo, l: [registro como aparecia lá] }, só na dieta de um animal que saiu de um grupo (propria.js).
 // Os registros das fichas antigas ficam em "Fichas antigas.json", na pasta de dados, só para leitura:
 //   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
@@ -18,7 +19,7 @@ const Historico = (() => {
   // Antes da primeira mudança em uma dieta que veio das fichas, guarda como ela era.
   const comBase = d => d.ref || !daFicha(d.id) ? d : { ...d, ref: antigos().bases?.[d.id] || resume(arruma(d)) };
   // O que a dieta guardada tem de histórico, para acompanhar a nova versão dela.
-  const leva = antes => { const { historico, ref, alt } = antes ? comBase(antes) : {}; return { historico, ref, alt }; };
+  const leva = (antes, d) => { const { historico, ref, alt, herdado } = antes ? comBase(antes) : {}; return { historico, ref, alt, ...(herdado && { herdado }), ...(d?.saiuDe && !d.saiuDe.em && Propria.herda(d)) }; };
 
   /* ---------- o que mudou ---------- */
   const lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0] || "";
@@ -80,7 +81,7 @@ const Historico = (() => {
   const campoMotivo = () => el("label", { cls: "c motivo" }, "Motivo da mudança (opcional)", el("input", { "data-f": "motivo", value: motivo.id === D.id ? motivo.t : "", autocomplete: "off", maxlength: 300, placeholder: "Vai para o histórico", oninput: e => motivo = { id: D.id, t: e.target.value } }));
   // Os campos que a liberação acrescenta à dieta. antes: a versão guardada; fichaAntes: a que estava na bancada.
   function libera(antes, fichaAntes) {
-    const h = leva(antes), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
+    const h = leva(antes, D), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
     // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
     if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push("Quantidades recalculadas com o Banco atual");
     if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
@@ -98,44 +99,78 @@ const Historico = (() => {
   const liberou = () => { motivo = { id: null, t: "" }; };
 
   /* ---------- tela ---------- */
-  let aberto = null, todos = false, editando = null; // aberto: id da dieta com o histórico à vista; editando: { id do registro, texto, nao }
+  let aberto = null, todos = false, editando = null, filtro = {}; // aberto: id da dieta com o histórico à vista; editando: { id do registro, texto, nao }; filtro: { d: id da dieta, a: animal, geral }
   // Hoje só o responsável técnico usa o app. Quando houver perfis, é aqui que se confere se a pessoa pode alterar.
   const podeAlterar = () => true;
   const VALIDA = /^\d{4}-\d\d-\d\d$/, dia = t => VALIDA.test(t) ? t.split("-").reverse().join("/") : t ? `${t} (data como estava na ficha)` : "Sem data na ficha";
   // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
   function registros(d) {
     const alt = r => ({ ...r, alt: d.alt?.[r.id]?.at(-1) });
-    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, direto: r.direto, titulo: r.direto === "setor" ? "Setor de entrega, direto para a bancada" : r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
+    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, direto: r.direto, titulo: r.direto === "saiu" ? "Um animal passou a ter dieta própria" : r.direto === "setor" ? "Setor de entrega, direto para a bancada" : r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira && d.herdado ? "Primeira liberação da dieta própria" + (r.mudou.length ? ", comparada com a do grupo" : "") : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
     let ult = ""; const velhos = (antigos().registros?.[d.id] || []).map(([data, texto], k) => { if (VALIDA.test(data)) ult = data; return { ordem: ult, k, ...alt({ id: "a" + k, quando: dia(data), duvida: !VALIDA.test(data), texto, antigo: true }) }; });
-    return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k)];
+    return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k), ...(d.herdado?.l || []).map(r => alt({ ...r, grupo: d.herdado.nome }))];
+  }
+
+  /* ---------- só um animal do grupo ---------- */
+  // De quem é a mudança: "Fulano: peso de…". O que não é de animal nenhum é da dieta toda. nomes: os que estão na lista hoje.
+  const DO_BICHO = /^(.+?): (?:entrou, \d[\d.]* anima|saiu$|saiu e agora |peso de |setor de |agora é |na bandeja sai |de .+ para )/;
+  function deQuem(t, nomes) {
+    const m = /^Observação de (.+?): /.exec(t) || DO_BICHO.exec(t); if (m && !/ de antes$|^Observações$/.test(m[1])) return m[1];
+    const [q, ...resto] = t.split(": "); return resto.length && Propria.partes(q).some(p => nomes.has(Propria.ch(p))) ? q : "";
+  }
+  const nomesDe = d => (d.recintos || []).flatMap(Propria.bichos).map(b => b.a);
+  // Os registros dele, com as linhas que são dele em ver. geral: também as mudanças da dieta toda, desde que ele entrou na lista. Acompanha as trocas de nome.
+  function deUm(l, d, a, geral) {
+    const ch = Propria.ch, atuais = new Set(nomesDe(d).map(ch)), eu = new Set([ch(a)]), meu = q => Propria.partes(q).some(p => eu.has(ch(p))); let entrou = false;
+    return l.flatMap(r => {
+      let agora = false; const texto = r.alt ? r.alt.texto : r.texto, ver = texto.split("\n").filter(Boolean).filter(t => {
+        const q = deQuem(t, new Set([...atuais, ...eu])); if (!q) return geral && !entrou;
+        const novo = /: agora é (.+)$/.exec(t); if (novo && meu(novo[1])) eu.add(ch(q)); if (!meu(q)) return false;
+        const antes = /: na bandeja sai o \w+, e não mais (.+)$/.exec(t); if (antes) eu.add(ch(antes[1])); if (/: entrou, \d/.test(t)) agora = true; return true;
+      });
+      const vai = ver.length || !texto && geral && !entrou; entrou ||= agora; return vai ? [{ ...r, ver: ver.join("\n") }] : [];
+    });
+  }
+  // Para a dieta própria: o que valeu para ele no grupo, como aparece hoje, com as alterações do responsável técnico.
+  const doAnimal = (d, b) => deUm(registros(d), d, b.a, true).map(({ id, quando, por, direto, titulo, motivo, antigo, duvida, alt, ver, grupo, nao, rt }) => ({ id: "g" + id, quando, texto: ver, ...(por && { por }), ...(direto && { direto }), ...(titulo && { titulo }), ...(motivo && { motivo }), ...(antigo && { antigo }), ...(duvida && { duvida }), ...((alt ? alt.naoValeu : nao) && { nao: true }), ...((alt || rt) && { rt: alt ? alt.em : rt }) }));
+  // Quem dá para escolher no filtro: os da lista de hoje e os que saíram dela.
+  function nomesNoFiltro(d, l) {
+    const hoje = [...new Set(nomesDe(d))].sort((a, b) => a.localeCompare(b, "pt")); if (!hoje.length) return { hoje, foram: [] };
+    const tem = new Set([...hoje, ...d.recintos.map(x => x.r)].map(Propria.ch)), foram = new Map(); l.forEach(r => (r.alt ? r.alt.texto : r.texto).split("\n").forEach(t => { const m = /^(.+?): saiu(?:$| e agora )/.exec(t); if (m && !/ de antes$/.test(m[1])) Propria.partes(m[1]).slice(/, | e /.test(m[1]) ? 1 : 0).forEach(p => { if (!tem.has(Propria.ch(p))) foram.set(Propria.ch(p), p); }); }));
+    return { hoje, foram: [...foram.values()].sort((a, b) => a.localeCompare(b, "pt")) };
   }
   function altera(r, texto, naoValeu) {
-    const id = D.id, igual = texto === r.texto && !naoValeu;
+    const id = D.id, igual = texto === r.texto && !naoValeu === !r.nao;
     if (!trocaNaLista(id, x => { const alt = { ...x.alt }; if (igual) delete alt[r.id]; else alt[r.id] = [...(alt[r.id] || []), { em: new Date().toISOString(), por: Nuvem.quem(), texto, ...(naoValeu && { naoValeu: true }) }]; return [{ ...x, alt, pend: true }]; })) return toast("Não consegui salvar neste navegador.");
     editando = null; desenha(); toast(igual ? "Registro de volta ao original." : "Registro alterado."); Nuvem.sincronizar();
   }
   const linhas = t => t.split("\n").filter(Boolean).map(x => el("div", {}, x));
-  function linha(r) {
-    const a = r.alt, texto = a ? a.texto : r.texto;
+  function linha(r, fixo) {
+    const a = r.alt, texto = a ? a.texto : r.texto, nao = a ? a.naoValeu : r.nao;
     if (editando?.id === r.id) return el("div", { cls: "reg" }, el("b", {}, r.quando),
       el("textarea", { "data-f": "regTexto", "aria-label": "Texto do registro", rows: Math.min(8, Math.max(2, editando.texto.split("\n").length)), oninput: e => editando.texto = e.target.value }, editando.texto),
       el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "regNao", checked: editando.nao, onchange: e => editando.nao = e.target.checked }), "Esta mudança não valeu na prática"),
       el("div", { cls: "botoes" }, el("button", { cls: "btn pri", "data-f": "regSalva", onclick: () => altera(r, editando.texto.trim(), editando.nao) }, "Salvar alteração"), el("button", { cls: "btn", onclick: () => { editando = null; desenha(); } }, "Cancelar")));
-    return el("div", { cls: "reg" + (a?.naoValeu ? " nao" : "") },
-      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? (r.direto ? "Por " : "Liberada por ") + r.por : ""),
-        podeAlterar() ? el("button", { cls: "lnk", "data-f": "reg" + r.id, "aria-label": "Alterar o registro de " + r.quando, onclick: () => { editando = { id: r.id, texto, nao: !!a?.naoValeu }; desenha(); $('[data-f="regTexto"]').focus({ preventScroll: true }); } }, "Alterar") : null),
-      a?.naoValeu ? el("span", { cls: "selo" }, "Não valeu na prática") : null, r.titulo ? el("div", { cls: "regTit" }, r.titulo) : null,
-      el("div", { cls: "regTxt" }, linhas(texto)), r.motivo ? el("div", {}, el("b", {}, "Motivo: "), r.motivo) : null,
-      a ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(a.em)}. `, a.texto !== r.texto ? el("details", {}, el("summary", {}, "Ver o original"), linhas(r.texto || "Sem texto")) : null) : null);
+    return el("div", { cls: "reg" + (nao ? " nao" : "") },
+      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? (r.direto ? "Por " : "Liberada por ") + r.por : ""), r.grupo ? el("span", { cls: "doGrupo" }, "Da dieta do grupo ", r.grupo) : null,
+        podeAlterar() && fixo ? el("button", { cls: "lnk", "data-f": "reg" + r.id, "aria-label": "Alterar o registro de " + r.quando, onclick: () => { editando = { id: r.id, texto, nao: !!nao }; desenha(); $('[data-f="regTexto"]').focus({ preventScroll: true }); } }, "Alterar") : null),
+      nao ? el("span", { cls: "selo" }, "Não valeu na prática") : null, r.titulo ? el("div", { cls: "regTit" }, r.titulo) : null,
+      el("div", { cls: "regTxt" }, linhas(r.ver ?? texto)), r.motivo ? el("div", {}, el("b", {}, "Motivo: "), r.motivo) : null,
+      a ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(a.em)}. `, a.texto !== r.texto ? el("details", {}, el("summary", {}, "Ver o original"), linhas(r.texto || "Sem texto")) : null) : r.rt ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(r.rt)}.`) : null);
   }
   function cartao() {
-    const d = salvas().find(x => x.id === D.id), l = d ? registros(d) : [], ab = aberto === D.id, vistos = todos ? l : l.slice(0, 10), n = l.length;
+    const salva = salvas().find(x => x.id === D.id), d = salva || D.saiuDe && { ...D, ...leva(null, D) }, l = d ? registros(d) : [], ab = aberto === D.id, n = l.length;
+    const quem = ab ? nomesNoFiltro(d, l) : { hoje: [], foram: [] }, a = filtro.d === D.id && [...quem.hoje, ...quem.foram].includes(filtro.a) ? filtro.a : "", f = a ? deUm(l, d, a, filtro.geral) : l, vistos = todos ? f : f.slice(0, 10);
+    const op = x => el("option", { value: x, selected: x === a }, x), poe = x => { filtro = { d: D.id, a, geral: filtro.geral, ...x }; todos = false; editando = null; desenha(); };
     return el("section", { cls: "card historico" }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, el("h2", {}, "Histórico de atualizações"),
       el("div", { cls: "muted" }, n ? `${n > 1 ? n + " registros" : "1 registro"}. O mais novo: ${l[0].quando}` : "Ainda sem registros. O primeiro entra quando a ficha for liberada para a bancada.")),
       n ? el("button", { cls: "btn", "data-f": "historico", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : D.id; todos = false; editando = null; desenha(); } }, ab ? "Fechar" : "Ver") : null),
-      ab && n ? el("div", { cls: "regs" }, el("p", { cls: "muted" }, "Só entra o que foi liberado para a bancada. O responsável técnico (RT) pode alterar um registro."), vistos.map(linha),
-        n > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${n})`) : null) : null);
+      ab && n ? el("div", { cls: "regs" }, el("p", { cls: "muted" }, "Só entra o que foi liberado para a bancada. O responsável técnico (RT) pode alterar um registro."),
+        quem.hoje.length + quem.foram.length > 1 ? el("div", { cls: "regFiltro" }, el("label", {}, "Mostrar", el("select", { cls: "sel" + (a ? " sim" : ""), "data-f": "regDe", onchange: e => poe({ a: e.target.value }) }, el("option", { value: "" }, "Todos os animais"), quem.hoje.map(op), quem.foram.length ? el("optgroup", { label: "Saíram da lista" }, quem.foram.map(op)) : null)),
+          a ? el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "regGeral", checked: !!filtro.geral, onchange: e => poe({ geral: e.target.checked }) }), "Com as mudanças da dieta toda") : null) : null,
+        a && !f.length ? el("p", {}, `Nenhuma mudança só de ${a}.`) : null, vistos.map(r => linha(r, !!salva)),
+        f.length > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${f.length})`) : null) : null);
   }
-  return { cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, pares, resume,
+  return { doAnimal, cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, pares, resume,
     tag: () => antigos().tag, recebe(p, tag) { if (!p?.registros || typeof p.registros !== "object") throw new Error("formato"); if (!guarda.por("antigos", { registros: p.registros, bases: p.bases || {}, tag })) throw new Error("sem espaço"); pedeDesenho(); } };
 })();
