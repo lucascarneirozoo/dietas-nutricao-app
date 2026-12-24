@@ -125,5 +125,6 @@ const Marcas = (() => {
     return aviso("marca " + i.alimento, `${p.nome}: marca diferente da em uso`, "Outra marca", `${p.nome}: a marca em uso é ${p.uso}, e esta dieta está com ${i.alimento}. `, el("button", { onclick: () => mudou(() => D = trocaAlimento(D, [i.alimento], p.uso)) }, "Trocar nesta dieta"));
   }
   const rotulo = a => { const p = doAlimento(a); return p?.uso ? p.uso === a ? " · marca em uso" : " · fora de uso" : ""; };
-  return { tela, aviso: avisoMarca, rotulo, conteudo, junta, enviado, pend: () => !!tudo().pend, tag: () => tudo().tag };
+  const produto1 = a => ligados().find(([, p]) => p.marcas.includes(a))?.[0] || a; // o produto do Estoque, ou o próprio alimento
+  return { produto: produto1, tela, aviso: avisoMarca, rotulo, conteudo, junta, enviado, pend: () => !!tudo().pend, tag: () => tudo().tag };
 })();

@@ -163,7 +163,7 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
-      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
+      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
       app.internados.refaz();
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura

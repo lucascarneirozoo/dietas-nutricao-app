@@ -136,6 +136,6 @@ const Historico = (() => {
       ab && n ? el("div", { cls: "regs" }, el("p", { cls: "muted" }, "Só entra o que foi liberado para a bancada. O responsável técnico (RT) pode alterar um registro."), vistos.map(linha),
         n > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${n})`) : null) : null);
   }
-  return { cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, resume,
+  return { cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, pares, resume,
     tag: () => antigos().tag, recebe(p, tag) { if (!p?.registros || typeof p.registros !== "object") throw new Error("formato"); if (!guarda.por("antigos", { registros: p.registros, bases: p.bases || {}, tag })) throw new Error("sem espaço"); pedeDesenho(); } };
 })();
