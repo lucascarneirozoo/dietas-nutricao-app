@@ -54,7 +54,8 @@ const Internados = (() => {
   const nomeAnimal = (a, d) => { const c = d && comuns(d).find(c => bate(a, c)); return c && sigla(a.sp) ? c : a.sp; };
   // O nome do animal aparece no nome da dieta.
   const peloNome = (a, d) => { const fora = pal(Especies.de(d)), t = pal(d.nome).filter(p => !fora.includes(p)); return pal(a.ident).some(p => p.length > 3 && t.includes(p)); };
-  const longe = (a, d) => a.n === 1 && a.peso > 0 && +d.peso > 0 && (a.peso / d.peso < .7 || a.peso / d.peso > 1.3);
+  // Avisa a partir de 10% de diferença; acima de 30%, nem sugere.
+  const longe = (a, d, max = .1) => a.n === 1 && a.peso > 0 && +d.peso > 0 && Math.abs(a.peso / d.peso - 1) > max + 1e-4;
   function candidatas(a, r) {
     const antes = r.esp[espKey(a)]?.d, l = daEspecie(a).filter(d => !filhote(a) || JOVEM.test(limpa(d.nome)));
     if (antes && !l.some(d => d.id === antes)) { const d = dietas().find(x => x.id === antes); if (d) l.push(d); }
@@ -65,7 +66,7 @@ const Internados = (() => {
   function certa(a, l) {
     if (filhote(a)) return null;
     const n = l.filter(d => peloNome(a, d)), v = l.filter(d => d.vet), d = n.length === 1 ? n[0] : n.length ? null : v.length === 1 ? v[0] : l.length === 1 ? l[0] : null;
-    return d && d.ficha && !longe(a, d) ? d : null;
+    return d && d.ficha && !longe(a, d, .3) ? d : null;
   }
 
   /* ---------- cada animal da ficha ---------- */
