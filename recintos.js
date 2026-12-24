@@ -46,16 +46,16 @@ const Recintos = (() => {
     if (!sim) toast("A dieta voltou a ser de um recinto só: " + (D.recinto || "sem nome") + ".", () => { if (D.id === id) mudou(() => { [D.recintos, D.recinto, D.animais, D.refeicoes, D.plantel] = JSON.parse(antes).map(x => x ?? undefined); if (!D.plantel) delete D.plantel; }); });
   }
   const marca = () => el("label", { cls: "chk varios larga" + (D.recintos ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "varios", checked: !!D.recintos, onchange: e => liga(e.target.checked) }), "Esta dieta vai para mais de um recinto");
-  let anotando = null; // recinto com a observação aberta: { id da dieta, k }
+  const notas = new Map(); // observações que o formulador abriu ou escondeu: "id da dieta|k" → aberta. Sem escolha, a preenchida aparece.
   function quadro() {
     const l = D.recintos, rep = l.filter((x, k) => x.r && l.findIndex(y => Plantel.chave(y.r) === Plantel.chave(x.r)) !== k);
     const inp = el("input", { type: "file", accept: ".xls,.xlsx", cls: "hidden", "aria-label": "Relatório do plantel", onchange: e => abreRelatorio(e.target.files[0]) });
-    const linha = (x, k) => { const nota = x.obs || anotando?.id === D.id && anotando.k === k, n = x.r || "recinto " + (k + 1);
+    const linha = (x, k) => { const qual = D.id + "|" + k, nota = notas.get(qual) ?? !!x.obs, n = x.r || "recinto " + (k + 1);
       return el("div", { cls: "recinto" }, el("input", { cls: "sel" + (x.r ? "" : " falta"), "data-f": "rec" + k, "aria-label": "Nome do recinto " + (k + 1), placeholder: "Recinto", autocomplete: "off", value: x.r, onchange: e => mudou(() => x.r = e.target.value.trim()) }),
         el("input", { cls: "sel", "data-f": "recn" + k, "aria-label": "Quantos animais em " + n, inputmode: "numeric", autocomplete: "off", value: x.n, onfocus: e => e.target.select(), onchange: e => mudou(() => x.n = Math.max(1, Math.round(lerNum(e.target.value)))) }),
-        nota ? el("span") : el("button", { cls: "lnk", "data-f": "recnota" + k, "aria-label": "Observação para " + n, onclick: () => { anotando = { id: D.id, k }; desenha(); $(`[data-f="recobs${k}"]`).focus(); } }, "Obs."),
-        el("button", { cls: "x", "aria-label": "Tirar " + n, onclick: () => { const tirado = x, id = D.id; anotando = null; mudou(() => l.splice(k, 1)); toast(`${n}: fora da lista.`, () => { if (D.id === id) mudou(() => D.recintos.splice(k, 0, tirado)); }); } }, "✕"),
-        nota ? el("input", { cls: "sel nota", "data-f": "recobs" + k, "aria-label": "Observação só para " + n, placeholder: "Observação só para este recinto", autocomplete: "off", value: x.obs || "", onchange: e => { anotando = null; mudou(() => { if (e.target.value.trim()) x.obs = e.target.value.trim(); else delete x.obs; }); } }) : null); };
+        el("button", { cls: "lnk" + (x.obs && !nota ? " tem" : ""), "data-f": "recnota" + k, "aria-expanded": String(nota), "aria-label": (nota ? "Esconder a observação de " : "Observação para ") + n, onclick: () => { notas.set(qual, !nota); desenha(); if (!nota) $(`[data-f="recobs${k}"]`).focus(); } }, nota ? "Esconder" : x.obs ? "Obs. ✓" : "Obs."),
+        el("button", { cls: "x", "aria-label": "Tirar " + n, onclick: () => { const tirado = x, id = D.id; notas.clear(); mudou(() => l.splice(k, 1)); toast(`${n}: fora da lista.`, () => { if (D.id === id) { notas.clear(); mudou(() => D.recintos.splice(k, 0, tirado)); } }); } }, "✕"),
+        nota ? el("input", { cls: "sel nota", "data-f": "recobs" + k, "aria-label": "Observação só para " + n, placeholder: "Observação só para este recinto", autocomplete: "off", value: x.obs || "", onchange: e => { notas.delete(qual); mudou(() => { if (e.target.value.trim()) x.obs = e.target.value.trim(); else delete x.obs; }); } }) : null); };
     return el("div", { cls: "recintos larga" }, el("div", { cls: "recTopo" }, el("b", {}, l.length ? resumo(l) : "Nenhum recinto na lista"), D.plantel?.em ? el("span", { cls: "muted" }, "Relatório de " + Ficha.data(D.plantel.em)) : null),
       l.length ? el("div", { cls: "recLista" }, l.map(linha)) : null,
       rep.length ? el("div", { cls: "selo" }, "Repetido na lista: " + rep.map(x => x.r).join(", ")) : null,
@@ -104,7 +104,7 @@ const Recintos = (() => {
     }
     function aplica() {
       if (D.id !== id) return;
-      const l = linhas.filter(x => x.sim).map(x => ({ r: x.r, n: x.n, ...(x.z && { z: x.z }), ...(x.v?.obs && { obs: x.v.obs }) }));
+      notas.clear(); const l = linhas.filter(x => x.sim).map(x => ({ r: x.r, n: x.n, ...(x.z && { z: x.z }), ...(x.v?.obs && { obs: x.v.obs }) }));
       const plantel = { sp, min, em: new Date().toISOString(), fora: linhas.filter(x => !x.sim && !x.sumiu).map(x => x.z) }; $("#dlg").close();
       // Se a ficha já está na bancada, a lista nova vai para lá agora. O que mais estiver mudado na tela e não foi salvo continua como está.
       const s = salvas().find(x => x.id === id), nova = s?.recintos && { ...s, recintos: l, plantel }, d = nova && direto(nova, s);
