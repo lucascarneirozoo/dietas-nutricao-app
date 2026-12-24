@@ -9,7 +9,7 @@
 // Dieta de vários recintos: recintos [{ r: nome, n: animais, setor (só quando não é o da ficha), obs }], animais é o total e recinto fica vazio. r é o que sai na bandeja: o recinto ou o nome do animal; com o nome, onde é o recinto e i o número do animal. No lugar de g, cada item traz a (o ideal de 1 animal em cada vez)
 //   e s (o passo da balança): a porção de cada recinto é calculada aqui, a partir do ideal, e arredondada para cima uma vez só. Assim, mudar o número de animais não exige liberar de novo.
 //   Na refeição, porAnimal: uma vasilha para cada animal. rec: { em, mudou: ["R-01: de 2 para 3 animais"] }, a última mudança na lista depois da liberação. Com setor: 1, só o setor de entrega mudou (também nas dietas de um recinto).
-// Dieta individual: individual { kg: peso da dieta, e: expoente do gasto de energia } e, em cada recinto, kg: o peso do animal. São linhas de 1 animal, cada uma com a sua ficha, e a porção acompanha a energia para aquele peso.
+// Dieta individual: individual { kg: peso da dieta, e: expoente do gasto de energia } e, em cada recinto, kg: o peso do animal. São linhas de 1 animal, cada uma com a sua ficha, e a porção acompanha a energia para aquele peso, menos a do item com fx: 1, que tem a quantidade digitada.
 const Ficha = (() => {
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"], NOMEDIA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
   const VARIADOS = { "Frutas": "Frutas variadas", "Legumes": "Legumes variados", "Verduras": "Folhas variadas" }; // na dieta, é a média da categoria
@@ -45,14 +45,14 @@ const Ficha = (() => {
   const fator = (ind, x) => ind?.e && ind.kg > 0 && x.kg > 0 ? Math.pow(x.kg / ind.kg, ind.e) : 1;
   // Monta a ficha da dieta aberta (D) com o resultado do cálculo.
   function monta(r) {
-    const l = CATS.flatMap(c => r.itens.filter(x => ALIM[x.item.alimento]["Grupo alimentar"] === c.id)), v = Manejo.vasilhas(), rs = D.recintos && Recintos.daFicha(D.recintos, D.setor, D.individual);
+    const l = CATS.flatMap(c => r.todos.filter(x => ALIM[x.item.alimento]["Grupo alimentar"] === c.id)), v = Manejo.vasilhas(), rs = D.recintos && Recintos.daFicha(D.recintos, D.setor, D.individual);
     const nome = i => { if (i.presas) return Medidas.escala(i.alimento).t; const c = CAT[ALIM[i.alimento]["Grupo alimentar"]]; return c.media === i.alimento && VARIADOS[c.id] || i.alimento; };
     // Só vai na ficha o nome diferente do comum: assim, as fichas de antes continuam iguais.
     const outroNome = i => { const n = i.gUn > 0 && Medidas.nome(i.alimento, i.gUn); return n && n !== nomeUn({ med: ALIM[i.alimento]["Grupo alimentar"] === "Suplementos" }) ? { nu: n } : {}; };
     return { v: 1, nome: D.nome, comum: (D.especie || "").replace(/\s*\([^)]*\)/g, "").trim(), setor: D.setor || "", recinto: D.recinto || "", bancada: D.bancada || "", animais: rs ? Recintos.total(rs) : +D.animais || 1, ...(rs && { recintos: rs }), ...(rs && D.individual && { individual: pesoBase() }), vet: !!D.vet, obs: (D.obs || "").trim(),
       // O que o tratador oferece direto no recinto não passa pela cozinha.
       refeicoes: D.refeicoes.map((o, k) => ({ nome: Manejo.rot(k) + (o.tipo ? "" : " refeição"), tipo: o.tipo || "", prep: o.prep || "", oferta: o.oferta || "", vasilhas: rs ? +o.vasilhas || 1 : v[k], ...(rs && o.porAnimal && { porAnimal: 1 }), ...(Manejo.todaVespera(k) && { vesp: 1 }),
-        itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length && !x.item.tratador ? [{ nome: nome(x.item), ...(rs ? { a: +x.porcoes[k].toFixed(6), s: Manejo.passo(x.item) } : { g: +x.porcoes[k].toFixed(3) }), un: x.item.gUn > 0 ? x.item.gUn : 0, ...(x.item.presas && { pr: Manejo.presaDe(x.item, x.porcoes[k], !!rs) }), ...(x.item.gUn > 0 && ALIM[x.item.alimento]["Grupo alimentar"] === "Suplementos" && { med: 1 }), ...outroNome(x.item), forma: Manejo.forma(x.item), dias, ...(Manejo.naVespera(x.item, k) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) };
+        itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length && !x.item.tratador ? [{ nome: nome(x.item), ...(rs ? { a: +x.porcoes[k].toFixed(6), s: Manejo.passo(x.item), ...(D.individual && x.item.direto && { fx: 1 }) } : { g: +x.porcoes[k].toFixed(3) }), un: x.item.gUn > 0 ? x.item.gUn : 0, ...(x.item.presas && { pr: Manejo.presaDe(x.item, x.porcoes[k], !!rs) }), ...(x.item.gUn > 0 && ALIM[x.item.alimento]["Grupo alimentar"] === "Suplementos" && { med: 1 }), ...outroNome(x.item), forma: Manejo.forma(x.item), dias, ...(Manejo.naVespera(x.item, k) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) };
   }
   const igual = (a, b) => { const s = f => { const { elaborada, liberada, rec, ...x } = f; return JSON.stringify(x); }; return s(a) === s(b); };
   // A última vez em que algo da ficha mudou para a bancada: a liberação ou, depois dela, a lista de recintos.
@@ -77,7 +77,7 @@ const Ficha = (() => {
   }
   const vasNo = (o, n) => o.porAnimal ? n : o.vasilhas;
   const chave = x => limpa(x.r); // de uma linha da dieta individual
-  const porcao = (i, o, g) => Motor.arredondaCima(i.a * (g.n || 1) * (g.p || 1) / vasNo(o, g.n || 1), i.s);
+  const porcao = (i, o, g) => Motor.arredondaCima(i.a * (g.n || 1) * (i.fx ? 1 : g.p || 1) / vasNo(o, g.n || 1), i.s);
   const passoPresa = i => i.pr.n % 1 ? .5 : 1; // só quem foi escolhido em meia presa é dividido
   // O item com a porção do grupo e, se for presa, quantas vão em cada vasilha dele.
   const serve = (x, i, o, g) => ({ ...x, g: porcao(i, o, g), ...(i.pr && { pr: { ...i.pr, n: Math.ceil(+(i.pr.n * (g.n || 1) / vasNo(o, g.n || 1) / passoPresa(i)).toFixed(6)) * passoPresa(i) } }) });
@@ -97,7 +97,7 @@ const Ficha = (() => {
   // "7 vasilhas" ou, quando muda com a refeição, "vasilhas 1ª, 3ª: 2 · 2ª: 12".
   const vasTexto = (regras, g) => regras.length > 1 ? "vasilhas " + regras.map(x => `${x.os.map(curto).join(", ")}: ${x.conta(g).total}`).join(" · ") : regras.map(x => { const n = x.conta(g).total; return n === 1 ? "1 vasilha" : n + " vasilhas"; }).join("");
   // Uma linha por alimento, com as refeições em que ele vai na mesma quantidade. linhas: as do quadro(). Devolve [{ nome, forma, un, med, nu, am, i, o, os }].
-  const junta = (linhas, cols) => linhas.flatMap(x => { const l = []; x.cels.forEach((c, k) => { if (!c) return; const o = cols[k], y = l.find(z => z.am === c.am && z.i.a === c.i.a && z.i.s === c.i.s && !z.o.porAnimal === !o.porAnimal && z.o.vasilhas === o.vasilhas); if (y) y.os.push(o); else l.push({ nome: x.nome, forma: x.forma, un: x.un, med: x.med, nu: x.nu, am: c.am, i: c.i, o, os: [o] }); }); return l; });
+  const junta = (linhas, cols) => linhas.flatMap(x => { const l = []; x.cels.forEach((c, k) => { if (!c) return; const o = cols[k], y = l.find(z => z.am === c.am && z.i.a === c.i.a && z.i.s === c.i.s && z.i.fx === c.i.fx && !z.o.porAnimal === !o.porAnimal && z.o.vasilhas === o.vasilhas); if (y) y.os.push(o); else l.push({ nome: x.nome, forma: x.forma, un: x.un, med: x.med, nu: x.nu, am: c.am, i: c.i, o, os: [o] }); }); return l; });
   // O que se serve no dia e o que se adianta nele para o dia seguinte: as refeições que têm algum item.
   const soCom = (f, vale) => f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vale) })).filter(o => o.itens.length);
   const doDia = (f, d) => soCom(f, i => i.dias.includes(d));
@@ -168,7 +168,7 @@ const Ficha = (() => {
   function semana(f) {
     const cols = emOrdem(f.refeicoes), l = [];
     f.refeicoes.forEach(o => o.itens.forEach(i => {
-      const igual = y => y.nome === i.nome && y.forma === i.forma && y.un === i.un, dias = String(i.dias), x = l.find(y => igual(y) && y.g === i.g && y.a === i.a && y.s === i.s && (!f.recintos || y.refs.every(r => !r.o.porAnimal === !o.porAnimal && r.o.vasilhas === o.vasilhas)) && String(y.dias) === dias && !y.refs.some(r => r.o === o));
+      const igual = y => y.nome === i.nome && y.forma === i.forma && y.un === i.un, dias = String(i.dias), x = l.find(y => igual(y) && y.g === i.g && y.a === i.a && y.s === i.s && y.fx === i.fx && (!f.recintos || y.refs.every(r => !r.o.porAnimal === !o.porAnimal && r.o.vasilhas === o.vasilhas)) && String(y.dias) === dias && !y.refs.some(r => r.o === o));
       if (x) return x.refs.push({ o, ant: i.ant });
       const k = l.findLastIndex(igual), novo = { ...i, refs: [{ o, ant: i.ant }] }; if (k < 0) l.push(novo); else l.splice(k + 1, 0, novo);
     }));

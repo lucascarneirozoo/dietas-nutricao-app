@@ -65,13 +65,14 @@ const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
   const it = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento]);
   const um = !!D.recintos; // para vários recintos: os valores de 1 animal, sem arredondar; cada recinto é arredondado na ficha
-  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && (i.presas ? Manejo.passo(i) : i.precisao) || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
-  if (r) r.itens.forEach((x, k) => x.item = it[k]);
+  const fx = Manejo.fixos().filter(i => i.direto.g > 0 && ALIM[i.alimento]);
+  const r = D.modelo ? Motor.formular({ fixos: fx.map(Manejo.contaDireto), pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && (i.presas ? Manejo.passo(i) : i.precisao) || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
+  if (r) { r.itens.forEach((x, k) => x.item = it[k]); r.fixos.forEach((x, k) => x.item = fx[k]); }
   return r;
 };
 // O que a dieta entrega, por animal: alimentos, quantidades, energia e, por consequência, os nutrientes.
 // Véspera, horários, corte, recinto e observações não entram, porque não mudam a composição.
-const composicao = (d, r) => { const an = +d.animais || 1, a = x => +(x || 0).toPrecision(8); return JSON.stringify([a(comDieta(d, energia)), r ? a(r.kcal) : 0, d.itens.map(i => { const x = r?.itens.find(q => q.item === i); return [i.alimento, a(+i.inc), +i.come || 100, x ? a(x.pesadoG / an) : 0].join("|"); }).sort()]); };
+const composicao = (d, r) => { const an = +d.animais || 1, a = x => +(x || 0).toPrecision(8); return JSON.stringify([a(comDieta(d, energia)), r ? a(r.kcal) : 0, d.itens.map(i => { const x = r?.itens.find(q => q.item === i); return [i.alimento, a(+i.inc), +i.come || 100, x ? a(x.pesadoG / an) : 0].join("|"); }).sort(), (r?.fixos || []).map(x => [x.item.alimento, a(x.pesadoG / an)].join("|")).sort()]); };
 // Enquanto a composição da dieta aberta difere da última salva, o que mudou mostra como estava. Dieta que nunca foi salva não tem comparação.
 // Devolve { d: a dieta salva, r: o resultado dela } ou null.
 let guardada = {}; // a última conta da versão salva, para não refazer a cada clique
@@ -87,7 +88,8 @@ function comoSalva(s) {
   poe(s, d, DA_COMPOSICAO);
   const alvo = composicao(s, comDieta(s, calcula)), igual = x => composicao(x, comDieta(x, calcula)) === alvo;
   const junta = comGrade => structuredClone(s.itens).map(i => { const m = D.itens.find(o => o.alimento === i.alimento); poe(m, i, comGrade ? [...DO_PREPARO, "grade"] : D.refeicoes.length >= s.refeicoes.length ? DO_PREPARO : ["corte"]); return i; });
-  const mesmas = D.refeicoes.length === s.refeicoes.length;
+  const com = d.refeicoes.concat(s.refeicoes).some(o => o.diretos), mesmas = D.refeicoes.length === s.refeicoes.length && (!com || D.refeicoes.every((o, k) => (o.tipo || "") === (s.refeicoes[k].tipo || "")));
+  if (mesmas && com) d.refeicoes.forEach((o, k) => { delete o.diretos; poe(s.refeicoes[k], o, ["diretos"]); }); // a quantidade digitada é da composição
   // Primeiro, com os dias e as refeições de agora. Se a conta não fechar com a salva, eles voltam também.
   d.itens = junta(true); if (mesmas && s.itens.every(i => D.itens.some(o => o.alimento === i.alimento)) && igual(d)) return d;
   d.itens = junta(false); d.refeicoes = structuredClone(s.refeicoes); if (mesmas) d.refeicoes.forEach((o, k) => poe(D.refeicoes[k], o, DOS_HORARIOS));
@@ -263,6 +265,7 @@ function cartaoDieta(r) {
     fora.length ? aviso("banco " + fora.map(i => i.alimento).join(), "Alimento fora do Banco", "Fora do Banco", "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
     usadas.length ? el("div", { style: "margin-top:10px" }, el("div", { cls: "barra", "aria-hidden": "true" }, usadas.map(c => el("i", { style: `width:${Math.min(100, soma(itensDe(c.id)) * 100 / Math.max(100, tot))}%;background:${c.cor}` }))),
       el("div", { cls: "soma" + (Math.abs(falta) > 0.05 && !jaViu("total") ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"), Math.abs(falta) > 0.05 && !jaViu("total") && bCiente("total"))) : null,
+    r?.fixos.length ? el("div", { cls: "muted somaFixos" }, `Mais ${Manejo.media(r.fixos.reduce((s, x) => s + x.pesadoG, 0) / (+D.animais || 1))} por dia${D.animais > 1 || D.recintos ? ", por animal," : ""} em ${Manejo.tiposFixos()}, fora dos 100%.`) : null,
     livres.length ? [el("div", { cls: "muted", style: "margin-top:14px" }, "Adicionar"), el("div", { cls: "chips" }, vistas.map(c => el("button", { onclick: () => novaCat(c) }, "+ " + c.nome)),
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
 }
@@ -335,7 +338,7 @@ function resultado(r, pontos) {
   if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta.")];
   const an = +D.animais || 1, bAn = +base?.d.animais || 1, at = r.kcal / energia() * 100, br = base?.r, dg = x => nf(x, casas(x));
   const atB = br ? br.kcal / comDieta(base.d, energia) * 100 : 0, antes = (t, agora) => br && t !== agora ? el("small", { cls: "antes" }, "antes ", el("span", {}, t)) : null;
-  const pesoDia = Manejo.media(r.pesado / an), menor = r.itens.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia";
+  const pesoDia = Manejo.media(r.pesado / an), menor = r.todos.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia";
   const avisados = nutsAvisados(r), vistos = NUTS.filter(n => D.nuts.includes(n.col)), col = br && vistos.some(n => dg(br.nutriente(n.col)) !== dg(r.nutriente(n.col)));
   const linha = n => {
     const v = r.nutriente(n.col), unid = n.un === "%" ? "(%MS)" : /\/k?g$/.test(n.un) ? `(${n.un.trim()} MS)` : "", ref = refNut(n), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col), va = col && dg(br.nutriente(n.col)), alerta = baixo && !jaViu("nut " + n.col);
@@ -363,9 +366,9 @@ function falta(v, ref, un) {
 }
 // De onde vem o nutriente: o teor de cada alimento, na matéria seca como o recomendado, e quanto do total ele traz.
 function fontes(r, n, v, ref) {
-  const l = r.itens.map(x => ({ x, teor: x.ms > 0 ? (+x.a[n.col] || 0) / x.ms : 0, parte: v ? r.parte(x, n.col) / v * 100 : 0 })).sort((a, b) => b.parte - a.parte), t = x => nf(x, casas(x)) + n.un;
+  const l = r.todos.map(x => ({ x, teor: x.ms > 0 ? (+x.a[n.col] || 0) / x.ms : 0, parte: v ? r.parte(x, n.col) / v * 100 : 0 })).sort((a, b) => b.parte - a.parte), t = x => nf(x, casas(x)) + n.un;
   return el("div", { cls: "fonte" },
-    l.map(({ x, teor, parte }) => el("div", { cls: "fo" }, el("span", {}, Manejo.nomeItem(x.item)), el("b", {}, teor > 0 ? t(teor) : "–"),
+    l.map(({ x, teor, parte }) => el("div", { cls: "fo" }, el("span", {}, Manejo.nomeInteiro(x.item)), el("b", {}, teor > 0 ? t(teor) : "–"),
       el("small", {}, teor > 0 ? `traz ${nf(parte)}% do total` : "sem valor no Banco: o teor real pode ser maior"),
       teor > 0 && ref > 0 ? el("small", { cls: teor >= ref ? "alto" : "baixo" }, teor >= ref ? "▲ acima do recomendado" : "▼ abaixo do recomendado") : null,
       teor > 0 && el("i", { "aria-hidden": "true" }, el("i", { style: `width:${Math.min(100, parte)}%` })))));

@@ -34,7 +34,7 @@ const Historico = (() => {
   }
   // Como a dieta é vista por quem lê: nomes, dias e quantidades já resolvidos.
   const olha = d => comDieta(d, () => { const r = calcula(), an = +d.animais || 1; return { d, kcal: energia(), dia: r && Manejo.media(r.pesado / an),
-    rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })) }; });
+    rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })), dir: d.refeicoes.map((_, k) => Manejo.fixos(k).filter(i => i.direto.g > 0).map(i => ({ i, nome: Manejo.nomeItem(i), q: Manejo.textoDireto(i.direto), dias: Manejo.rotDias(i.direto.dias), forma: Manejo.forma(i) }))) }; });
   function compara(ref, agora) {
     const cheia = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) });
     const a = olha(cheia(ref)), b = olha(cheia(agora)), l = [], diz = (rot, x, y, vazio = "em branco") => { if (x !== y) l.push(`${rot}: ${x || vazio} para ${y || vazio}`); };
@@ -52,12 +52,16 @@ const Historico = (() => {
     diz("Energia necessária por dia, por animal", kcal(a.kcal), kcal(b.kcal)); diz("Total por dia, por animal", a.dia, b.dia);
     diz("Fórmula de energia", mod(A.modelo), mod(B.modelo)); diz("Recomendação de nutrientes", A.recom, B.recom);
     // Refeições
-    const { par, novas } = pares(A.refeicoes, B.refeicoes), ha = o => [o.prep && "preparo " + o.prep, o.oferta && "oferta " + o.oferta].filter(Boolean).map(t => ", " + t).join(""), quem = (v, k) => { const n = v.its.filter(x => x.grade[k].length).map(x => x.nome); return n.length ? ", com " + lista(n) : ""; };
+    const { par, novas } = pares(A.refeicoes, B.refeicoes), ha = o => [o.prep && "preparo " + o.prep, o.oferta && "oferta " + o.oferta].filter(Boolean).map(t => ", " + t).join(""), quem = (v, k) => { const n = [...v.its.filter(x => x.grade[k].length).map(x => x.nome), ...v.dir[k].map(x => `${x.nome} (${x.q}, ${x.dias})`)]; return n.length ? ", com " + lista(n) : ""; };
     const vs = o => o.porAnimal ? "1 por animal" : txt(+o.vasilhas || 1);
     novas.forEach(k => l.push(`${b.rot[k]}: entrou${ha(B.refeicoes[k])}${quem(b, k)}`)); par.forEach((z, k) => { if (z == null) l.push(`${a.rot[k]} de antes: saiu${ha(A.refeicoes[k])}`); });
     par.forEach((z, k) => {
       if (z == null) return; const o = A.refeicoes[k], n = B.refeicoes[z], r = b.rot[z];
       diz(`${r}, preparo`, o.prep, n.prep); diz(`${r}, oferta`, o.oferta, n.oferta); diz(`${r}, vasilhas`, vs(o), vs(n));
+      const da = a.dir[k], db = b.dir[z], de = (l, x) => l.find(y => y.i.alimento === x.i.alimento);
+      db.filter(y => !de(da, y)).forEach(y => l.push(`${y.nome}, ${r}: entrou, ${y.q}, ${y.dias}`)); da.filter(x => !de(db, x)).forEach(x => l.push(`${x.nome}, ${r}: saiu (era ${x.q}, ${x.dias})`));
+      db.forEach(y => { const x = de(da, y), t = `${y.nome}, ${r}`; if (!x) return; diz(t, x.q, y.q); diz(t, x.dias, y.dias); diz(`${t}, forma de preparo`, x.forma, y.forma);
+        if (!x.i.tratador !== !y.i.tratador) l.push(`${t}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`); else if (!y.i.tratador && !x.i.vespera !== !y.i.vespera) l.push(`${t}: ${y.i.vespera ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
       juntos.forEach(([x, y]) => { const p = x.grade[k], q = y.grade[z], v = i => !!i.vespera, coz = !x.i.tratador && !y.i.tratador; if (p.join() !== q.join()) l.push(`${y.nome}, ${r}: ` + (!p.length ? "entrou, " + Manejo.rotDias(q) : !q.length ? "saiu" : `${Manejo.rotDias(p)} para ${Manejo.rotDias(q)}`));
         const va = v(x.i) && x.i.vespera.includes(k), vb = v(y.i) && y.i.vespera.includes(z); if (coz && va !== vb && p.length && q.length) l.push(`${y.nome}, ${r}: ${vb ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
     });
