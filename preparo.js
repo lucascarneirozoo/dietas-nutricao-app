@@ -25,11 +25,6 @@ function cabeca(f) {
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
     el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada))));
 }
-// "1ª inteira · 2ª, 3ª: ração": as refeições com os mesmos alimentos ficam juntas.
-function pronto(feito) {
-  const g = {}; feito.forEach(x => (g[x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", ")] ||= []).push(Ficha.curto(x.o)));
-  return Object.entries(g).map(([o, l]) => l.join(", ") + (l.length > 1 ? o.replace("inteira", "inteiras") : o)).join(" · ");
-}
 // Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
 function acha(f, feito) {
   if (P.amanha) return null;
@@ -43,7 +38,7 @@ const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
   const nova = q.feito.length && recente(f), n = f.obs ? f.obs.split("\n").length : 0;
   return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
-    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
+    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, f.obs.split("\n").map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
@@ -106,7 +101,7 @@ function desenha() {
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou(), mud = lista.filter(mudou);
   $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
-  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length)))))));
+  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
   const ant = $("#bAnt"), px = $("#bProx"), nome = x => (x.vet ? "Veterinária: " : "") + chama(x); ant.disabled = !fora && !!f && !pos && !pag; ant.replaceChildren(fora ? "Voltar" : "Anterior");
   if (ja) {
@@ -162,25 +157,16 @@ function linha(f) {
     el("button", { cls: "marca", "aria-pressed": String(ok), "aria-label": (ok ? "Desmarcar " : "Marcar como pronta: ") + t, onclick: () => { marca(f, !ok); desenha(); if ($("#dlg").open) indice(true); } }),
     el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), mudou(f) && el("span", { cls: "tagm" }, "Mudou, refazer "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · ")])), el("small", {}, hora)));
 }
-// As refeições inteiras que ficaram prontas na véspera, por turno, cada animal uma vez. As que ainda levam algo do dia ficam só na ficha, porque não podem sair antes disso.
-const TURNOS = ["Dietas manhã", "Dietas tarde", "Sem horário preenchido"];
 function expedicao(aberto) {
-  const t = TURNOS.map(() => []);
-  lista.forEach(f => {
-    const g = {}; feitas(f).filter(x => x.tudo).forEach(x => { const h = x.o.prep || x.o.oferta; (g[!h ? 2 : h < "12:00" ? 0 : 1] ||= []).push(x); });
-    Object.entries(g).forEach(([k, l]) => t[k].push({ f, l, h: l.map(x => x.o.prep || x.o.oferta || "").sort()[0] }));
-  });
-  const tudo = t.flat(); if (!tudo.length) return null;
-  t.forEach(l => l.sort((a, b) => a.h.localeCompare(b.h)));
+  const t = Ficha.expede(lista, nDia(dia())), tudo = t.flat(); if (!tudo.length) return null;
   const falta = tudo.filter(x => !situacao(x.f, x.l)).length;
   return el("details", { cls: "exped", open: aberto ?? (falta > 0 && faltam().length === lista.length) }, el("summary", {}, `${ONTEM()}, separar para expedição`, P.amanha ? null : el("small", {}, falta ? falta + " para conferir" : "✓ tudo conferido")),
-    el("div", { cls: "turnos" }, t.map((l, k) => l.length ? el("section", { cls: k === 2 ? "semh" : "" }, el("h3", {}, TURNOS[k]), l.map(porcao)) : null)),
+    el("div", { cls: "turnos" }, t.map((l, k) => l.length ? el("section", { cls: k === 2 ? "semh" : "" }, el("h3", {}, Ficha.TURNOS[k]), l.map(porcao)) : null)),
     tudo.some(x => recente(x.f)) ? el("small", {}, "* Dieta liberada hoje: confira antes de separar.") : null);
 }
 function porcao({ f, l }) {
   const s = situacao(f, l), { t } = Ficha.titulo(f), ks = l.map(x => x.k), poeS = v => () => { anota(f, ks, s === v || s === FEITA && v === FALTA ? 0 : v); if (v === FALTA && situacao(f, l) === FALTA) novas = true; desenha(); indice(true); };
-  const quais = l.length > 1 || l[0].o.tipo ? l.map(x => Ficha.curto(x.o)).join(" + ") : "";
-  return el("div", { cls: "por s" + (s || 0) }, el("span", {}, el("b", {}, t + (recente(f) ? "*" : "")), el("small", {}, [s === FALTA ? "Preparar agora" : s === FEITA ? "✓ Preparada agora" : "", quais, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · "))),
+  return el("div", { cls: "por s" + (s || 0) }, el("span", {}, el("b", {}, t + (recente(f) ? "*" : "")), el("small", {}, [s === FALTA ? "Preparar agora" : s === FEITA ? "✓ Preparada agora" : "", Ficha.quais(l), f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · "))),
     P.amanha ? null : [["Achei", ACHEI], ["Não achei", FALTA]].map(([r, v]) => el("button", { cls: "v" + v, "aria-pressed": String(s === v || v === FALTA && s === FEITA), "aria-label": `${r}: ${t}`, onclick: poeS(v) }, r)));
 }
 let novas = false; // marcou "Não achei" com a Lista aberta: ao fechar, é a primeira coisa a fazer
@@ -200,7 +186,7 @@ $("#bLista").onclick = () => indice();
 function inicio() {
   const con = Nuvem.conectado(), es = Nuvem.estado(), c = (t, ...x) => el("div", { cls: "centro" }, el("h1", {}, t), ...x);
   if (!Nuvem.disponivel()) return c("Fichas de preparo", el("p", {}, navigator.onLine ? "Abrindo…" : "Sem internet. Conecte para buscar as fichas pela primeira vez."));
-  if (!con) return c("Fichas de preparo", el("p", {}, "Entre com a conta Microsoft deste tablet. Só é preciso na primeira vez."), el("button", { cls: "btn pri", onclick: () => Nuvem.entrar() }, "Entrar"));
+  if (!con) return c("Fichas de preparo", el("p", {}, "Entre com a conta Microsoft deste aparelho. Só é preciso na primeira vez."), el("button", { cls: "btn pri", onclick: () => Nuvem.entrar() }, "Entrar"));
   if (es.t === "Pasta não encontrada") return pedeLink(c);
   if (es.erro) return c(es.t, el("button", { cls: "btn pri", onclick: () => Nuvem.sincronizar() }, "Tentar de novo"));
   if (es.t !== "Atualizado") return c("Buscando as fichas…", el("p", {}, "Na primeira vez demora um pouco."));
@@ -211,9 +197,9 @@ function pedeLink(c) {
   return c("Falta o link da pasta", el("p", {}, `A conta ${Nuvem.quem()} não tem a pasta das dietas. Cole aqui o link de compartilhamento da pasta Dietas do OneDrive.`), i, el("button", { cls: "btn pri", onclick: () => { poe({ link: i.value.trim() }); Nuvem.sincronizar(); } }, "Usar este link"), " ", el("button", { cls: "btn", onclick: () => Nuvem.entrar() }, "Trocar de conta"));
 }
 function menu() {
-  const d = $("#dlg"), f = lista[pos], fecha = f => () => { d.close(); f && f(); }, c = cofre(), es = Nuvem.estado(), dias = o => el("button", { cls: "btn", "aria-pressed": String(!!P.amanha === o), onclick: fecha(() => troca({ amanha: o })) }, o ? "Amanhã" : "Hoje");
+  const d = $("#dlg"), fecha = f => () => { d.close(); f && f(); }, c = cofre(), es = Nuvem.estado(), dias = o => el("button", { cls: "btn", "aria-pressed": String(!!P.amanha === o), onclick: fecha(() => troca({ amanha: o })) }, o ? "Amanhã" : "Hoje");
   d.className = ""; d.replaceChildren(el("div", { cls: "linha" }, dias(false), dias(true), el("button", { cls: "btn", onclick: fecha(() => troca({ bancada: null })) }, "Trocar bancada")),
-    el("div", { cls: "linha" }, f ? el("button", { cls: "btn", onclick: fecha(() => Ficha.imprime([f])) }, "Imprimir esta") : null, lista.length ? el("button", { cls: "btn", onclick: fecha(() => Ficha.imprime(Ficha.ordena(todas().filter(f => f.bancada === P.bancada && f.refeicoes.length)))) }, "Imprimir todas da bancada") : null, el("button", { cls: "btn", onclick: fecha() }, "Fechar")),
+    el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(Impressao.abre) }, "Imprimir"), el("button", { cls: "btn", onclick: fecha() }, "Fechar")),
     window.EXEMPLO_FICHAS ? null : el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta"), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
   d.showModal();
 }
@@ -228,7 +214,7 @@ const ponte = {
   aoMudar: () => { const c = JSON.stringify([Nuvem.estado(), Nuvem.conectado(), Nuvem.disponivel()]); if (c !== ponte.ja) { ponte.ja = c; if (!todas().length || Nuvem.estado().t !== "Atualizando…") desenha(); } },
   fichas: {
     link: () => P.link || "", guardadas: () => cofre().f,
-    recebe(f) { const c = { lida: new Date().toISOString(), f }; memoria = guarda.por("fichas", c) ? null : c; desenha(); },
+    recebe(f) { const c = { lida: new Date().toISOString(), f }; memoria = guarda.por("fichas", c) ? null : c; desenha(); Impressao.refaz(); },
     // O login vence. Renova sozinho, no máximo uma vez a cada 6 horas; se não der, as fichas guardadas continuam na tela.
     expirou(conta) { if (Date.now() - (P.renovou || 0) > 216e5) { poe({ renovou: Date.now() }); Nuvem.entrar(conta); } }
   }

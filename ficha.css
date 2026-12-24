@@ -13,6 +13,12 @@
 .folha .fv{display:inline-block;font-style:normal;font-weight:800;font-size:.75em;line-height:1.2;color:#4A3000;background:#FFE08A;border:.5pt solid #E39A00;border-radius:3px;padding:0 3px;margin-left:2px}
 .fpe{display:grid;grid-template-columns:30% 1fr;gap:10px;margin-top:3mm;align-items:start}.fpe th{background:var(--o);color:#fff;height:5.6mm;font-size:.9em}.fpe td{height:5.6mm;white-space:nowrap}.fpe th:first-child{width:46%}
 .fobs{border:1pt solid var(--o);border-radius:6px;padding:3px 10px;font-size:.95em}.fobs p{margin:0;break-inside:avoid}.fobs p:empty{height:.5em}.fobs.longa .ob{columns:2;column-gap:16px}.fleg{margin:4px 0 0;font-size:.9em;display:flex;align-items:center;gap:5px;line-height:1}.fleg .fv{margin:0}.frod{font-size:8pt;color:#555;margin:4px 0 0}
+/* Folha do dia e lista do que retirar da pasta */
+.dia{font-size:10.5pt}.dia .fcab strong{font-size:13pt}.dia .fcab strong::first-letter{text-transform:uppercase}.dia small{font-size:.86em;color:#444}.dia em.vt{background:#1F5F8B;margin-left:4px}
+.dia h2{font-size:12.5pt;margin:5px 0 3px;color:var(--v)}.dia .tn{display:grid;grid-template-columns:1fr 1fr;gap:3px 6mm;align-items:start}.dia .semh{grid-column:1/-1}.dia h3{font-size:10.5pt;margin:0;background:var(--v);color:#fff;padding:1px 6px}
+.dia .tn p{display:flex;align-items:center;gap:4mm;margin:0;min-height:5.6mm;border-bottom:.5pt solid #C9CEBB;padding:0 4px;line-height:1.1;break-inside:avoid}.dia .tn p>span:first-child{flex:1}
+.qd{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.qd i{width:4mm;height:4mm;border:1pt solid #333;border-radius:2px;background:#fff;flex:none}.nota{margin:4px 0;font-size:.95em}
+.folha .seq{margin-top:3mm}.seq th{background:var(--v);color:#fff;height:6mm;font-size:.92em}.folha .seq :is(th,td){text-align:left}.folha .seq .c{text-align:center}.folha .seq th:first-child{padding:0 1px}.seq td{height:6mm;line-height:1.1;font-variant-numeric:tabular-nums}.seq tr{break-inside:avoid}.seq td+td{border-left:.5pt solid #E3E6D8}.seq .rep td{text-align:right;font-size:.86em;color:#444;height:4.5mm;border:0}.vsp{display:flex;justify-content:space-between;gap:6px}.seq .am .qd{margin-right:5px;vertical-align:middle}.seq .sub td{background:#DDE2C4;font-weight:700;break-after:avoid}
 #papel{display:none}
 @page{size:A4 landscape;margin:8mm}
 @media print{html,body{background:#fff!important}body>*:not(#papel){display:none!important}body>#papel{display:block!important}.folha{break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}.folha:last-child{break-after:auto}}
