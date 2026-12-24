@@ -10,6 +10,8 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `Fichas antigas.json`, na pasta de dados: as atualizações escritas nas fichas antigas, só para leitura. As alterações apontam para a posição de cada registro: não mude a ordem nem retire linhas
 - `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
+- `recintos.js`: a dieta que vai para mais de um recinto (campo `recintos`), com a lista, a conferência com o relatório do plantel e o envio direto para a bancada quando só muda o número de animais
+- `plantel.js`: lê o relatório do sistema de plantel (.xls ou .xlsx), no próprio navegador, e conta os animais por recinto a partir de uma idade mínima. O relatório não é guardado
 - `leitor.js`: lê o Banco de alimentos (.xlsm) no próprio navegador
 - `nuvem.js`: login Microsoft e troca de arquivos com a pasta de dados no OneDrive
 - Alimento que muda de nome no Banco: acrescente em `RENOMEADOS`, no `base.js`. O Banco, as dietas e as marcas com o nome antigo passam a ser lidos com o novo
@@ -21,6 +23,8 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 **O Banco de alimentos e as fichas não ficam neste repositório.** Eles ficam na pasta `Nutri SP/Sistema formulação SP` do OneDrive: o app lê o arquivo mais recente cujo nome começa com "Banco" e guarda cada dieta em um arquivo na subpasta `Dietas`. As dietas fora de uso ficam na subpasta `Dietas descontinuadas`: o botão "Tirar de uso" move o arquivo de uma pasta para a outra.
 
 **Fichas de preparo.** Ao liberar, o app grava na própria dieta o campo `ficha`, com as quantidades já calculadas (formato no começo do `ficha.js`). A bancada só vê a ficha liberada das dietas em uso; mudanças na dieta só chegam lá quando ela é liberada de novo. O que o formulador marca para preparar na véspera (`vespera`, por item em cada refeição) aparece na ficha do dia anterior, em "Adiantar para amanhã". O tablet pode usar uma conta Microsoft própria: compartilhe com ela a pasta `Dietas`, só para leitura, e cole o link no tablet na primeira vez. O link fica guardado no aparelho, nunca neste repositório.
+
+**Uma dieta em vários recintos.** O formulador marca "Esta dieta vai para mais de um recinto". A dieta é calculada para 1 animal, sem arredondar, e guarda `recintos: [{ r, n, obs, z }]` (nome, número de animais, observação e nome no relatório), com `animais: 1` e `recinto` vazio. `plantel` guarda a espécie, a idade mínima e a data do último relatório; `porAnimal`, na refeição, é uma vasilha por animal. Na ficha, cada item leva o ideal por animal (`a`) e o passo da balança (`s`), e a porção de cada recinto é calculada na hora de mostrar, sempre para cima. Por isso, quando só muda a lista de recintos, a ficha da bancada é atualizada ao salvar, sem liberar de novo, com registro no histórico e a data em `ficha.rec`. Dietas de um recinto só não têm esses campos e continuam como antes.
 
 Campos da dieta para a bancada e a ligação com o Estoque: `bancada` (uma das opções de `BANCADAS`, no `app.js`, ou vazio) e `vet` (`true` quando o animal está na Veterinária e tem prioridade no preparo).
 

@@ -7,7 +7,7 @@ const Liberacao = (() => {
     if (!D.nome) return salvar(); // pede o nome
     if (!D.bancada) { animalAberto = true; desenha(); $('[data-f="bancada"]').focus(); return toast("Escolha a bancada que prepara."); }
     const antes = D.ficha; D.ficha = { ...Ficha.monta(r), elaborada: elaboradaEm(), liberada: new Date().toISOString() };
-    if (salvar(`Ficha liberada para a bancada ${D.bancada}.`, Historico.libera(salvas().find(x => x.id === D.id), antes))) Historico.liberou(); else { if (antes) D.ficha = antes; else delete D.ficha; desenha(); }
+    if (salvar(`Ficha liberada para a bancada ${D.bancada}${D.recintos ? ": " + Recintos.resumo(D.recintos) : ""}.`, Historico.libera(salvas().find(x => x.id === D.id), antes))) Historico.liberou(); else { if (antes) D.ficha = antes; else delete D.ficha; desenha(); }
   }
   // Dieta já liberada, de antes de os volumosos virem marcados para o tratador: tira só eles da ficha que está na bancada.
   // O resto da ficha não muda, nem recebe o que foi salvo na dieta e ainda não liberado. Devolve a dieta nova, ou nada se não há o que fazer.
@@ -31,7 +31,7 @@ const Liberacao = (() => {
     const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D), trat = D.itens.filter(i => i.inc > 0 && i.tratador).map(Manejo.nomeItem), kNovo = "liberar " + f?.liberada;
     const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
     return el("section", { cls: "card ficha4" + (novo && !jaViu(kNovo) ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
-      el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "Ainda não liberada para a bancada."),
+      el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.${f.rec ? ` Recintos atualizados em ${Ficha.data(f.rec.em)}.` : ""}` : "Ainda não liberada para a bancada."),
       trat.length ? el("div", { cls: "situ" }, agora.refeicoes.length ? "Fora da ficha, direto pelo tratador: " + trat.join(", ") + "." : "Tudo é oferecido direto pelo tratador: a cozinha não recebe ficha desta dieta.") : null,
       D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? linhaPende(kNovo, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? linhaPende("pontos", `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? linhaPende(chaveCadastro(D), faltaTexto(falta)) : null) : null,
       !D.fora && (!f || novo) ? Historico.campoMotivo() : null,
