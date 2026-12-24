@@ -105,7 +105,7 @@ const Historico = (() => {
   // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
   function registros(d) {
     const alt = r => ({ ...r, alt: d.alt?.[r.id]?.at(-1) });
-    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, titulo: r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
+    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, direto: r.direto, titulo: r.direto === "setor" ? "Setor de entrega, direto para a bancada" : r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
     let ult = ""; const velhos = (antigos().registros?.[d.id] || []).map(([data, texto], k) => { if (VALIDA.test(data)) ult = data; return { ordem: ult, k, ...alt({ id: "a" + k, quando: dia(data), duvida: !VALIDA.test(data), texto, antigo: true }) }; });
     return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k)];
   }
@@ -122,7 +122,7 @@ const Historico = (() => {
       el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "regNao", checked: editando.nao, onchange: e => editando.nao = e.target.checked }), "Esta mudança não valeu na prática"),
       el("div", { cls: "botoes" }, el("button", { cls: "btn pri", "data-f": "regSalva", onclick: () => altera(r, editando.texto.trim(), editando.nao) }, "Salvar alteração"), el("button", { cls: "btn", onclick: () => { editando = null; desenha(); } }, "Cancelar")));
     return el("div", { cls: "reg" + (a?.naoValeu ? " nao" : "") },
-      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? (r.titulo.startsWith("Recintos") ? "Por " : "Liberada por ") + r.por : ""),
+      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? (r.direto ? "Por " : "Liberada por ") + r.por : ""),
         podeAlterar() ? el("button", { cls: "lnk", "data-f": "reg" + r.id, "aria-label": "Alterar o registro de " + r.quando, onclick: () => { editando = { id: r.id, texto, nao: !!a?.naoValeu }; desenha(); $('[data-f="regTexto"]').focus({ preventScroll: true }); } }, "Alterar") : null),
       a?.naoValeu ? el("span", { cls: "selo" }, "Não valeu na prática") : null, r.titulo ? el("div", { cls: "regTit" }, r.titulo) : null,
       el("div", { cls: "regTxt" }, linhas(texto)), r.motivo ? el("div", {}, el("b", {}, "Motivo: "), r.motivo) : null,

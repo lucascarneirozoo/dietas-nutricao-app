@@ -15,6 +15,8 @@ const Recintos = (() => {
   const mesmo = (a, b) => limpa((a || "").trim()) === limpa((b || "").trim());
   const setores = d => d.recintos ? Ficha.setores(d) : d.setor ? [d.setor] : [];
   const semSetor = d => d.recintos?.length ? d.recintos.some(x => !(x.setor || d.setor)) : !d.setor;
+  // Setores escritos na dieta que não estão na lista das Configurações.
+  const deFora = d => setores(d).filter(s => !Ajustes.oficial(s)), foraDaLista = d => deFora(d).length > 0;
   const falta = d => d.recintos ? !validos(d.recintos).length || d.recintos.some(x => !x.r) : !d.recinto;
 
   /* ---------- o que mudou na lista ---------- */
@@ -57,26 +59,27 @@ const Recintos = (() => {
     if (!sim) toast("A dieta voltou a ser de um recinto só: " + (D.recinto || "sem nome") + ".", () => { if (D.id === id) mudou(() => { [D.recintos, D.recinto, D.animais, D.refeicoes, D.plantel, D.setor] = JSON.parse(antes).map(x => x ?? undefined); if (!D.plantel) delete D.plantel; }); });
   }
   const marca = () => el("label", { cls: "chk varios larga" + (D.recintos ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "varios", checked: !!D.recintos, onchange: e => liga(e.target.checked) }), "Esta dieta vai para mais de um recinto");
-  // Os setores já escritos, para escolher em vez de digitar, e o de um recinto que já está na lista de outra dieta (só se todas concordam).
-  const escritos = () => { const m = new Map(); [D, ...salvas()].forEach(d => [d.setor, ...(d.recintos || []).map(x => x.setor)].forEach(s => { if (s && !m.has(limpa(s.trim()))) m.set(limpa(s.trim()), s.trim()); })); return [...m.values()].sort((a, b) => a.localeCompare(b, "pt", { numeric: true })); };
+  // As opções de setor: as da lista e, se for o caso, o que está escrito e não está nela.
+  const opcoes = (s, vazio) => { const o = Ajustes.oficial(s), l = Ajustes.setores(); return [...(s ? [] : [["", vazio, true]]), ...(s && !o ? [[s, s + " (fora da lista)", true]] : []), ...l.map(x => [x, x, x === o])]; };
+  // O setor de um recinto que já está na lista de outra dieta (só se todas concordam).
   function lembra(r) {
     const c = Plantel.chave(r || ""), l = c ? salvas().filter(d => d.recintos && d.id !== D.id && !d.fora).flatMap(d => d.recintos.filter(x => Plantel.chave(x.r) === c).map(x => x.setor || d.setor)).filter(Boolean) : [];
-    return l.length && l.every(s => mesmo(s, l[0])) && !mesmo(l[0], D.setor) ? l[0] : "";
+    return l.length && l.every(s => mesmo(s, l[0])) && !mesmo(l[0], D.setor) ? Ajustes.oficial(l[0]) : "";
   }
-  function poeSetor(x, v) { const s = v.trim(); if (!s || mesmo(s, D.setor)) delete x.setor; else x.setor = escritos().find(y => mesmo(y, s)) || s; }
+  function poeSetor(x, s) { if (!s || mesmo(s, D.setor)) delete x.setor; else x.setor = s; }
   const notas = new Map(); // observações que o formulador abriu ou escondeu: "id da dieta|k" → aberta. Sem escolha, a preenchida aparece.
   function quadro() {
     const l = D.recintos, rep = l.filter((x, k) => x.r && l.findIndex(y => Plantel.chave(y.r) === Plantel.chave(x.r)) !== k);
     const inp = el("input", { type: "file", accept: ".xls,.xlsx", cls: "hidden", "aria-label": "Relatório do plantel", onchange: e => abreRelatorio(e.target.files[0]) });
     const linha = (x, k) => { const qual = D.id + "|" + k, nota = notas.get(qual) ?? !!x.obs, n = x.r || "recinto " + (k + 1);
       return el("div", { cls: "recinto" }, el("input", { cls: "sel" + (x.r ? "" : " falta"), "data-f": "rec" + k, "aria-label": "Nome do recinto " + (k + 1), placeholder: "Recinto", autocomplete: "off", value: x.r, onchange: e => mudou(() => { x.r = e.target.value.trim(); if (!x.setor && lembra(x.r)) x.setor = lembra(x.r); }) }),
-        el("input", { cls: "sel set" + (x.setor || D.setor ? x.setor ? "" : " igual" : " falta"), "data-f": "recset" + k, "aria-label": "Setor de " + n, placeholder: "Setor", list: "setores", autocomplete: "off", value: x.setor || D.setor || "", onfocus: e => e.target.select(), onchange: e => { const v = e.target.value; e.target.value = v.trim() || D.setor || ""; mudou(() => poeSetor(x, v)); } }),
+        el("select", { cls: "sel set" + (!Ajustes.oficial(x.setor || D.setor) ? " falta" : x.setor ? "" : " igual"), "data-f": "recset" + k, "aria-label": "Setor de " + n, onchange: e => mudou(() => poeSetor(x, e.target.value)) }, opcoes(x.setor || D.setor, "Setor").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))),
         el("input", { cls: "sel num", "data-f": "recn" + k, "aria-label": "Quantos animais em " + n, inputmode: "numeric", autocomplete: "off", value: x.n, onfocus: e => e.target.select(), onchange: e => mudou(() => x.n = Math.max(1, Math.round(lerNum(e.target.value)))) }),
         el("button", { cls: "lnk" + (x.obs && !nota ? " tem" : ""), "data-f": "recnota" + k, "aria-expanded": String(nota), "aria-label": (nota ? "Esconder a observação de " : "Observação para ") + n, onclick: () => { notas.set(qual, !nota); desenha(); if (!nota) $(`[data-f="recobs${k}"]`).focus(); } }, nota ? "Esconder" : x.obs ? "Obs. ✓" : "Obs."),
         el("button", { cls: "x", "aria-label": "Tirar " + n, onclick: () => { const tirado = x, id = D.id; notas.clear(); mudou(() => l.splice(k, 1)); toast(`${n}: fora da lista.`, () => { if (D.id === id) { notas.clear(); mudou(() => D.recintos.splice(k, 0, tirado)); } }); } }, "✕"),
         nota ? el("input", { cls: "sel nota", "data-f": "recobs" + k, "aria-label": "Observação só para " + n, placeholder: "Observação só para este recinto", autocomplete: "off", value: x.obs || "", onchange: e => { notas.delete(qual); mudou(() => { if (e.target.value.trim()) x.obs = e.target.value.trim(); else delete x.obs; }); } }) : null); };
     const rot = () => el("div", { cls: "recinto rot", "aria-hidden": "true" }, ["Recinto", "Setor", "Animais"].map(t => el("span", {}, t)));
-    return el("div", { cls: "recintos larga" }, el("datalist", { id: "setores" }, escritos().map(s => el("option", { value: s }))), el("div", { cls: "recTopo" }, el("b", {}, l.length ? resumo(l) : "Nenhum recinto na lista"), D.plantel?.em ? el("span", { cls: "muted" }, "Relatório de " + Ficha.data(D.plantel.em)) : null),
+    return el("div", { cls: "recintos larga" }, el("div", { cls: "recTopo" }, el("b", {}, l.length ? resumo(l) : "Nenhum recinto na lista"), D.plantel?.em ? el("span", { cls: "muted" }, "Relatório de " + Ficha.data(D.plantel.em)) : null),
       l.length ? el("div", { cls: "recLista" }, rot(), l.length > 1 ? rot() : null, l.map(linha)) : null,
       rep.length ? el("div", { cls: "selo" }, "Repetido na lista: " + rep.map(x => x.r).join(", ")) : null,
       el("div", { cls: "recBotoes" }, el("button", { cls: "btn", "data-f": "maisRec", onclick: () => { mudou(() => l.push({ r: "", n: 1 })); setTimeout(() => $(`[data-f="rec${l.length - 1}"]`)?.focus(), 30); } }, "+ Recinto"), inp, el("button", { cls: "btn", "data-f": "relatorio", onclick: () => inp.click() }, "Preencher com o relatório")));
@@ -139,5 +142,5 @@ const Recintos = (() => {
     mostra(); janela("Conferir os recintos", null, corpo);
   }
   const curto = l => l.length > 3 ? l.slice(0, 2).join("; ") + ` e mais ${l.length - 2}` : l.join("; ");
-  return { nAnimais, total, resumo, onde, nomes, setores, semSetor, falta, diferenca, daFicha, direto, curto, marca, quadro, confere };
+  return { nAnimais, total, resumo, onde, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, daFicha, direto, curto, marca, quadro, confere };
 })();
