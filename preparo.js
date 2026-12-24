@@ -131,7 +131,7 @@ function desenha() {
   $("#onde").replaceChildren(b && tem ? b : "Fichas de preparo", ...(b && tem ? [el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`)] : []));
   $("#conta").textContent = lista.length ? falta ? `falta${falta > 1 ? "m" : ""} ${falta}` : urg.length ? "" : "tudo pronto" : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou(), mud = lista.filter(mudou);
-  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
+  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
   if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
@@ -243,9 +243,13 @@ function menu() {
   const d = $("#dlg"), fecha = f => () => { d.close(); f && f(); }, c = cofre(), es = Nuvem.estado(), dias = o => el("button", { cls: "btn", "aria-pressed": String(!!P.amanha === o), onclick: fecha(() => troca({ amanha: o })) }, o ? "Amanhã" : "Hoje");
   d.className = ""; d.replaceChildren(Versao.nova ? el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: Versao.aplica }, "Versão nova do app: Atualizar")) : "", el("div", { cls: "linha" }, dias(false), dias(true), el("button", { cls: "btn", onclick: fecha(() => troca({ bancada: null })) }, "Trocar bancada")),
     el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(Impressao.abre) }, "Imprimir"), el("button", { cls: "btn", onclick: fecha() }, "Fechar")),
-    window.EXEMPLO_FICHAS ? "" : el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta"), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
+    window.EXEMPLO_FICHAS ? "" : el("div", { cls: "linha" }, el("button", { cls: "btn", style: "flex:none", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta"), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
+  // Só quem cuida das dietas sabe se foram apagadas mesmo; por isso fica aqui, e com pergunta.
+  const s = !window.EXEMPLO_FICHAS && Nuvem.sumico();
+  if (s) d.append(el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: () => { if (confirm(`Tirar deste aparelho as ${s.n} fichas que sumiram da pasta? Só faça isso se o responsável pelas dietas confirmou.`)) { tirar = true; d.close(); Nuvem.sincronizar(); } } }, `Tirar as ${s.n} fichas que sumiram`)));
   d.showModal();
 }
+let tirar = false; // vale para uma atualização só
 $("#bMenu").onclick = menu;
 
 /* ---------- atualização e tela acesa ---------- */
@@ -256,8 +260,8 @@ function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { poe({ hoj
 const ponte = {
   aoMudar: () => { const c = JSON.stringify([Nuvem.estado(), Nuvem.conectado(), Nuvem.disponivel()]); if (c !== ponte.ja) { ponte.ja = c; if (!todas().length || Nuvem.estado().t !== "Atualizando…") desenha(); } },
   fichas: {
-    link: () => P.link || "", guardadas: () => cofre().f,
-    recebe(f) { const c = { lida: new Date().toISOString(), f }; memoria = guarda.por("fichas", c) ? null : c; desenha(); Impressao.refaz(); },
+    link: () => P.link || "", guardadas: () => cofre().f, podeTirar: () => tirar,
+    recebe(f) { tirar = false; const c = { lida: new Date().toISOString(), f }; memoria = guarda.por("fichas", c) ? null : c; desenha(); Impressao.refaz(); },
     // O login vence. Renova sozinho, no máximo uma vez a cada 6 horas; se não der, as fichas guardadas continuam na tela.
     expirou(conta) { if (Date.now() - (P.renovou || 0) > 216e5) { poe({ renovou: Date.now() }); Nuvem.entrar(conta); } }
   }

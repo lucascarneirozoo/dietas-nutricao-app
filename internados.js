@@ -286,5 +286,6 @@ const Internados = (() => {
     return [saem && sub?.s && `${saem > 1 ? saem + " internados" : "1 internado"} na Veterinária: a bancada ${sub.ficha ? `recebe para ${nA(sub.ficha.animais)}` : "não recebe esta ficha"} até a alta.`, usam && `Usada na Veterinária por ${usam > 1 ? usam + " internados" : "1 internado"}.`].filter(Boolean).join(" ");
   }
   const resumo = () => { const i = ler(); return i.nova ? `Ficha de ${dataTxt(i.nova.dia)} ainda não foi para a bancada` : i.ficha ? `Última ficha: ${dataTxt(i.ficha.dia)}, ${nA(i.ficha.animais.reduce((s, a) => s + a.n, 0))}` : "Enviar a ficha diária da Veterinária"; };
-  return { ID, tela, resumo, naDieta, refaz, saiu, lerFicha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  const reenvia = () => { if (ler().ficha) guarda.por(ID, { ...ler(), pend: true }); }; // o arquivo sumiu da pasta
+  return { ID, reenvia, tela, resumo, naDieta, refaz, saiu, lerFicha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

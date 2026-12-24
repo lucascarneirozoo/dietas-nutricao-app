@@ -66,6 +66,7 @@ const Ajustes = (() => {
     janela("Configurações", null, corpo(op("Setores de entrega", `${setores().length} setores. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
       op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
+      op("Cópia de segurança", Copia.resumo(), () => Copia.tela()),
       op("Banco de alimentos", `Trocar o arquivo. Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp));
   }
   let mudando = null; // o setor com o nome aberto para alterar

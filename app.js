@@ -482,7 +482,7 @@ function verLista(busca = "") {
     el("small", { cls: "onde" }, [Recintos.onde(x) || x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
     el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
     el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
-    el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
+    el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
     apagaDieta(x); verLista(q.value); Nuvem.sincronizar();
   };
@@ -505,12 +505,12 @@ function mostraNuvem() {
   const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
-  b.title = Nuvem.quem(); if (!DB) desenha();
+  b.title = Nuvem.quem(); Copia.faixa(); if (!DB) desenha();
 }
-$("#bNuvem").onclick = () => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
+$("#bNuvem").onclick = () => Nuvem.sumico() ? Copia.telaSumico() : Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
 const trocaNaLista = (id, f) => guarda.por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
 const ponte = {
-  aoMudar: mostraNuvem, aviso: toast, lista: salvas,
+  aoMudar: mostraNuvem, aviso: toast, lista: salvas, copia: Copia,
   bancoTag: () => DB?.tag,
   async trocaBanco(buf, nome, tag) { const b = await Leitor.lerBanco(buf); b.arquivo = nome; b.tag = tag; const tinha = !!DB; prepara(b); if (!guarda.por("banco", b)) toast("O Banco não coube na memória deste navegador: será baixado de novo a cada abertura."); else if (tinha) toast("Banco atualizado pela pasta."); pedeDesenho(); },
   apagadas: () => guarda.ler("apagadas", {}),

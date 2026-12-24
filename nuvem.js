@@ -1,14 +1,15 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
 // O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json".
+// Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
 // Os animais internados ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
-  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json";
+  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
-  let pca = null, conta = null, rodando = false, denovo = false, estado = { t: "" }, avisa = () => {}, app = null;
+  let pca = null, conta = null, rodando = false, denovo = false, estado = { t: "" }, avisa = () => {}, app = null, sumico = null, pedida = null, tentou = 0;
   const muda = (t, erro) => { estado = { t, erro: !!erro }; avisa(); };
 
   async function iniciar(a) {
@@ -77,6 +78,59 @@ const Nuvem = (() => {
     if (m.pend()) denovo = true;
   }
 
+  /* ---------- dietas que sumiram da pasta ---------- */
+  // Apagar algumas é normal. Muitas de uma vez, ou a pasta inteira, costuma ser pasta renomeada, movida ou apagada sem querer.
+  const muitas = (n, total) => n >= 10 || n >= 3 && n >= total / 5;
+  async function procuraSumico(tok, drive, dentro, la) {
+    const daqui = app.lista().filter(x => x.od), ids = daqui.filter(x => !la[x.id]).map(x => x.id);
+    const fora = [false, true].find(f => !dentro.some(i => i.folder && i.name === (f ? SUBFORA : SUBPASTA)) && daqui.some(x => !!x.fora === f && !la[x.id]));
+    if (fora === undefined) return muitas(ids.length, daqui.length) ? { ids } : null;
+    let achada = null; const id = guarda.ler("pastas", {})[fora];
+    if (id) try { const i = await graph(tok, `/drives/${drive}/items/${id}`); if (!i.deleted) achada = { id, nome: i.name, onde: decodeURIComponent(i.parentReference?.path?.split("root:")[1] || "").slice(1) }; } catch (e) { if (e.status !== 404) throw e; }
+    return { ids, pasta: fora ? SUBFORA : SUBPASTA, achada };
+  }
+  async function voltaPasta() {
+    const s = sumico; if (!s?.achada) return;
+    try { const tok = await token(), raiz = await graph(tok, `/me/drive/root:/${cam(PASTA)}`); await graph(tok, `/drives/${raiz.parentReference.driveId}/items/${s.achada.id}`, json("PATCH", { name: s.pasta, parentReference: { id: raiz.id } })); }
+    catch (e) { console.warn(e); return app.aviso("Não consegui pôr a pasta de volta. Arrume no OneDrive e toque em “Já arrumei”."); }
+    return sincronizar();
+  }
+
+  /* ---------- cópia de segurança ---------- */
+  const token = async () => (await pca.acquireTokenSilent({ scopes: ESCOPOS, account: conta })).accessToken;
+  const diaDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const novaPasta = (tok, drive, pai, nome) => graph(tok, `/drives/${drive}/items/${pai}/children`, json("POST", { name: nome, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
+  // As cópias que existem, da mais nova para a mais velha. A que ficou pela metade tem outro nome e não conta.
+  async function listaCopias(tok, drive, raiz) {
+    const pai = (await filhos(tok, drive, raiz.parentReference.id)).find(i => i.folder && i.name === PASTA_COPIAS), tudo = pai ? (await filhos(tok, drive, pai.id)).filter(i => i.folder) : [];
+    return { pai, prontas: tudo.filter(i => /^\d{4}-\d\d-\d\d$/.test(i.name)).sort((a, b) => b.name.localeCompare(a.name)), metade: tudo.filter(i => /^\d{4}-\d\d-\d\d \(incompleta\)$/.test(i.name)) };
+  }
+  // Uma por semana, ou quando a pessoa pede. Só depois de tudo sincronizado, com o que está neste aparelho igual ao que está na pasta.
+  async function copia(tok, drive, raiz) {
+    const limite = diaDe(new Date(Date.now() - 6 * 864e5)), nova = d => d && d >= limite && d <= diaDe(new Date());
+    if (!app.lista().length || !pedida && (nova(app.copia.ultima()) || Date.now() - tentou < 36e5)) return;
+    tentou = Date.now(); const { pai, prontas, metade } = await listaCopias(tok, drive, raiz);
+    if (!pedida && nova(prontas[0]?.name)) return app.copia.anota(prontas[0].name);
+    muda("Fazendo a cópia de segurança…");
+    const apaga = i => graph(tok, `/drives/${drive}/items/${i.id}`, { method: "DELETE" }), dia = diaDe(new Date()), poe = (nome, corpo) => graph(tok, `/drives/${drive}/items/${dir.id}:/${encodeURIComponent(nome)}:/content`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: corpo });
+    for (const i of metade) await apaga(i);
+    const casa = pai || await novaPasta(tok, drive, raiz.parentReference.id, PASTA_COPIAS), dir = await novaPasta(tok, drive, casa.id, dia + " (incompleta)");
+    await poe("Dietas.json", app.copia.conteudo());
+    for (const i of (await filhos(tok, drive, raiz.id)).filter(i => i.file && /\.json$|^banco.*\.xls[mx]$/i.test(i.name))) await poe(i.name, await (await baixa(tok, drive, i)).blob());
+    for (const i of prontas.filter(i => i.name === dia)) await apaga(i);
+    await graph(tok, `/drives/${drive}/items/${dir.id}`, json("PATCH", { name: dia })); app.copia.anota(dia);
+    for (const i of prontas.filter(i => i.name !== dia).slice(COPIAS - 1)) await apaga(i);
+    return true;
+  }
+  const raizDe = async tok => graph(tok, `/me/drive/root:/${cam(PASTA)}`);
+  async function copias() { const tok = await token(), raiz = await raizDe(tok); return (await listaCopias(tok, raiz.parentReference.driveId, raiz)).prontas.map(i => ({ id: i.id, data: i.name })); }
+  async function leCopia(id) {
+    const tok = await token(), drive = (await raizDe(tok)).parentReference.driveId, i = (await filhos(tok, drive, id)).find(x => x.file && x.name === "Dietas.json");
+    if (!i) throw new Error("sem Dietas.json"); return (await baixa(tok, drive, i)).json();
+  }
+  // Responde se a cópia ficou pronta.
+  function fazCopia() { if (!conta || !navigator.onLine || pedida) return Promise.resolve(false); return new Promise(r => { pedida = r; sincronizar(); }); }
+
   /* Fichas de preparo: só leitura. Traz a ficha liberada de cada dieta em uso e baixa só o que mudou. */
   const idLink = u => "u!" + btoa(unescape(encodeURIComponent(u))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
   async function pastaDietas(tok, link) {
@@ -102,7 +156,10 @@ const Nuvem = (() => {
         try { const j = await r.json(); if (id === "internados") vet = { fichas: j.fichas || [], subs: j.subs || {} }; else ficha = j.ficha || null; } catch { console.warn("arquivo ignorado", i.name); if (tinha[id]) { novas[id] = tinha[id]; return; } }
         novas[id] = { tag: i.cTag, ficha, ...(vet && { vet }) };
       }));
-      app.fichas.recebe(novas); muda("Atualizado");
+      // Sumiu mais da metade das fichas: é a pasta que mudou, e não as dietas. As daqui continuam valendo até alguém confirmar no Menu.
+      const some = Object.keys(tinha).filter(id => !novas[id]), eram = Object.keys(tinha).filter(id => tinha[id].ficha), n = eram.filter(id => !novas[id]).length, segura = n >= 3 && n > eram.length / 2 && !app.fichas.podeTirar();
+      if (segura) some.forEach(id => novas[id] = tinha[id]);
+      sumico = segura ? { n } : null; app.fichas.recebe(novas); muda(segura ? "Fichas sumiram da pasta" : "Atualizado", segura);
     } catch (e) { console.warn(e); muda("Não consegui atualizar", true); }
     finally { rodando = false; avisa(); }
   }
@@ -127,11 +184,15 @@ const Nuvem = (() => {
         catch (e) { console.warn(e); app.aviso("Não consegui ler o Banco da pasta. O app segue com o que já tinha."); }
       }
 
-      const pastas = {}; // a pasta diz se a dieta está em uso
-      const pasta = async fora => pastas[fora] ||= dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)) || await graph(tok, `/drives/${drive}/items/${raiz.id}/children`, json("POST", { name: fora ? SUBFORA : SUBPASTA, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }));
+      const pastas = {}, achaPasta = fora => dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)); // a pasta diz se a dieta está em uso
+      const pasta = async fora => pastas[fora] ||= achaPasta(fora) || await novaPasta(tok, drive, raiz.id, fora ? SUBFORA : SUBPASTA);
       const la = {};
-      for (const fora of [true, false]) (await filhos(tok, drive, (await pasta(fora)).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; }); // nas duas pastas, vale a em uso
+      for (const fora of [true, false]) if (achaPasta(fora)) (await filhos(tok, drive, achaPasta(fora).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; }); // nas duas pastas, vale a em uso
       const inter = la[app.internados.ID]; delete la[app.internados.ID]; // não é uma dieta
+
+      sumico = await procuraSumico(tok, drive, dentro, la);
+      if (sumico) return muda("Dietas sumiram da pasta", true);
+      guarda.por("pastas", { false: (await pasta(false)).id, true: (await pasta(true)).id });
 
       // 1. o que foi apagado aqui (vai para a lixeira do OneDrive), se ninguém mudou lá depois
       for (const [id, tag] of Object.entries(app.apagadas())) {
@@ -170,9 +231,11 @@ const Nuvem = (() => {
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
+      if (!denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
+        catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
     } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
-    finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } }
+    finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } else if (pedida) { pedida(false); pedida = null; } }
   }
-  return { iniciar, entrar, sincronizar, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
+  return { iniciar, entrar, sincronizar, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
 })();
