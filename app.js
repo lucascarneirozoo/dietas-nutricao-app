@@ -89,9 +89,10 @@ function comoSalva(s) {
   const alvo = composicao(s, comDieta(s, calcula)), igual = x => composicao(x, comDieta(x, calcula)) === alvo;
   const junta = comGrade => structuredClone(s.itens).map(i => { const m = D.itens.find(o => o.alimento === i.alimento); poe(m, i, comGrade ? [...DO_PREPARO, "grade"] : D.refeicoes.length >= s.refeicoes.length ? DO_PREPARO : ["corte"]); return i; });
   const com = d.refeicoes.concat(s.refeicoes).some(o => o.diretos), mesmas = D.refeicoes.length === s.refeicoes.length && (!com || D.refeicoes.every((o, k) => (o.tipo || "") === (s.refeicoes[k].tipo || "")));
-  if (mesmas && com) d.refeicoes.forEach((o, k) => { delete o.diretos; poe(s.refeicoes[k], o, ["diretos"]); }); // a quantidade digitada é da composição
+  const par = com ? Historico.pares(s.refeicoes, D.refeicoes).par : [], casam = D.refeicoes.length === s.refeicoes.length && par.every(z => z != null); // refeições trocadas de lugar continuam sendo as mesmas
+  if (casam && com) par.forEach((z, k) => { const o = d.refeicoes[z]; delete o.diretos; poe(s.refeicoes[k], o, ["diretos"]); }); // a quantidade digitada é da composição
   // Primeiro, com os dias e as refeições de agora. Se a conta não fechar com a salva, eles voltam também.
-  d.itens = junta(true); if (mesmas && s.itens.every(i => D.itens.some(o => o.alimento === i.alimento)) && igual(d)) return d;
+  d.itens = junta(true); if (casam && s.itens.every(i => D.itens.some(o => o.alimento === i.alimento)) && igual(d)) return d;
   d.itens = junta(false); d.refeicoes = structuredClone(s.refeicoes); if (mesmas) d.refeicoes.forEach((o, k) => poe(D.refeicoes[k], o, DOS_HORARIOS));
   return Manejo.normaliza(d);
 }
