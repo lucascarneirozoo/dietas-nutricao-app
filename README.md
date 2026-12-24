@@ -32,3 +32,5 @@ Campos da dieta para a bancada e a ligação com o Estoque: `bancada` (uma das o
 O login usa o mesmo registro do app de Estoque no Entra. O endereço `https://lucascarneirozoo.github.io/dietas-nutricao-app/` precisa estar na lista de URIs de redirecionamento (plataforma SPA) desse registro.
 
 Regra do setor: na dúvida, errar para mais. As quantidades são sempre arredondadas para cima.
+
+**Versão nova.** Ao publicar, mude o número em `sw.js`. O app aberto guarda a versão nova e mostra "Versão nova do app: Atualizar" (`Versao`, em `base.js`). Com uma ficha de preparo aberta, fica só um ponto no Menu. O tablet que passa a noite ligado se atualiza sozinho na virada do dia.
