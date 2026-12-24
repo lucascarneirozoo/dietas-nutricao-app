@@ -21,7 +21,7 @@ const Ficha = (() => {
   const plano = x => limpa(x).replace(/[^a-z0-9]+/g, " ").trim();
   const titulo = f => {
     const n = f.nome.normalize("NFC"), t = (f.vet && n.replace(/\s*\(Veterin[áa]ria\)$/i, "")) || n, e = f.comum ? f.comum.split(",") : [];
-    return { t, s: e.length > 2 ? e.length + " espécies" : e.length && !plano(t).startsWith(plano(f.comum)) ? f.comum : "" };
+    return { t: f.parte ? `${t} · ${f.setor || "Sem setor"}` : t, s: e.length > 2 ? e.length + " espécies" : e.length && !plano(t).startsWith(plano(f.comum)) ? f.comum : "" };
   };
 
   // Monta a ficha da dieta aberta (D) com o resultado do cálculo.
@@ -42,10 +42,15 @@ const Ficha = (() => {
   // Setor: onde a cozinha deixa a dieta para os tratadores. Os da ficha, na ordem do nome, e os recintos de cada um.
   const setorDe = (f, x) => (x.setor || f.setor || "").trim();
   const setores = f => { const m = new Map(); (f.recintos || [{}]).forEach(x => { const s = setorDe(f, x); if (s && !m.has(limpa(s))) m.set(limpa(s), s); }); return [...m.values()].sort((a, b) => a.localeCompare(b, "pt", { numeric: true })); };
-  function porSetor(f, recs = f.recintos) {
-    const l = setores(f), da = s => recs.filter(x => limpa(setorDe(f, x)) === limpa(s));
-    if (l.length < 2) return [{ s: "", recs }];
-    return [...l.map(s => ({ s, recs: da(s) })), { s: "Sem setor", recs: da("") }].filter(x => x.recs.length);
+  // Os recintos de cada setor: [{ s, recs }]. Quem não tem setor fica por último, com s vazio.
+  const porSetor = f => [...setores(f), ""].map(s => ({ s, recs: f.recintos.filter(x => limpa(setorDe(f, x)) === limpa(s)) })).filter(x => x.recs.length);
+  /* Na bancada e no papel, a dieta que vai para mais de um setor vira uma ficha por setor, com as porções e os recintos dele. Cada uma é marcada, procurada e impressa à parte.
+     dieta: o id da dieta, igual em todas; parte: { k, de, setor (o da dieta, que decide a vez dela na ordem do dia) }. rec.s: a última mudança na lista de cada setor, para as outras não voltarem a faltar. */
+  function separa(f) {
+    const l = f.recintos ? porSetor(f) : []; if (!l.length) return [f];
+    const recs = p => p.recs.map(({ setor, ...x }) => x); if (l.length < 2) return [{ ...f, setor: l[0].s, recintos: recs(l[0]) }];
+    return l.map((p, k) => { const { rec, ...x } = f, r = rec?.s ? rec.s[limpa(p.s)] : rec, rs = recs(p);
+      return { ...x, id: `${f.id}~${limpa(p.s).replace(/[^a-z0-9]+/g, "-")}`, dieta: f.id, parte: { k, de: l.length, setor: f.setor }, setor: p.s, recintos: rs, animais: rs.reduce((s, y) => s + y.n, 0), ...(r && { rec: r }) }; });
   }
   const vasNo = (o, n) => o.porAnimal ? n : o.vasilhas;
   const porcao = (i, o, n) => Motor.arredondaCima(i.a * n / vasNo(o, n), i.s);
@@ -97,11 +102,11 @@ const Ficha = (() => {
     const dado = (r, v) => el("div", {}, el("small", {}, r), el("b", {}, v || "–")), muitas = gs.length > 7, larg = g => muitas ? 1 : g.recs.length > 5 ? 2 : g.recs.length > 2 ? 1.4 : 1, tot = gs.reduce((x, g) => x + larg(g), 0), obs = [f.obs, ...obsRecintos(f)].filter(Boolean).join("\n");
     return el("section", { cls: "folha", style: `--l:${linhas.length > 14 ? 14 / linhas.length : 1}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
-      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recintos", f.recintos.length), dado(setores(f).length > 1 ? "Setores" : "Setor", setores(f).length > 1 ? setores(f).length : setores(f)[0]), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado("Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
+      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recintos", f.recintos.length), dado("Setor", [f.setor || "–", f.parte ? ` (${f.parte.k + 1} de ${f.parte.de})` : ""]), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado("Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta varios" }, el("table", { cls: muitas ? "muitas" : "" }, el("colgroup", {}, (muitas ? [16, 8, 6] : [19, 9, 7]).map(w => el("col", { style: `width:${w}%` })), gs.map(g => el("col", { style: `width:${(muitas ? 59 : 53) * larg(g) / tot}%` })), el("col", { style: `width:${muitas ? 11 : 12}%` })),
         el("thead", {}, el("tr", {}, el("th", { colspan: 3 }, "Porção para"), gs.map(g => el("th", {}, rotGrupo(g))), el("th")),
           regras.map(x => el("tr", { cls: "vs" }, el("td", { colspan: 3 }, "Vasilhas", regras.length > 1 ? ": " + x.os.map(curto).join(", ") : ""), gs.map(g => { const c = x.conta(g); return el("td", {}, el("b", {}, c.total), c.um > 1 ? el("small", {}, ` (${c.um} por recinto)`) : null); }), el("td"))),
-          porSetor(f).map(p => el("tr", { cls: "rs" }, el("td", { colspan: 3 }, p.s ? ["Setor ", el("b", {}, p.s)] : "Recintos"), gs.map(g => el("td", {}, g.recs.filter(x => p.recs.includes(x)).map((x, k) => [k ? ", " : "", el("span", {}, x.r + (g.n ? "" : ` (${x.n})`))]))), el("td"))),
+          el("tr", { cls: "rs" }, el("td", { colspan: 3 }, "Recintos"), gs.map(g => el("td", {}, g.recs.map((x, k) => [k ? ", " : "", el("span", {}, x.r + (g.n ? "" : ` (${x.n})`))]))), el("td")),
           el("tr", { cls: "tt" }, ["Item", "Refeição", "Dias"].map(x => el("th", {}, x)), gs.map((g, k) => k ? "" : el("th", { colspan: gs.length }, "Quantidade em cada vasilha")).filter(Boolean), el("th", {}, "Apresentação"))),
           el("tbody", {}, linhas.map(x => el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome, x.med ? el("small", { cls: "med" }, " " + uma(x)) : null), el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", nomeRef(r.o), r.ant ? V() : null])), el("td", { cls: "di" }, x.dias.length === 7 ? "todos" : x.dias.map(d => DIAS[d]).join(", ")),
             gs.map(g => { const [n, u] = quanto({ ...x, g: porcao(x, x.refs[0].o, g.n || 1) }).split(" "); return el("td", { cls: "n" }, n, el("small", {}, " " + (x.med ? "med." : u))); }), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? el("small", {}, " " + uma(x)) : null)))))),
@@ -175,7 +180,8 @@ const Ficha = (() => {
   // Primeiro as que têm preparo no dia, com as da Veterinária na frente; por último, as que são só para adiantar. Em cada grupo: hora, setor e recinto.
   function ordena(l, d) {
     const h = f => horaDoDia(f, d), v = f => h(f) || cedo(d == null ? f.refeicoes : adianta(f, d)), c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
-    return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
+    const st = f => f.parte ? f.parte.setor : f.setor, tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta, uma por setor, ficam juntas
+    return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(st(a), st(b)) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { monta, igual, versao, onde, setores, porSetor, grupos, rotGrupo, vasRegras, junta, porcao, obsRecintos, doDia, temTrabalho, trabalho, refaz, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
+  return { monta, igual, versao, onde, setores, porSetor, separa, grupos, rotGrupo, vasRegras, junta, porcao, obsRecintos, doDia, temTrabalho, trabalho, refaz, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
 })();
