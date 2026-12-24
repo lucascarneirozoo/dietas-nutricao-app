@@ -56,7 +56,7 @@ const Padroes = (() => {
   const composto = d => j(d.itens.map(i => [prod(i), +(+i.inc || 0).toFixed(3), +i.come || 100]).sort());
   const horarios = (d, so) => comDieta(d, () => j([d.refeicoes.map(o => [o.tipo || "", o.prep || "", o.oferta || ""]), d.itens.filter(i => so.has(prod(i))).map(i => [prod(i), Manejo.grade(i), (Manejo.partes(i) || []).map(v => +v.toFixed(3)), i.vespera || []]).sort()]));
   // Os alimentos em quantidade digitada, refeição por refeição.
-  const diretos = d => j(d.refeicoes.filter(o => o.tipo).map(o => (o.diretos || []).map(i => [prod(i), i.g || 0, !!i.grupo, i.dias, i.corte || "", !!i.vespera, !!i.tratador])));
+  const diretos = d => j(d.refeicoes.map((o, k) => [o, k]).filter(([o]) => o.tipo || o.diretos?.length).map(([o, k]) => [o.tipo ? "" : k, (o.diretos || []).map(i => [prod(i), i.g || 0, !!i.grupo, i.dias, i.corte || "", !!i.vespera, !!i.tratador])]));
   const poeDiretos = (de, em) => { if (de?.diretos) em.diretos = structuredClone(de.diretos); else delete em.diretos; };
   const preparo = i => j(DO_PREPARO_ITEM.map(k => i[k] || "")), vasos = o => o.porAnimal ? "a" : +o.vasilhas || 1;
   const emComum = (...l) => new Set(l[0].itens.map(prod).filter(p => l.every(d => d.itens.some(i => prod(i) === p))));
@@ -75,7 +75,7 @@ const Padroes = (() => {
     // Alimento que só existe nesta dieta não tem lugar em outro número de refeições.
     if (dias && !mesmoTanto && !comp && d.itens.some(i => !n.itens.some(y => prod(y) === prod(i)))) { dias = false; fica.push("refeições, dias e horários"); }
     const antes = d.itens, comD = i => antes.find(y => prod(y) === prod(i)), comB = i => b.itens.find(y => prod(y) === prod(i));
-    const refB = d.refeicoes, DIR = "alimentos de enriquecimento e condicionamento", dir = diretos(b) !== diretos(n) && entra(diretos(b), diretos(n), diretos(d), DIR);
+    const refB = d.refeicoes, DIR = "alimentos em quantidade fixa", dir = diretos(b) !== diretos(n) && entra(diretos(b), diretos(n), diretos(d), DIR);
     if (dir && !dias) { const { par } = Historico.pares(n.refeicoes, d.refeicoes); n.refeicoes.forEach((o, k) => { if (par[k] != null) poeDiretos(o, d.refeicoes[par[k]]); else if (o.diretos) fica.push(DIR); }); }
     if (dias) {
       const { par } = Historico.pares(b.refeicoes, n.refeicoes);

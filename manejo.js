@@ -3,7 +3,7 @@
 // Junta o que na planilha fica nas abas Energia (dias, vezes, vasilhas) e Manejo Alimentar (horários, apresentação).
 // Na refeição: prep, oferta, vasilhas (1 é uma só, para o grupo todo) e tipo ("enriquecimento" ou "condicionamento"
 // quando é preparada separada das dietas; conta na dieta como as outras).
-// diretos, só nas refeições com tipo: [{ alimento, g (gramas, como digitado; sem ele, falta preencher), grupo (true: g é para o grupo; sem ele, para cada animal), med (g ou kg), dias, corte, vespera, tratador }].
+// diretos, em qualquer refeição (sal, óleo, frutas do enriquecimento): [{ alimento, g (gramas, como digitado; sem ele, falta preencher), grupo (true: g é para o grupo; sem ele, para cada animal), med (g ou kg), dias, corte, vespera, tratador }].
 // É o que entra em quantidade fixa: soma na energia e nos nutrientes, por cima dos 100% da formulação, e não muda os outros itens. Na conta, vira um item com direto (o registro acima) e k (a refeição).
 // No item: grade [dias em cada refeição, segunda é 0], como [[0,1,2,3,4,5,6], [0,2,4]]; corte (forma de preparo);
 // vespera (posições das refeições em que o item é preparado um dia antes, como [0]; a ficha mostra na véspera, com as quantidades do dia em que é servido);
@@ -64,9 +64,9 @@ const Manejo = (() => {
   }
   const temVolumoso = d => d.itens.some(i => volumoso(i.alimento)) || !!d.ficha?.refeicoes?.some(o => o.itens.some(i => volumoso(i.nome)));
   const naVespera = (i, k) => !i.tratador && !!i.vespera?.includes(k);
-  /* ---------- quantidade digitada, em enriquecimento e condicionamento ---------- */
+  /* ---------- quantidade digitada, em qualquer refeição ---------- */
   // Os alimentos em quantidade fixa, de todas as refeições ou da k, com o jeito de um item da dieta.
-  const fixos = so => D.refeicoes.flatMap((o, k) => !o.tipo || so != null && so !== k ? [] : (o.diretos || []).map(d => ({ alimento: d.alimento, inc: 0, come: 100, corte: d.corte, precisao: passoFixo(d.g || 0), grade: D.refeicoes.map((_, z) => z === k ? d.dias : []), ...(d.vespera && { vespera: [k] }), ...(d.tratador && { tratador: true }), direto: d, k })));
+  const fixos = so => D.refeicoes.flatMap((o, k) => so != null && so !== k ? [] : (o.diretos || []).map(d => ({ alimento: d.alimento, inc: 0, come: 100, corte: d.corte, precisao: passoFixo(d.g || 0), grade: D.refeicoes.map((_, z) => z === k ? d.dias : []), ...(d.vespera && { vespera: [k] }), ...(d.tratador && { tratador: true }), direto: d, k })));
   const valeFixo = i => i.direto.g > 0 && ALIM[i.alimento];
   const passoFixo = g => Number.isInteger(g) ? 1 : .01; // o valor digitado sai como está; só a divisão entre vasilhas é arredondada, para cima
   const paraGrupo = d => !!d.grupo && !D.recintos;
@@ -77,8 +77,8 @@ const Manejo = (() => {
   // Uma dieta de n animais que passa a ser escrita por animal: a quantidade do grupo é dividida, para cima.
   const diretosPorAnimal = (d, n) => d.refeicoes.forEach(o => o.diretos?.forEach(x => { if (x.grupo && x.g > 0 && n > 1) { const g = x.g / n; x.g = Motor.arredondaCima(g, g >= 10 ? 1 : .1); } delete x.grupo; }));
   const textoDireto = d => peso(d.g, .1) + (D.recintos || +D.animais > 1 ? paraGrupo(d) ? " para o grupo" : " por animal" : "");
-  const tiposFixos = () => lista(Object.keys(TIPOS).filter(t => D.refeicoes.some(o => o.tipo === t && o.diretos?.length)));
-  const nomeInteiro = i => nomeItem(i) + (i.direto ? ` (${TIPOS[D.refeicoes[i.k].tipo].toLowerCase()})` : "");
+  const tiposFixos = () => { const tem = t => D.refeicoes.some(o => (o.tipo || "") === t && o.diretos?.length); return lista([...Object.keys(TIPOS).filter(tem), ...(tem("") ? ["quantidade fixa"] : [])]); };
+  const nomeInteiro = i => nomeItem(i) + (i.direto ? ` (${longo(i.k).toLowerCase()})` : "");
   // O nome do item nos campos da tela. O mesmo alimento pode estar na formulação e também em quantidade fixa.
   const id = i => (i.direto ? `@${i.k}` : "") + i.alimento, doId = t => fixos().find(i => id(i) === t);
   const semQtd = i => !valeFixo(i) && !jaViu("qtd " + id(i));
@@ -310,10 +310,15 @@ const Manejo = (() => {
     l.filter(x => !certas.includes(x)).forEach(x => { const d = l.find(y => y.k > x.k && y.h < x.h), a = l.find(y => y.k < x.k && y.h > x.h); r[x.k] = `Preparo ${d ? "depois" : "antes"} ${de((d || a).k)}`; });
     return r;
   }
-  // Quem só estava na refeição retirada passa para a primeira que sobrar.
+  // Quem só estava na refeição retirada passa para a primeira que sobrar. A quantidade fixa de uma refeição comum (o sal) também; a do enriquecimento sai com ele.
+  function passaDiretos(o) {
+    const n = D.refeicoes[normal()], an = +D.animais || 1, porAn = x => x.grupo ? x.g / an : x.g || 0; if (o.tipo || !o.diretos || n.tipo) return;
+    n.diretos = n.diretos || []; o.diretos.forEach(x => { const ja = n.diretos.find(y => y.alimento === x.alimento); if (!ja) return n.diretos.push(x);
+      if (!ja.grupo === !x.grupo) ja.g = (ja.g || 0) + (x.g || 0); else { ja.g = porAn(ja) + porAn(x); delete ja.grupo; } ja.dias = TODOS.filter(d => ja.dias.includes(d) || x.dias.includes(d)); });
+  }
   function tiraRefeicao(k) {
-    const nome = longo(k), gs = D.itens.map(grade);
-    muda(() => { dividindo = null; D.refeicoes = D.refeicoes.filter((_, z) => z !== k); D.itens.forEach((i, z) => { const g = gs[z], [d] = g.splice(k, 1), mudou = !g.some(q => q.length), antes = mudou && naVespera(i, k); if (mudou) g[normal()] = d; i.parte?.splice(k, 1); if (i.vespera) i.vespera = i.vespera.filter(z => z !== k).map(z => z > k ? z - 1 : z); poeGrade(i, g); if (antes) marcaVespera(i, normal(), true); }); }, nome + ": retirado do manejo.");
+    const nome = longo(k), gs = D.itens.map(grade), o = D.refeicoes[k];
+    muda(() => { dividindo = null; D.refeicoes = D.refeicoes.filter((_, z) => z !== k); passaDiretos(o); D.itens.forEach((i, z) => { const g = gs[z], [d] = g.splice(k, 1), mudou = !g.some(q => q.length), antes = mudou && naVespera(i, k); if (mudou) g[normal()] = d; i.parte?.splice(k, 1); if (i.vespera) i.vespera = i.vespera.filter(z => z !== k).map(z => z > k ? z - 1 : z); poeGrade(i, g); if (antes) marcaVespera(i, normal(), true); }); }, nome + ": retirado do manejo.");
   }
 
   /* ---------- quanto de cada item em cada refeição ---------- */
@@ -408,7 +413,7 @@ const Manejo = (() => {
           }),
           dentro.length && !so ? linhaEn("Energia da refeição", en[k], "aux") : null),
         o.tipo ? el("button", { cls: "btn incluiDir", "data-f": "inclui" + k, onclick: () => incluiDireto(k) }, "+ Incluir alimento e quantidade") : null,
-        faltam.length ? el("div", { cls: "chips poe" }, el("span", {}, o.tipo ? "Ou puxar da formulação" : "Incluir"), faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item)))) : null);
+        faltam.length || !o.tipo ? el("div", { cls: "chips poe" }, el("span", {}, o.tipo ? "Ou puxar da formulação" : "Incluir"), faltam.map(x => el("button", { "data-f": `poe${k}${x.item.alimento}`, onclick: () => marca(x.item.alimento, k, TODOS, true) }, "+ " + nomeItem(x.item))), o.tipo ? null : el("button", { cls: "fixa", "data-f": "inclui" + k, title: "Sal, óleo e outros que não dependem da formulação", onclick: () => incluiDireto(k) }, "+ Alimento em g ou kg")) : null);
     });
     visto = { id: D.id, t: novo };
     return [el("div", { cls: "rfs" }, refs), D.refeicoes.length < 10 ? el("div", { cls: "maisrf" }, [["", "Outra refeição"], ...Object.entries(TIPOS)].map(([t, n]) => el("button", { cls: "btn", "data-f": "maisRef" + t, onclick: () => mudou(() => { D.itens.forEach(i => poeGrade(i, grade(i))); D.refeicoes = [...D.refeicoes, { prep: "", oferta: "", vasilhas: 1, ...(t && { tipo: t }) }]; }) }, "+ " + n))) : null,
