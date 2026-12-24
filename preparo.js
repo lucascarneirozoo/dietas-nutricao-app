@@ -6,7 +6,11 @@ const BANCADAS = ["Aves", "Carnes", "Primatas", "Herbívoros"];
 let P = guarda.ler("preparo", {}), pag = 0, paginas = [], memoria = null;
 const poe = o => { P = { ...P, ...o }; guarda.por("preparo", P); };
 const cofre = () => memoria || window.EXEMPLO_FICHAS || guarda.ler("fichas", { f: {} });
-const inteiras = () => Object.entries(cofre().f).flatMap(([id, x]) => x.ficha ? [{ ...x.ficha, id }] : []); // uma por dieta, como vai para o papel
+// Uma por dieta, como vai para o papel, e as dos internados na Veterinária. A dieta que perdeu animais para a internação vem com a ficha já descontada (subs), se ela é da mesma versão.
+const inteiras = () => {
+  const { internados: { vet = {} } = {}, ...f } = cofre().f;
+  return [...Object.entries(f).flatMap(([id, x]) => { if (!x.ficha) return []; const s = vet.subs?.[id], y = s && s.b === Ficha.versao(x.ficha) ? s.ficha : x.ficha; return y ? [{ ...y, id }] : []; }), ...(vet.fichas || []).map(x => ({ ...x, id: "vet" + x.de }))];
+};
 const todas = () => inteiras().flatMap(Ficha.separa); // na tela, a de vários recintos vira uma por número de animais
 const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 1); return d; };
@@ -42,7 +46,7 @@ const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
   const nova = q.feito.length && recente(f), obs = [...(f.obs ? f.obs.split("\n") : []), ...Ficha.obsRecintos(f)], n = obs.length;
   return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
-    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : " Recintos mudaram hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
+    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, obs.map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";

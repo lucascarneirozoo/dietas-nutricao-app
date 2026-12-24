@@ -32,6 +32,7 @@ const Liberacao = (() => {
     const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
     return el("section", { cls: "card ficha4" + (novo && !jaViu(kNovo) ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
       el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.${f.rec ? ` ${f.rec.setor ? "Setor atualizado" : "Recintos atualizados"} em ${Ficha.data(f.rec.em)}.` : ""}` : "Ainda não liberada para a bancada."),
+      Internados.naDieta(D) ? el("div", { cls: "situ" }, Internados.naDieta(D)) : null,
       trat.length ? el("div", { cls: "situ" }, agora.refeicoes.length ? "Fora da ficha, direto pelo tratador: " + trat.join(", ") + "." : "Tudo é oferecido direto pelo tratador: a cozinha não recebe ficha desta dieta.") : null,
       D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? linhaPende(kNovo, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? linhaPende("pontos", `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? linhaPende(chaveCadastro(D), faltaTexto(falta)) : null) : null,
       !D.fora && (!f || novo) ? Historico.campoMotivo() : null,

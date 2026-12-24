@@ -61,13 +61,15 @@
     if (al.cols[0] !== "Alimento") throw new Error("O Banco mudou de formato: não achei a coluna Alimento na linha 11.");
     return { al, req, tm };
   }
-  // Primeira aba de um .xlsx, como linhas de textos e números.
-  async function primeiraAba(buf) {
+  // Abas de um .xlsx, na ordem, como linhas de textos e números. quantas: só as primeiras.
+  async function abas(buf, quantas = Infinity) {
     const ler = await abrirZip(buf), livro = xml(await ler("xl/workbook.xml")), rel = xml(await ler("xl/_rels/workbook.xml.rels")), ss = await ler("xl/sharedStrings.xml");
-    const id = livro.getElementsByTagName("sheet")[0].getAttribute("r:id"), alvo = [...rel.getElementsByTagName("Relationship")].find(r => r.getAttribute("Id") === id).getAttribute("Target");
     const textos = ss ? [...xml(ss).getElementsByTagName("si")].map(s => [...s.getElementsByTagName("t")].filter(t => t.parentNode.nodeName !== "rPh").map(t => t.textContent).join("")) : [];
-    return [...xml(await ler("xl/" + alvo.replace(/^\/?(xl\/)?/, ""))).getElementsByTagName("row")].map(r => { const l = []; for (const c of r.children) { const v = [...c.children].find(x => x.nodeName === "v"), t = c.getAttribute("t"); l[coluna(c.getAttribute("r"))] = t === "inlineStr" ? c.textContent : !v ? "" : t === "s" ? textos[+v.textContent] : t === "str" ? v.textContent : parseFloat(v.textContent); } return l; });
+    const alvo = id => [...rel.getElementsByTagName("Relationship")].find(r => r.getAttribute("Id") === id).getAttribute("Target").replace(/^\/?(xl\/)?/, "");
+    const linhas = async s => [...xml(await ler("xl/" + alvo(s.getAttribute("r:id")))).getElementsByTagName("row")].map(r => { const l = []; for (const c of r.children) { const v = [...c.children].find(x => x.nodeName === "v"), t = c.getAttribute("t"); l[coluna(c.getAttribute("r"))] = t === "inlineStr" ? c.textContent : !v ? "" : t === "s" ? textos[+v.textContent] : t === "str" ? v.textContent : parseFloat(v.textContent); } return l; });
+    return Promise.all([...livro.getElementsByTagName("sheet")].slice(0, quantas).map(linhas));
   }
+  const primeiraAba = async buf => (await abas(buf, 1))[0];
   const objetos = t => t.linhas.map(l => { const o = {}; t.cols.forEach((c, i) => { if (c) o[c] = l[i]; }); return o; });
-  raiz.Leitor = { lerBanco, objetos, primeiraAba };
+  raiz.Leitor = { lerBanco, objetos, primeiraAba, abas };
 })(window);
