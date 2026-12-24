@@ -241,7 +241,7 @@ function pedeLink(c) {
 }
 function menu() {
   const d = $("#dlg"), fecha = f => () => { d.close(); f && f(); }, c = cofre(), es = Nuvem.estado(), dias = o => el("button", { cls: "btn", "aria-pressed": String(!!P.amanha === o), onclick: fecha(() => troca({ amanha: o })) }, o ? "Amanhã" : "Hoje");
-  d.className = ""; d.replaceChildren(el("div", { cls: "linha" }, dias(false), dias(true), el("button", { cls: "btn", onclick: fecha(() => troca({ bancada: null })) }, "Trocar bancada")),
+  d.className = ""; d.replaceChildren(Versao.nova ? el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: Versao.aplica }, "Versão nova do app: Atualizar")) : "", el("div", { cls: "linha" }, dias(false), dias(true), el("button", { cls: "btn", onclick: fecha(() => troca({ bancada: null })) }, "Trocar bancada")),
     el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(Impressao.abre) }, "Imprimir"), el("button", { cls: "btn", onclick: fecha() }, "Fechar")),
     window.EXEMPLO_FICHAS ? "" : el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta"), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
   d.showModal();
@@ -266,7 +266,7 @@ viraDia(); desenha(); acorda();
 let gira; addEventListener("resize", () => { clearTimeout(gira); gira = setTimeout(desenha, 150); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acorda(); if (viraDia()) desenha(); if (!window.EXEMPLO_FICHAS) Nuvem.sincronizar(); } });
 if (!window.EXEMPLO_FICHAS) {
-  setInterval(() => { if (viraDia()) desenha(); Nuvem.sincronizar(); }, 3e5);
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active.postMessage("conferir"));
+  setInterval(() => { if (viraDia()) { if (Versao.nova) return Versao.aplica(); desenha(); } Nuvem.sincronizar(); }, 3e5);
+  Versao.inicia();
   Nuvem.iniciar(ponte);
 }
