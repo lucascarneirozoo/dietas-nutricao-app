@@ -39,20 +39,25 @@ const Ficha = (() => {
 
   /* O que a bancada pesa no dia: uma linha por alimento, uma coluna por refeição, na ordem do preparo.
      O que é adiantado aparece com a quantidade do dia seguinte (am), na mesma linha, para pesar tudo de uma vez. O que foi feito na véspera sai da conta e vai para "feito".
-     Linhas: { nome, forma, un, cels: [{ i, am } ou nada, em cada coluna] }. feito: [{ o, itens, tudo }]. */
+     Linhas: { nome, forma, un, cels: [{ i, am } ou nada, em cada coluna] }. feito: [{ o, k (a refeição na ficha), itens, tudo }]. */
   const hora = o => (o.vesp ? "0" : "1") + (o.prep || "99");
   const emOrdem = l => l.map((o, k) => ({ o, k })).sort((a, b) => hora(a.o).localeCompare(hora(b.o)) || a.k - b.k).map(x => x.o);
-  function trabalho(f, d) {
-    const hoje = i => !i.ant && i.dias.includes(d), amanha = i => i.ant && i.dias.includes((d + 1) % 7), linhas = [];
+  function quadro(f, hoje, amanha) {
+    const linhas = [];
     const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))));
     f.refeicoes.forEach(o => { const k = cols.indexOf(o); o.itens.forEach(i => {
       const am = !!amanha(i); if (!am && !hoje(i)) return;
       let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, med: i.med, cels: cols.map(() => null) });
       x.cels[k] = { i, am };
     }); });
-    const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, itens: p, tudo: p.length === l.length }] : []; });
-    return { cols, linhas, feito };
+    return { cols, linhas };
   }
+  function trabalho(f, d) {
+    const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, k: f.refeicoes.indexOf(o), itens: p, tudo: p.length === l.length }] : []; });
+    return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && i.dias.includes((d + 1) % 7)), feito };
+  }
+  // O que devia estar pronto da véspera nas refeições ks e não foi achado: a porção do próprio dia, para preparar na hora.
+  const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
   const curto = o => o.nome.replace(" refeição", "");
   /* Folha A4 em pé, para a semana toda, no desenho da planilha antiga: ao lado do alimento, em quais refeições ele entra; os horários ficam embaixo.
      Uma linha por alimento. Refeições com outra quantidade, outros dias ou outra forma ficam em outra linha, para nunca somar nem trocar porções. */
@@ -102,5 +107,5 @@ const Ficha = (() => {
     const h = f => horaDoDia(f, d), v = f => h(f) || cedo(d == null ? f.refeicoes : adianta(f, d)), c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
     return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(titulo(a).t, titulo(b).t) || c(a.nome, b.nome));
   }
-  return { monta, igual, doDia, temTrabalho, trabalho, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
+  return { monta, igual, doDia, temTrabalho, trabalho, refaz, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, uma, NOMEDIA };
 })();

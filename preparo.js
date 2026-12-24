@@ -25,12 +25,25 @@ function cabeca(f) {
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
     el("div", { cls: "dados" }, dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada))));
 }
+// "1ª inteira · 2ª, 3ª: ração": as refeições com os mesmos alimentos ficam juntas.
+function pronto(feito) {
+  const g = {}; feito.forEach(x => (g[x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", ")] ||= []).push(Ficha.curto(x.o)));
+  return Object.entries(g).map(([o, l]) => l.join(", ") + (l.length > 1 ? o.replace("inteira", "inteiras") : o)).join(" · ");
+}
+// Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
+function acha(f, feito) {
+  if (P.amanha) return null;
+  const um = feito.length === 1;
+  return el("span", { cls: "acha" }, um ? null : el("b", {}, "Não achei:"), feito.map(x => { const s = situacao(f, [x]), n = um ? "Não achei" : Ficha.curto(x.o);
+    return s === FEITA ? el("span", {}, (um ? "" : n + " ") + "preparada agora") : el("button", { "aria-pressed": String(s === FALTA), "aria-label": "Não achei: " + x.o.nome, onclick: () => { anota(f, [x.k], FALTA); urgente(f); } }, n); }));
+}
 // Dieta liberada hoje: o que consta como feito ontem pode não ter sido, ou ter saído com outra quantidade.
 const recente = f => diaTxt(new Date(f.liberada)) === diaTxt(dia());
 const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
   const nova = q.feito.length && recente(f), n = f.obs ? f.obs.split("\n").length : 0;
-  return [q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), q.feito.map(x => Ficha.curto(x.o) + (x.tudo ? " inteira" : ": " + x.itens.map(i => i.nome).join(", "))).join(" · "), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
+  return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
+    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, f.obs.split("\n").map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
@@ -43,8 +56,8 @@ function tabela(f, q, ks) {
     q.cols.some(o => o.oferta) ? el("tfoot", {}, pe("pe", "Oferta", o => o.oferta || "–")) : null), rodape(f, q));
 }
 // A linha mais folgada em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
-function encaixa(f) {
-  $("#quem").replaceChildren(cabeca(f)); const m = $("#tela"), q = Ficha.trabalho(f, nDia(dia())), n = q.cols.length, nc = innerWidth < 700 ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n, telas = [];
+function encaixa(f, q = Ficha.trabalho(f, nDia(dia()))) {
+  $("#quem").replaceChildren(cabeca(f)); if (q.agora) $("#quem h1").after(el("div", { cls: "ja" }, "PREPARAR AGORA")); const m = $("#tela"), n = q.cols.length, nc = innerWidth < 700 ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n, telas = [];
   for (let c = 0; c < Math.max(1, n); c += nc || 1) telas.push(q.cols.map((_, k) => k).slice(c, c + nc));
   pag = Math.min(pag, telas.length - 1); const fx = tabela(f, q, telas[pag]); m.replaceChildren(fx); m.scrollTop = 0;
   for (const g of LINHAS) { LINHAS.forEach(x => fx.classList.toggle(x, x === g)); if (m.scrollHeight <= m.clientHeight + 1) break; }
@@ -53,6 +66,7 @@ function encaixa(f) {
 
 /* ---------- o que já foi feito ----------
    S, no aparelho em "prontas": { m: { lista: { id: liberada } }, onde: { lista: id ou "fim" } }, uma lista por bancada, para hoje e para amanhã. Recomeça a cada dia.
+   v: { lista: { id: { l: liberada, r: { refeição: ACHEI, FALTA ou FEITA } } } }, o que devia estar pronto da véspera. P.agora: ficha com porção não achada, aberta para preparar na hora; a sequência espera por ela.
    Quem passa para a próxima termina a ficha da tela. Anterior e a Lista só mostram. P.fora: ficha aberta pela Lista, fora da ordem; ao terminar, volta para onde parou. */
 let S = guarda.ler("prontas", {});
 const qual = () => P.bancada + (P.amanha ? " amanhã" : ""), marcas = () => S.m?.[qual()] || {};
@@ -70,41 +84,62 @@ function parou() {
   const f = lista.find(x => x.id === id); return !f ? faltam()[0] : pronta(f) ? depois(f) : f;
 }
 
+const ACHEI = 1, FALTA = 2, FEITA = 3, feitas = f => Ficha.trabalho(f, nDia(dia())).feito;
+const achados = f => { const x = S.v?.[qual()]?.[f.id]; return x?.l === f.liberada ? x.r : {}; };
+function anota(f, ks, v) { const r = { ...achados(f) }; ks.forEach(k => { if (v) r[k] = v; else delete r[k]; }); guardaS({ v: { ...S.v, [qual()]: { ...S.v?.[qual()], [f.id]: { l: f.liberada, r } } } }); }
+// De várias refeições juntas: falta se alguma falta; achada só se todas foram.
+const situacao = (f, l) => { const r = achados(f), s = l.map(x => r[x.k] || 0); return s.includes(FALTA) ? FALTA : s.includes(0) ? 0 : s.includes(FEITA) ? FEITA : ACHEI; };
+const sumiu = f => P.amanha ? [] : feitas(f).filter(x => achados(f)[x.k] === FALTA).map(x => x.k);
+// As que têm porção para preparar na hora: Veterinária primeiro, depois a hora da refeição.
+const urgentes = () => { const h = f => sumiu(f).map(k => f.refeicoes[k].prep || "99").sort()[0]; return lista.filter(f => sumiu(f).length).sort((a, b) => b.vet - a.vet || h(a).localeCompare(h(b))); };
+const segue = () => { const u = urgentes()[0]; pag = 0; poe({ agora: u ? u.id : null }); desenha(); };
+
 /* ---------- tela ---------- */
 function desenha() {
   const n = nDia(dia()), b = P.bancada, m = $("#tela"), tem = todas().length > 0;
   lista = b ? doDia(b) : [];
   if (!lista.some(f => f.id === P.id)) { const p = parou(); pag = 0; poe({ id: p ? p.id : null, fora: false }); }
-  pos = lista.findIndex(f => f.id === P.id); const f = lista[pos], falta = faltam().length;
+  pos = lista.findIndex(f => f.id === P.id); const f = lista[pos], falta = faltam().length, urg = urgentes(), ja = urg.find(x => x.id === P.agora);
+  if (P.agora && !ja) poe({ agora: null });
   $("#onde").replaceChildren(b && tem ? b : "Fichas de preparo", ...(b && tem ? [el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`)] : []));
-  $("#conta").textContent = lista.length ? falta ? `falta${falta > 1 ? "m" : ""} ${falta}` : "tudo pronto" : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
-  const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && P.fora, volta = fora && parou(), mud = lista.filter(mudou);
-  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
+  $("#conta").textContent = lista.length ? falta ? `falta${falta > 1 ? "m" : ""} ${falta}` : urg.length ? "" : "tudo pronto" : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
+  const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou(), mud = lista.filter(mudou);
+  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
   if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length)))))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
   const ant = $("#bAnt"), px = $("#bProx"), nome = x => (x.vet ? "Veterinária: " : "") + chama(x); ant.disabled = !fora && !!f && !pos && !pag; ant.replaceChildren(fora ? "Voltar" : "Anterior");
+  if (ja) {
+    paginas = encaixa(ja, { ...Ficha.refaz(ja, nDia(dia()), sumiu(ja)), agora: true }); const o = urg.find(x => x !== ja);
+    ant.disabled = false; ant.replaceChildren("Voltar");
+    return px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : ["✓ Pronta", el("small", {}, o ? "e preparar agora " + nome(o) : f ? "e voltar para " + nome(f) : "e voltar")]));
+  }
   if (!f) {
-    m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, falta ? `Fim da lista: ${falta > 1 ? "faltam " + falta : "falta 1"}` : "Tudo pronto"), falta ? null : el("p", {}, `${quantas(lista.length)} da bancada ${b}.`), falta ? el("div", { cls: "resta" }, faltam().map(linha)) : null));
-    return px.replaceChildren(...(falta ? ["Fazer ›", el("small", {}, nome(faltam()[0]))] : ["Ver a lista"]));
+    m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, falta ? `Fim da lista: ${falta > 1 ? "faltam " + falta : "falta 1"}` : urg.length ? "Falta preparar o que não foi achado" : "Tudo pronto"), falta || urg.length ? null : el("p", {}, `${quantas(lista.length)} da bancada ${b}.`), falta ? el("div", { cls: "resta" }, faltam().map(linha)) : null));
+    return px.replaceChildren(...(urg.length ? ["Fazer ›", el("small", {}, nome(urg[0]))] : falta ? ["Fazer ›", el("small", {}, nome(faltam()[0]))] : ["Ver a lista"]));
   }
   paginas = encaixa(f); if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = fora ? volta : depois(f);
-  px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : fora ? ["✓ Pronta", el("small", {}, prox ? "e voltar para " + nome(prox) : "e voltar")] : prox ? ["Próxima ›", el("small", {}, nome(prox))] : ["Terminar a lista"]));
+  px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : fora ? ["✓ Pronta", el("small", {}, urg.length ? "e preparar agora " + nome(urg[0]) : prox ? "e voltar para " + nome(prox) : "e voltar")] : urg.length ? ["Próxima ›", el("small", {}, "Preparar agora: " + nome(urg[0]))] : prox ? ["Próxima ›", el("small", {}, nome(prox))] : ["Terminar a lista"]));
 }
 const quantas = n => n > 1 ? n + " fichas" : n ? "1 ficha" : "nenhuma ficha";
-function troca(o) { pag = 0; poe({ id: null, fora: false, ...o }); desenha(); }
+function troca(o) { pag = 0; poe({ id: null, fora: false, agora: null, ...o }); desenha(); }
 // Mão molhada costuma tocar duas vezes: o segundo toque logo em seguida não conta.
 let ultimo = 0; const repetido = () => { const t = Date.now(), r = t - ultimo < 450; if (!r) ultimo = t; return r; };
-function vai(f) { pag = 0; poe({ id: f ? f.id : null, fora: false }); }
+function vai(f) { pag = 0; poe({ id: f ? f.id : null, fora: false, agora: null }); }
 function anda(d) {
   if (repetido() || !lista.length || $("#dlg").open) return; acorda();
-  const f = lista[pos];
+  const f = lista[pos], ja = urgentes().find(x => x.id === P.agora);
+  if (ja) {
+    if (d > 0 && pag < paginas.length - 1) pag++; else if (d > 0) { anota(ja, sumiu(ja), FEITA); return segue(); } else if (pag) pag--; else poe({ agora: null });
+    return desenha();
+  }
   if (d > 0) {
+    if (!f && urgentes().length) return segue();
     if (!f) { const r = faltam()[0]; if (!r) return indice(); paraEm(r.id); vai(r); }
     else if (pag < paginas.length - 1) pag++;
-    else { marca(f, true); if (P.fora) vai(parou()); else { const p = depois(f); paraEm(p ? p.id : "fim"); vai(p); } }
+    else { marca(f, true); if (P.fora) vai(parou()); else { const p = depois(f); paraEm(p ? p.id : "fim"); vai(p); } if (urgentes().length) return segue(); }
   } else if (pag) pag--; else if (P.fora) vai(parou()); else if (!f) vai(lista[lista.length - 1]); else if (pos) vai(lista[pos - 1]); else return;
   desenha();
 }
@@ -117,9 +152,9 @@ addEventListener("keydown", e => {
 /* ---------- lista do dia ---------- */
 // Abrir pela lista não tira a sequência do lugar, a não ser que ela já tenha acabado.
 function abre(f) {
-  const p = parou(); $("#dlg").close(); pag = 0;
+  const p = parou(); novas = false; $("#dlg").close(); pag = 0;
   if (!p && !pronta(f)) paraEm(f.id);
-  poe({ id: f.id, fora: p ? p !== f : pronta(f) }); desenha();
+  poe({ id: f.id, fora: p ? p !== f : pronta(f), agora: null }); desenha();
 }
 function linha(f) {
   const p = parou(), aqui = p === f, ok = pronta(f), h = horaHoje(f), hora = h === "99" ? "" : h || (Ficha.trabalho(f, nDia(dia())).linhas.length ? AMANHA() : "já pronta"), { t, s } = Ficha.titulo(f);
@@ -127,21 +162,35 @@ function linha(f) {
     el("button", { cls: "marca", "aria-pressed": String(ok), "aria-label": (ok ? "Desmarcar " : "Marcar como pronta: ") + t, onclick: () => { marca(f, !ok); desenha(); if ($("#dlg").open) indice(true); } }),
     el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), mudou(f) && el("span", { cls: "tagm" }, "Mudou, refazer "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · ")])), el("small", {}, hora)));
 }
-// As refeições inteiras que ficaram prontas na véspera, por hora. As que ainda levam algo do dia ficam só na ficha, porque não podem sair antes disso.
-function expedicao() {
-  const h = {}; // hora: { nome: quantas refeições }
-  lista.forEach(f => Ficha.trabalho(f, nDia(dia())).feito.filter(x => x.tudo).forEach(({ o }) => {
-    const l = h[o.prep || o.oferta || "Sem hora"] ||= {}, n = Ficha.titulo(f).t + (o.tipo ? ` (${Ficha.curto(o).toLowerCase()})` : "") + (recente(f) ? "*" : ""); l[n] = (l[n] || 0) + 1;
-  }));
-  const horas = Object.keys(h).sort(); if (!horas.length) return null;
-  return el("div", { cls: "exped" }, el("h3", {}, `✓ ${ONTEM()}, separar para expedição`), horas.map(k => el("p", {}, el("b", {}, k), el("span", {}, Object.entries(h[k]).map(([n, q]) => n + (q > 1 ? ` (${q} refeições)` : "")).join(" · ")))),
-    lista.some(f => recente(f) && Ficha.trabalho(f, nDia(dia())).feito.some(x => x.tudo)) ? el("small", {}, "* Dieta liberada hoje: confira antes de separar.") : null);
+// As refeições inteiras que ficaram prontas na véspera, por turno, cada animal uma vez. As que ainda levam algo do dia ficam só na ficha, porque não podem sair antes disso.
+const TURNOS = ["Dietas manhã", "Dietas tarde", "Sem horário preenchido"];
+function expedicao(aberto) {
+  const t = TURNOS.map(() => []);
+  lista.forEach(f => {
+    const g = {}; feitas(f).filter(x => x.tudo).forEach(x => { const h = x.o.prep || x.o.oferta; (g[!h ? 2 : h < "12:00" ? 0 : 1] ||= []).push(x); });
+    Object.entries(g).forEach(([k, l]) => t[k].push({ f, l, h: l.map(x => x.o.prep || x.o.oferta || "").sort()[0] }));
+  });
+  const tudo = t.flat(); if (!tudo.length) return null;
+  t.forEach(l => l.sort((a, b) => a.h.localeCompare(b.h)));
+  const falta = tudo.filter(x => !situacao(x.f, x.l)).length;
+  return el("details", { cls: "exped", open: aberto ?? (falta > 0 && faltam().length === lista.length) }, el("summary", {}, `${ONTEM()}, separar para expedição`, P.amanha ? null : el("small", {}, falta ? falta + " para conferir" : "✓ tudo conferido")),
+    el("div", { cls: "turnos" }, t.map((l, k) => l.length ? el("section", { cls: k === 2 ? "semh" : "" }, el("h3", {}, TURNOS[k]), l.map(porcao)) : null)),
+    tudo.some(x => recente(x.f)) ? el("small", {}, "* Dieta liberada hoje: confira antes de separar.") : null);
 }
+function porcao({ f, l }) {
+  const s = situacao(f, l), { t } = Ficha.titulo(f), ks = l.map(x => x.k), poeS = v => () => { anota(f, ks, s === v || s === FEITA && v === FALTA ? 0 : v); if (v === FALTA && situacao(f, l) === FALTA) novas = true; desenha(); indice(true); };
+  const quais = l.length > 1 || l[0].o.tipo ? l.map(x => Ficha.curto(x.o)).join(" + ") : "";
+  return el("div", { cls: "por s" + (s || 0) }, el("span", {}, el("b", {}, t + (recente(f) ? "*" : "")), el("small", {}, [s === FALTA ? "Preparar agora" : s === FEITA ? "✓ Preparada agora" : "", quais, f.recinto && "Recinto " + f.recinto].filter(Boolean).join(" · "))),
+    P.amanha ? null : [["Achei", ACHEI], ["Não achei", FALTA]].map(([r, v]) => el("button", { cls: "v" + v, "aria-pressed": String(s === v || v === FALTA && s === FEITA), "aria-label": `${r}: ${t}`, onclick: poeS(v) }, r)));
+}
+let novas = false; // marcou "Não achei" com a Lista aberta: ao fechar, é a primeira coisa a fazer
+function urgente(f) { poe({ agora: f.id }); pag = 0; novas = false; $("#dlg").close(); desenha(); }
+$("#dlg").addEventListener("close", () => { const u = novas && urgentes()[0]; novas = false; if (u) urgente(u); });
 function indice(fica) {
-  const d = $("#dlg"), y = $(".itens")?.scrollTop, falta = faltam().length, p = parou(); d.className = "indice";
-  d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : "tudo pronto")),
-    p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.titulo(p).t) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
-    el("div", { cls: "itens" }, expedicao(), lista.map(linha)));
+  const d = $("#dlg"), y = $(".itens")?.scrollTop, aberto = fica ? $(".exped")?.open : undefined, falta = faltam().length, p = parou(), u = urgentes(); d.className = "indice";
+  d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : u.length ? "" : "tudo pronto")),
+    u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.titulo(u[0]).t) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.titulo(p).t) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
+    el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.titulo(f).t), el("span", {}, "Preparar agora"))), lista.map(linha)));
   if (!d.open) d.showModal();
   if (fica) $(".itens").scrollTop = y; else if (falta < lista.length) $(".itens .aqui")?.scrollIntoView({ block: "center" });
 }
@@ -174,7 +223,7 @@ $("#bMenu").onclick = menu;
 let trava = null;
 async function acorda() { if (trava || document.visibilityState !== "visible") return; try { trava = await navigator.wakeLock.request("screen"); trava.addEventListener("release", () => { trava = null; }); } catch { /* o aparelho não deixa: vale o tempo de tela dele */ } }
 // Dia novo: a lista recomeça, no dia de hoje.
-function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { poe({ hoje: h, amanha: false, id: null, fora: false }); pag = 0; S = {}; guardaS({}); return true; } }
+function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { poe({ hoje: h, amanha: false, id: null, fora: false, agora: null }); pag = 0; S = {}; guardaS({}); return true; } }
 const ponte = {
   aoMudar: () => { const c = JSON.stringify([Nuvem.estado(), Nuvem.conectado(), Nuvem.disponivel()]); if (c !== ponte.ja) { ponte.ja = c; if (!todas().length || Nuvem.estado().t !== "Atualizando…") desenha(); } },
   fichas: {
