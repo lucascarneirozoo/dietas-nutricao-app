@@ -5,7 +5,7 @@ const Impressao = (() => {
   let quais = null, amanha = false; // quais: a bancada escolhida; nada: todas
   const papeis = () => guarda.ler("impressas", {}), chave = f => f.id + "|" + f.bancada;
   const escolhidas = () => quais ? [quais] : bancadas();
-  const daBancada = b => Ficha.ordena(todas().filter(f => f.bancada === b && f.refeicoes.length));
+  const daBancada = b => Ficha.ordena(inteiras().filter(f => f.bancada === b && f.refeicoes.length));
   const oDia = () => { const d = new Date(); if (amanha) d.setDate(d.getDate() + 1); return d; };
   const porExtenso = d => d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
   const quadrinho = t => el("span", { cls: "qd" }, el("i", {}), t);
@@ -15,8 +15,8 @@ const Impressao = (() => {
     const p = papeis(), l = daBancada(b), novas = l.filter(f => p[chave(f)]?.l !== Ficha.versao(f)), sai = [];
     for (const k in p) {
       const [id, onde] = k.split("|"); if (onde !== b) continue;
-      const f = l.find(x => x.id === id), agora = f || todas().find(x => x.id === id), outra = !agora && todas().some(x => (x.dieta || x.id) === id.split("~")[0]); // a dieta continua, mas a divisão por setor mudou
-      if (!f || Ficha.versao(f) !== p[k].l) sai.push({ k, ...p[k], por: f ? "Mudou: trocar pela nova" : agora && agora.bancada !== b ? "Passou para a bancada " + agora.bancada : outra ? "Os setores da dieta mudaram" : "Saiu de uso", troca: !!f });
+      const f = l.find(x => x.id === id), agora = f || inteiras().find(x => x.id === id);
+      if (!f || Ficha.versao(f) !== p[k].l) sai.push({ k, ...p[k], por: f ? "Mudou: trocar pela nova" : agora && agora.bancada !== b ? "Passou para a bancada " + agora.bancada : "Saiu de uso", troca: !!f });
     }
     return { novas, sai: sai.sort((x, y) => x.troca - y.troca || x.t.localeCompare(y.t, "pt", { numeric: true })), ja: Object.keys(p).some(k => k.split("|")[1] === b) };
   }
@@ -29,7 +29,7 @@ const Impressao = (() => {
   // Refeição inteira pelo nome; em parte, com o V que marca os itens dela na ficha.
   const daVespera = l => { const n = t => l.filter(x => x.tudo === t).map(x => Ficha.curto(x.o)), i = n(true), p = n(false); return [i.length ? i.join(", ") + (i.length > 1 ? " inteiras" : " inteira") : "", i.length && p.length ? " · " : "", p.length ? [el("i", { cls: "fv" }, "V"), " " + p.join(", ")] : ""]; };
   function folhaDoDia(b, data) {
-    const d = nDia(data), l = Ficha.ordena(todas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
+    const d = nDia(data), l = Ficha.ordena(inteiras().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
     if (!l.length) return null;
     const turnos = Ficha.expede(l, d), prontas = turnos.some(x => x.length);
     const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: Ficha.trabalho(f, (d + 1) % 7).feito })).filter(x => x.h || x.am.length);
@@ -68,7 +68,7 @@ const Impressao = (() => {
   /* ---------- tela ---------- */
   const conta = (n, um, varios) => n === 1 ? "1 " + um : n + " " + varios;
   function tela() {
-    const d = $("#dlg"), f = lista[pos], m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia())), lida = cofre().lida;
+    const d = $("#dlg"), f = lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia())), lida = cofre().lida;
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t);
     const opcao = (t, s, vai, pode = true) => el("button", { cls: "opc", disabled: !pode, onclick: () => { d.close(); vai(); } }, el("b", {}, t), el("small", {}, s));
     d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir"), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),

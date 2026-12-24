@@ -6,7 +6,8 @@ const BANCADAS = ["Aves", "Carnes", "Primatas", "Herbívoros"];
 let P = guarda.ler("preparo", {}), pag = 0, paginas = [], memoria = null;
 const poe = o => { P = { ...P, ...o }; guarda.por("preparo", P); };
 const cofre = () => memoria || window.EXEMPLO_FICHAS || guarda.ler("fichas", { f: {} });
-const todas = () => Object.entries(cofre().f).flatMap(([id, x]) => x.ficha ? Ficha.separa({ ...x.ficha, id }) : []);
+const inteiras = () => Object.entries(cofre().f).flatMap(([id, x]) => x.ficha ? [{ ...x.ficha, id }] : []); // uma por dieta, como vai para o papel
+const todas = () => inteiras().flatMap(Ficha.separa); // na tela, a de vários recintos vira uma por número de animais
 const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 1); return d; };
 const nDia = d => (d.getDay() + 6) % 7;
@@ -23,7 +24,7 @@ const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
-    el("div", { cls: "dados" }, f.recintos ? dado(f.recintos.length > 1 ? "Recintos" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), dado("Setor", f.parte ? `${f.setor || "–"} (${f.parte.k + 1} de ${f.parte.de})` : f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
+    el("div", { cls: "dados" }, f.recintos ? dado(f.recintos.length > 1 ? "Recintos" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), f.recintos ? null : dado("Setor", f.setor), f.parte ? dado("Ficha", `${f.parte.k + 1} de ${f.parte.de}`) : dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
 }
 // Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
 function acha(f, feito) {
@@ -53,18 +54,17 @@ function tabela(f, q, ks) {
     el("tbody", {}, q.linhas.filter(x => ks.some(k => x.cels[k])).map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); })))),
     q.cols.some(o => o.oferta) ? el("tfoot", {}, pe("pe", "Oferta", o => o.oferta || "–")) : null), rodape(f, q));
 }
-/* Dieta de vários recintos: uma coluna por porção, com as vasilhas iguais primeiro, uma linha por alimento, com a hora de cada refeição ao lado, e os recintos no fim, com um quadrinho para marcar ao separar. */
-const larguras = gs => gs.map(g => g.recs.length > 5 ? 2.2 : g.recs.length > 2 ? 1.5 : 1);
-function tabelaVarios(f, q, gs) {
-  const linhas = Ficha.junta(q.linhas, q.cols), regras = Ficha.vasRegras(q.cols), lg = larguras(gs), tot = lg.reduce((a, b) => a + b, 0), muitas = gs.length > 7, soAm = linhas.every(x => x.am);
+/* Dieta de vários recintos: a ficha é de um número de animais só. As vasilhas primeiro, uma linha por alimento, com a hora de cada refeição ao lado, e, no fim, as caixas de cada setor, com um quadrinho por recinto para marcar ao separar. */
+function tabelaVarios(f, q, g) {
+  const linhas = Ficha.junta(q.linhas, q.cols), regras = Ficha.vasRegras(q.cols), soAm = linhas.every(x => x.am);
   const ref = o => el("span", { cls: "rfh " + (o.tipo || "") }, el("b", {}, o.prep || "–"), " ", Ficha.curto(o));
-  return el("div", { cls: "fx" }, el("table", { cls: "tab vr" + (muitas ? " apert" : "") }, el("colgroup", {}, el("col", { style: "width:24%" }), el("col", { style: "width:13%" }), lg.map(l => el("col", { style: `width:${63 * l / tot}%` }))),
-    el("thead", {}, el("tr", {}, el("th", { cls: "al", colspan: 2 }, "Porção para", el("small", {}, "quantidade em cada vasilha"), soAm ? el("em", {}, AMANHA()) : null), gs.map(g => el("th", { cls: "q" }, g.n ? [el("b", {}, g.n), el("span", {}, g.n > 1 ? "animais" : "animal")] : el("b", {}, "Cada animal")))),
-      regras.map(x => el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), gs.map(g => { const c = x.conta(g); return el("td", {}, String(c.total), c.um > 1 ? el("small", {}, ` ${c.um} por recinto`) : null); })))),
+  return el("div", { cls: "fx" }, el("table", { cls: "tab vr" }, el("colgroup", {}, [36, 26, 38].map(w => el("col", { style: `width:${w}%` }))),
+    el("thead", {}, el("tr", {}, el("th", { cls: "al", colspan: 2 }, "Porção para", el("small", {}, "quantidade em cada vasilha"), soAm ? el("em", {}, AMANHA()) : null), el("th", { cls: "q" }, g.n ? [el("b", {}, g.n), " " + (g.n > 1 ? "animais" : "animal")] : el("b", {}, "Cada animal"))),
+      regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), el("td", {}, String(c.total), c.um > 1 && g.recs.length > 1 ? el("small", {}, ` ${c.um} por recinto`) : null)); })),
     el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), el("td", { cls: "hr" + (x.am ? " am" : "") }, x.os.map(ref), x.am && !soAm ? el("em", { cls: "av" }, AMANHA()) : null),
-      gs.map(g => el("td", { cls: "q" + (x.am ? " am" : "") }, quanto({ ...x, g: Ficha.porcao(x.i, x.o, g.n || 1) }, { vasilhas: 1 })))))),
-    el("tfoot", {}, el("tr", { cls: "recs" }, el("th", { colspan: 2 }, "Recintos", el("small", {}, "toque ao separar")), gs.map(g => el("td", {}, el("div", {}, g.recs.map(x => botaoRec(f, x, !g.n)))))),
-      q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", { colspan: 2 }, "Oferta"), el("td", { colspan: gs.length }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
+      el("td", { cls: "q" + (x.am ? " am" : "") }, quanto({ ...x, g: Ficha.porcao(x.i, x.o, g.n || 1) }, { vasilhas: 1 }))))),
+    el("tfoot", {}, Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^setor\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
+      q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", {}, "Oferta"), el("td", { colspan: 2 }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
 }
 // O quadrinho vale para a porção que estava na tela: se o número de animais do recinto mudar, ele volta a faltar.
 const chaveSep = f => f.id + (f.agora ? " agora" : ""); // o que é preparado na hora tem marcas próprias
@@ -77,9 +77,9 @@ function botaoRec(f, x, conta) {
 }
 // A linha mais folgada em que a ficha inteira cabe em uma tela. Só no celular as refeições podem se dividir em mais de uma.
 function encaixa(f, q = Ficha.trabalho(f, nDia(dia()))) {
-  $("#quem").replaceChildren(cabeca(f)); if (q.agora) $("#quem h1").after(el("div", { cls: "ja" }, "PREPARAR AGORA")); const m = $("#tela"), gs = f.recintos && Ficha.grupos(f, q.cols), n = gs ? gs.length : q.cols.length, nc = innerWidth < 700 ? Math.max(1, Math.floor((innerWidth - (gs ? 190 : 150)) / 100)) : n, telas = [];
-  for (let c = 0; c < Math.max(1, n); c += nc || 1) telas.push((gs || q.cols).map((_, k) => k).slice(c, c + nc));
-  pag = Math.min(pag, telas.length - 1); const fx = gs && q.cols.length ? tabelaVarios(f, q, telas[pag].map(k => gs[k])) : tabela(f, q, telas[pag]); m.replaceChildren(fx); m.scrollTop = 0;
+  $("#quem").replaceChildren(cabeca(f)); if (q.agora) $("#quem h1").after(el("div", { cls: "ja" }, "PREPARAR AGORA")); const m = $("#tela"), g = f.recintos && Ficha.grupos(f, q.cols)[0], n = g ? 1 : q.cols.length, nc = innerWidth < 700 ? Math.max(1, Math.floor((innerWidth - 150) / 100)) : n, telas = [];
+  for (let c = 0; c < Math.max(1, n); c += nc || 1) telas.push((g ? [g] : q.cols).map((_, k) => k).slice(c, c + nc));
+  pag = Math.min(pag, telas.length - 1); const fx = g && q.cols.length ? tabelaVarios(f, q, g) : tabela(f, q, telas[pag]); m.replaceChildren(fx); m.scrollTop = 0;
   for (const g of LINHAS) { LINHAS.forEach(x => fx.classList.toggle(x, x === g)); if (m.scrollHeight <= m.clientHeight + 1) break; }
   return telas;
 }

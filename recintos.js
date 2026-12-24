@@ -35,9 +35,9 @@ const Recintos = (() => {
     });
     const mudou = diferenca(f.recintos, l, f.setor); if (!mudou.length) return null;
     const em = new Date().toISOString(), h = Historico.leva(antes);
-    // O que mudou em cada setor, porque cada um tem a sua ficha na bancada.
-    const partes = l => new Map(Ficha.porSetor({ setor: f.setor, recintos: l }).map(p => [limpa(p.s), p.recs.map(({ setor, ...x }) => x)])), ja = partes(f.recintos), s = { ...f.rec?.s };
-    partes(l).forEach((recs, k) => { const m = diferenca(ja.get(k) || [], recs); if (m.length) s[k] = { em, mudou: m }; });
+    // O que mudou para cada número de animais, porque cada um tem a sua ficha na bancada.
+    const s = { ...f.rec?.s }, com = (x, n) => x.filter(y => y.n === n);
+    new Set(l.map(x => x.n)).forEach(n => { const m = diferenca(com(f.recintos, n), com(l, n), f.setor); if (m.length) s[n] = { em, mudou: m }; });
     return { mudou, ficha: { ...f, recintos: l, animais: total(l), rec: { em, mudou, s } },
       historico: { ...h, historico: [...(h.historico || []), { id: Date.now().toString(36), em, por: Nuvem.quem(), mudou, direto: true }], ...(h.ref && { ref: { ...h.ref, recintos: structuredClone(l) } }) } };
   }
