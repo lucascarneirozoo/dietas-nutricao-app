@@ -74,10 +74,11 @@ const Internados = (() => {
   // Os CADs que estão em mais de uma linha: [{ cad, em: [animal] }].
   const repetidos = l => { const m = new Map(); l.forEach(a => a.cads.forEach(c => m.set(c, [...(m.get(c) || []), a]))); return [...m].filter(([, em]) => em.length > 1).map(([cad, em]) => ({ cad, em })); };
   const lugarDe = a => a.sec + ", " + a.lugar;
-  // Tira o CAD repetido das linhas em que ele não está. Sem resposta, ele fica nas duas.
+  const nomes = a => a.ident.split(",").map(x => x.trim()).filter(Boolean);
+  // Tira o CAD repetido, e o nome dele, das linhas em que ele não está. Sem resposta, ele fica nas duas.
   function semRepetir(l, r) {
     l = structuredClone(l);
-    repetidos(l).forEach(({ cad, em }) => { if (!em.some(a => lugarDe(a) === r.onde[cad])) return; let ficou = false; em.forEach(a => { if (!ficou && lugarDe(a) === r.onde[cad]) { ficou = true; return; } a.cads = a.cads.filter(c => c !== cad); a.n--; }); });
+    repetidos(l).forEach(({ cad, em }) => { if (!em.some(a => lugarDe(a) === r.onde[cad])) return; let ficou = false; em.forEach(a => { if (!ficou && lugarDe(a) === r.onde[cad]) { ficou = true; return; } a.cads = a.cads.filter(c => c !== cad); a.n--; const la = em.filter(y => lugarDe(y) === r.onde[cad]).flatMap(y => nomes(y).map(limpa)); if (a.cads.length) a.ident = nomes(a).filter(x => !la.includes(limpa(x))).join(", "); }); });
     return l.filter(a => a.n > 0);
   }
   const quem = a => [a.cads.join(" e "), a.ident].filter(Boolean).join(", ");
@@ -174,24 +175,39 @@ const Internados = (() => {
   const haDias = t => t ? Math.round((new Date(new Date().toLocaleDateString("sv")) - new Date(t)) / 864e5) : 0;
   const bt = (t, vai, cls = "btn") => el("button", { cls, type: "button", onclick: vai }, t);
   const responde = (ls, x) => { poeResp(r => ls.forEach(l => { l.ks.forEach(k => r.ani[k] = x); r.esp[espKey(l.a)] = x; })); tela(); };
-  let escrevendo = null, vistas = false; // escrevendo: a espécie com o campo da observação aberto
+  let escrevendo = null, volta = 0; // escrevendo: a espécie, ou o animal já respondido, com o campo da observação aberto. volta: onde a lista estava
+  const chaveLinha = x => "animal " + x.ks[0];
   async function abreArquivo(arq) {
     if (!arq) return;
     try { const nova = await lerFicha(await arq.arrayBuffer()); if (!guarda.por(ID, { ...ler(), nova })) return toast("Não consegui guardar neste navegador."); escrevendo = null; tela(); $("#dlg").scrollTop = 0; }
     catch (e) { toast(e.message || "Não consegui ler este arquivo."); }
   }
-  // A lista completa de dietas. Ao fechar, com ou sem escolha, volta para os internados.
-  function outraDieta(ls) {
-    const ja = candidatas(ls[0].a, resp(ler())), todas = [...ja, ...dietas().filter(d => !ja.includes(d)).sort((a, b) => a.nome.localeCompare(b.nome, "pt"))];
-    escolher("Dieta para " + ls[0].a.sp, todas.map(d => ({ v: d.id, t: d.nome, s: [Especies.de(d).replace(/\s*\([^)]*\)/g, ""), +d.peso > 0 && "para " + kg(+d.peso), d.vet && VET, !d.ficha && "ainda não liberada"].filter(Boolean).join(" · ") })), v => { poeResp(r => ls.forEach(l => { l.ks.forEach(k => r.ani[k] = { d: v }); r.esp[espKey(l.a)] = { d: v }; })); }, true);
+  // Troca a resposta de um animal só. A da espécie acompanha, menos o "sem dieta" que ainda vale para outros da ficha.
+  function trocaUm(x, resposta) {
+    const i = ler(), k = espKey(x.a), outros = prepara(i.nova || i.ficha, resp(i)).filter(y => espKey(y.a) === k && y.ks[0] !== x.ks[0]);
+    poeResp(r => { x.ks.forEach(c => r.ani[c] = resposta); if (resposta.d && !(r.esp[k]?.sem && outros.some(y => y.r?.sem))) r.esp[k] = resposta; });
+  }
+  // A lista completa de dietas. Ao fechar, com ou sem escolha, volta para os internados. um: o animal já respondido que está sendo trocado.
+  function outraDieta(ls, um) {
+    const ja = candidatas(ls[0].a, resp(ler())), todas = [...ja, ...dietas().filter(d => !ja.includes(d)).sort((a, b) => a.nome.localeCompare(b.nome, "pt"))]; volta = $("#dlg").scrollTop;
+    escolher("Dieta para " + ls[0].a.sp, [{ v: "sem", t: "Sem dieta individual", s: "Não gera ficha de preparo" }, ...todas.map(d => ({ v: d.id, t: d.nome, s: [Especies.de(d).replace(/\s*\([^)]*\)/g, ""), +d.peso > 0 && "para " + kg(+d.peso), d.vet && VET, !d.ficha && "ainda não liberada"].filter(Boolean).join(" · ") }))], v => {
+      if (v === "sem") { escrevendo = um ? chaveLinha(um) : espKey(ls[0].a); return; }
+      escrevendo = null; if (um) return trocaUm(um, { d: v });
+      poeResp(r => ls.forEach(l => { l.ks.forEach(k => r.ani[k] = { d: v }); r.esp[espKey(l.a)] = { d: v }; }));
+    }, true);
     $("#dlg").addEventListener("close", () => tela(), { once: true });
   }
   const linhaAnimal = a => [a.n > 1 && a.n + " animais", lugarDe(a), quem(a), kg(a.peso)].filter(Boolean).join(" · ");
-  function semDieta(ls) {
-    const k = espKey(ls[0].a), i = el("input", { cls: "sel", "aria-label": "Observação", placeholder: "Observação (opcional). Ex.: ração enviada para a Veterinária servir", maxlength: 160, autocomplete: "off", value: resp(ler()).esp[k]?.obs || "" });
+  // O campo da observação. Com um, a resposta pode valer só para esse animal.
+  function semDieta(ls, um) {
+    const k = espKey(ls[0].a), sp = ls[0].a.sp, i = el("input", { cls: "sel", "aria-label": "Observação", placeholder: "Observação (opcional). Ex.: ração enviada para a Veterinária servir", maxlength: 160, autocomplete: "off", value: (um?.r.sem ? um.r.obs : resp(ler()).esp[k]?.obs) || "" });
+    const x = () => ({ sem: 1, ...(i.value.trim() && { obs: i.value.trim() }) });
+    const todos = () => { escrevendo = null; const f = ler(), l = prepara(f.nova || f.ficha, resp(f)).filter(y => espKey(y.a) === k); poeResp(r => { l.forEach(y => y.ks.forEach(c => r.ani[c] = x())); r.esp[k] = x(); }); tela(); };
+    const soEste = () => { escrevendo = null; trocaUm(um, x()); tela(); };
     setTimeout(() => i.focus(), 0);
-    return el("form", { cls: "intSem", onsubmit: e => { e.preventDefault(); escrevendo = null; const x = { sem: 1, ...(i.value.trim() && { obs: i.value.trim() }) }; poeResp(r => { ls.forEach(l => l.ks.forEach(k => delete r.ani[k])); r.esp[k] = x; }); tela(); } },
-      el("p", {}, `Sem ficha de preparo para ${ls[0].a.sp}. Vale para todos desta espécie, também nos próximos dias.`), i, el("div", { cls: "chips" }, el("button", { cls: "sim" }, "Salvar"), bt("Cancelar", () => { escrevendo = null; tela(); }, "")));
+    return el("form", { cls: "intSem", onsubmit: e => { e.preventDefault(); um ? soEste() : todos(); } },
+      el("p", {}, um ? "Sem ficha de preparo. Vale para quem?" : `Sem ficha de preparo para ${sp}. Vale para todos desta espécie, também nos próximos dias.`), i,
+      el("div", { cls: "chips" }, el("button", { cls: "sim" }, um ? "Só este animal" : "Salvar"), um ? bt(`Todos: ${sp}`, todos, "") : null, bt("Cancelar", () => { escrevendo = null; tela(); }, "")));
   }
   function cartaoPergunta(ls) {
     const { a, l } = ls[0], dif = ls.some(x => x.l.length && longe(x.a, x.l[0])), exp = outroNome(a.sp);
@@ -199,11 +215,13 @@ const Internados = (() => {
     return el("div", { cls: "intQ" }, el("b", {}, a.sp, exp ? el("small", {}, " " + exp) : null), ls.map(x => el("div", { cls: "intA" }, linhaAnimal(x.a))), el("div", { cls: "muted" }, por),
       escrevendo === espKey(a) ? semDieta(ls) : el("div", { cls: "chips" }, l.slice(0, 5).map(d => el("button", { type: "button", onclick: () => responde(ls, { d: d.id }) }, d.nome, el("small", {}, [+d.peso > 0 && kg(+d.peso), !d.ficha && "não liberada"].filter(Boolean).join(", ")))), bt(l.length ? "Outra dieta" : "Escolher uma dieta", () => outraDieta(ls), "mais"), bt("Sem dieta individual", () => { escrevendo = espKey(a); tela(); }, "mais")));
   }
-  function linhaPronta(x, novas) {
+  // dup: os CADs deste animal que a ficha traz também em outra linha, já respondidos.
+  function linhaPronta(x, novas, dup) {
     const { a, r } = x, d = r.d && dietas().find(y => y.id === r.d), pr = d && problema(d), oq = v => v ? `${v.d}|${v.r || ""}` : v === 0 ? "0" : "", t = novas.get(a);
     const avisos = [pr, d && longe(a, d) && `Pesa ${kg(a.peso)}; a dieta é para ${kg(+d.peso)}`, d && !d.ficha && "Dieta ainda não liberada"].filter(Boolean);
-    return el("div", { cls: "intL" }, el("div", {}, el("b", {}, a.sp), t ? el("span", { cls: "intN" }, t) : null, el("small", {}, linhaAnimal(a)), avisos.map(v => el("small", { cls: "intV" }, "⚠\uFE0E " + v))),
-      el("div", { cls: "intD" }, el("button", { cls: "sel" + (r.sem ? " sem" : ""), type: "button", "aria-label": "Trocar a dieta de " + a.sp + " " + quem(a), onclick: () => outraDieta([x]) }, d ? d.nome : "Sem dieta individual", r.sem && r.obs ? el("small", {}, r.obs) : x.auto ? el("small", {}, "sugerida pelo app") : null),
+    return el("div", { cls: "intL" }, el("div", {}, el("b", {}, a.sp), t ? el("span", { cls: "intN" }, t) : null, el("small", {}, linhaAnimal(a)), avisos.map(v => el("small", { cls: "intV" }, "⚠\uFE0E " + v)),
+      dup.map(({ cad, em }) => el("small", {}, `${cad} também está em ${em.map(lugarDe).filter(l => l !== lugarDe(a)).join(" e ")}. Contado só aqui. `, el("button", { cls: "link", type: "button", onclick: () => { volta = 0; poeResp(q => delete q.onde[cad]); $("#dlg").scrollTop = 0; tela(); } }, "Mudar")))),
+      escrevendo === chaveLinha(x) ? el("div", { cls: "intD" }, semDieta([x], x)) : el("div", { cls: "intD" }, el("button", { cls: "sel" + (r.sem ? " sem" : ""), type: "button", "aria-label": "Trocar a dieta de " + a.sp + " " + quem(a), onclick: () => outraDieta([x], x) }, d ? d.nome : "Sem dieta individual", r.sem && r.obs ? el("small", {}, r.obs) : x.auto ? el("small", {}, "sugerida pelo app") : null),
         x.os.length ? el("select", { cls: "sel" + (x.o == null ? " falta" : ""), "aria-label": "De onde saiu " + a.sp + " " + quem(a), onchange: e => { const v = e.target.value; poeResp(q => x.ks.forEach(k => { if (v === "") delete q.or[k]; else q.or[k] = v === "0" ? 0 : (([id, z]) => ({ d: id, ...(z && { r: z }) }))(v.split("|")); })); tela(); } },
           [["", "Saiu de qual recinto?"], ...x.os.map(o => [oq(o), "Saiu de " + o.t]), ["0", "Não descontar de nenhum"]].map(([v, t]) => el("option", { value: v, selected: v === oq(x.o) }, t))) : null));
   }
@@ -216,7 +234,7 @@ const Internados = (() => {
     const tem = new Set(ls.flatMap(x => x.ks)); return { novas, altas: antes.flatMap(y => { const f = ks(y).filter(k => !tem.has(k)); return f.length ? [{ ...y, n: y.cads.length ? Math.max(1, y.n - (y.cads.length - f.length)) : y.n, cads: y.cads.length ? f : [] }] : []; }) };
   }
   function tela() {
-    const i = ler(), r = resp(i), L = i.nova || i.ficha, d0 = $("#dlg"), y = d0.open && d0.classList.contains("inter") ? d0.scrollTop : 0;
+    const i = ler(), r = resp(i), L = i.nova || i.ficha, d0 = $("#dlg"), y = d0.open && d0.classList.contains("inter") ? d0.scrollTop : volta; volta = 0;
     const inp = el("input", { type: "file", accept: ".xlsx", cls: "hidden", "aria-label": "Ficha da Veterinária", onchange: e => { const f = e.target.files[0]; e.target.value = ""; abreArquivo(f); } });
     const mostra = (...f) => { const d = janela("Animais internados", null, el("div", { cls: "corpo" }, inp, ...f)); d.classList.add("larga", "inter"); d.addEventListener("close", () => d.classList.remove("larga", "inter"), { once: true }); d.scrollTop = y; };
     if (!L) return mostra(el("p", {}, "Envie a ficha do dia da Veterinária. O app sugere a dieta de cada animal e pergunta quando não tiver certeza."), bt("Escolher a ficha", () => inp.click(), "btn pri"));
@@ -231,10 +249,10 @@ const Internados = (() => {
       grupos.length || abertos.length ? el("h3", { cls: "sec" }, "Precisa da sua resposta") : null,
       abertos.map(({ cad, em }) => el("div", { cls: "intQ" }, el("b", {}, `${cad} está em ${em.length} linhas. Onde ele está?`), em.map(a => el("div", { cls: "intA" }, `${a.sp} · ${linhaAnimal(a)}`)), el("div", { cls: "chips" }, em.map(a => bt(lugarDe(a), () => { poeResp(q => q.onde[cad] = lugarDe(a)); tela(); }, ""))))),
       grupos.map(cartaoPergunta),
-      prontos.length ? el("h3", { cls: "sec" }, "Respondidos") : null, prontos.map(x => linhaPronta(x, novas)),
+      prontos.length ? el("h3", { cls: "sec" }, "Respondidos") : null, prontos.map(x => linhaPronta(x, novas, rep.filter(y => !abertos.includes(y) && x.a.cads.includes(y.cad)))),
       altas.length ? [el("h3", { cls: "sec" }, "Saíram da ficha"), altas.map(a => { const d = a.o && dietas().find(x => x.id === a.o.d); return el("p", { cls: "intS" }, el("b", {}, a.sp), " " + quem(a) + (d ? `: volta para a conta de ${d.nome}${a.o.r ? ", " + a.o.r : ""}.` : ".")); })] : null,
       paradas.length ? [el("h3", { cls: "sec" }, "Dietas da Veterinária sem animal nesta ficha"), el("p", { cls: "muted" }, "Continuam na bancada. Se o animal teve alta, abra a dieta e retire."), el("div", { cls: "chips" }, paradas.map(d => bt(d.nome, () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); abre(d); }, "")))] : null,
-      el("div", { cls: "plFim" }, el("div", {}, el("b", {}, `${nA(nCom)} com ficha de preparo`), el("small", {}, [falta.length && `${nA(falta.reduce((s, x) => s + x.a.n, 0))} sem resposta: ${falta.length > 1 ? "ficam" : "fica"} fora`, semO && `${semO} sem dizer de onde ${semO > 1 ? "saíram" : "saiu"}: a conta do recinto não muda`].filter(Boolean).join(". "))),
+      el("div", { cls: "plFim" }, el("div", {}, el("b", {}, `${nA(nCom)} com ficha de preparo`), el("small", {}, [abertos.length && `${abertos.map(x => x.cad).join(", ")} em mais de uma linha: ${abertos.length > 1 ? "contados" : "contado"} em dobro`, falta.length && `${nA(falta.reduce((s, x) => s + x.a.n, 0))} sem resposta: ${falta.length > 1 ? "ficam" : "fica"} fora`, semO && `${semO} sem dizer de onde ${semO > 1 ? "saíram" : "saiu"}: a conta do recinto não muda`].filter(Boolean).join(". "))),
         com.length ? bt("Ver as fichas", () => previa(final)) : null, mudou ? bt("Mandar para a bancada", () => manda(final), "btn pri") : null));
   }
   function previa(final) {
