@@ -28,7 +28,7 @@ const Liberacao = (() => {
     d.classList.add("larga"); d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
   }
   function cartao(r, pontos) {
-    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D), trat = D.itens.filter(i => i.inc > 0 && i.tratador).map(Manejo.nomeItem), kNovo = "liberar " + f?.liberada;
+    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D), trat = [...D.itens.filter(i => i.inc > 0 && i.tratador), ...r.fixos.map(x => x.item).filter(i => i.tratador)].map(Manejo.nomeItem), kNovo = "liberar " + f?.liberada;
     const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
     return el("section", { cls: "card ficha4" + (novo && !jaViu(kNovo) ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
       el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.${f.rec ? ` ${f.rec.setor ? "Setor atualizado" : "Recintos atualizados"} em ${Ficha.data(f.rec.em)}.` : ""}` : "Ainda não liberada para a bancada."),

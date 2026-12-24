@@ -108,6 +108,7 @@ const Internados = (() => {
   const problema = d => !d.bancada && !Especies.bancada(d) ? "Dieta sem bancada" : !conta(aprovada(d), () => 1) ? "Dieta incompleta" : "";
   function daVet(dieta, recs, nome) {
     const d = aprovada(dieta), n = +d.animais || 1, varios = !!d.recintos;
+    if (!varios) Manejo.diretosPorAnimal(d, n);
     d.refeicoes.forEach(o => { const v = +o.vasilhas || 1; if (!varios && n > 1) { if (v >= n) o.porAnimal = true; o.vasilhas = 1; } });
     Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual;
     const f = conta(d, r => Ficha.monta(r));

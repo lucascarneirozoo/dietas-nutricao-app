@@ -42,19 +42,21 @@ const Marcas = (() => {
       const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = x.alimento === para && novo.find(y => y.alimento === para);
       if (ja) { ja.inc = +(ja.inc + x.inc).toFixed(4); ja.grade = Manejo.une(ja, x); Manejo.poeVespera(ja, [...(ja.vespera || []), ...(x.vespera || [])], ja.grade); if (!x.tratador) delete ja.tratador; delete ja.dias; delete ja.horas; } else novo.push(x === i ? { ...i } : x);
     }
+    d.refeicoes.forEach(o => { if (!o.diretos) return; const l = []; o.diretos.forEach(i => { const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = l.find(y => y.alimento === x.alimento);
+      if (!ja) return l.push(x); const um = y => y.grupo ? y.g / (+d.animais || 1) : y.g || 0; ja.g = +(um(ja) + um(x)).toFixed(2); delete ja.grupo; ja.dias = [...new Set([...ja.dias, ...x.dias])].sort(); }); o.diretos = l; });
     return { ...d, itens: novo };
   }
   function compara(d, de, para) {
     const conta = x => comDieta(x, () => {
       const r = calcula(), ref = r ? NUTS.filter(n => D.nuts.includes(n.col) && !/Ca\/P|EM\/PB/.test(n.col) && refNut(n) > 0) : [];
-      return r && energia() > 0 && { g: r.itens.filter(i => de.includes(i.item.alimento) || i.item.alimento === para).reduce((s, i) => s + i.pesadoG, 0), total: r.pesado, en: r.kcal / energia() * 100, semEM: r.itens.some(i => i.item.alimento === para && !(i.em > 0)), nut: ref.map(n => ({ n, p: r.nutriente(n.col) / refNut(n) * 100 })) };
+      return r && energia() > 0 && { g: r.todos.filter(i => de.includes(i.item.alimento) || i.item.alimento === para).reduce((s, i) => s + i.pesadoG, 0), total: r.pesado, en: r.kcal / energia() * 100, semEM: r.todos.some(i => i.item.alimento === para && !(i.em > 0)), nut: ref.map(n => ({ n, p: r.nutriente(n.col) / refNut(n) * 100 })) };
     });
     const a = conta({ ...nova(), ...d }), b = conta(trocaAlimento({ ...nova(), ...d }, de, para));
     if (!a || !b) return null;
     const piora = b.nut.filter((x, k) => x.p < 99.5 && x.p < a.nut[k].p - .5).map(x => ({ ...x, antes: a.nut.find(y => y.n === x.n).p, vazio: !(ALIM[para][x.n.col] > 0) }));
     return { a, b, piora };
   }
-  const usam = (p, para) => { const de = p.marcas.filter(m => m !== para); return salvas().filter(d => !d.fora && d.itens.some(i => de.includes(i.alimento))); };
+  const usam = (p, para) => { const de = p.marcas.filter(m => m !== para); return salvas().filter(d => !d.fora && [...d.itens, ...d.refeicoes.flatMap(o => o.diretos || [])].some(i => de.includes(i.alimento))); };
   function aplica(cod, para, ids) {
     const p = tudo().produtos[cod], de = p.marcas.filter(m => m !== para), agora = new Date().toISOString();
     if (ids.length && !guarda.por("lista", salvas().map(d => ids.includes(d.id) ? { ...trocaAlimento(Historico.comBase(d), de, para), data: agora, pend: true } : d))) return toast("Não consegui salvar neste navegador. Nada foi trocado.");

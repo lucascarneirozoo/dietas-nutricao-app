@@ -36,6 +36,7 @@ const Padroes = (() => {
   function deDieta(x) {
     const d = arruma(x), n = +d.animais || 1, sps = (d.especie || "").split(/\),\s*/);
     d.refeicoes.forEach(o => { if (o.porAnimal || n > 1 && +o.vasilhas === n) { o.porAnimal = true; o.vasilhas = 1; } });
+    Manejo.diretosPorAnimal(d, n);
     if (d.ficha) delete d.racaoVista; // como em Copiar a atual
     semAnimal(d); d.padrao = true; if (sps.length === 1 && d.especie) d.nome = d.especie.replace(/\s*\(.*/, "");
     return d;
@@ -54,6 +55,9 @@ const Padroes = (() => {
   // A dieta em partes que se comparam sozinhas. Marcas do mesmo produto contam como iguais: a troca de marca tem a tela dela.
   const composto = d => j(d.itens.map(i => [prod(i), +(+i.inc || 0).toFixed(3), +i.come || 100]).sort());
   const horarios = (d, so) => comDieta(d, () => j([d.refeicoes.map(o => [o.tipo || "", o.prep || "", o.oferta || ""]), d.itens.filter(i => so.has(prod(i))).map(i => [prod(i), Manejo.grade(i), (Manejo.partes(i) || []).map(v => +v.toFixed(3)), i.vespera || []]).sort()]));
+  // Os alimentos em quantidade digitada, refeição por refeição.
+  const diretos = d => j(d.refeicoes.filter(o => o.tipo).map(o => (o.diretos || []).map(i => [prod(i), i.g || 0, !!i.grupo, i.dias, i.corte || "", !!i.vespera, !!i.tratador])));
+  const poeDiretos = (de, em) => { if (de?.diretos) em.diretos = structuredClone(de.diretos); else delete em.diretos; };
   const preparo = i => j(DO_PREPARO_ITEM.map(k => i[k] || "")), vasos = o => o.porAnimal ? "a" : +o.vasilhas || 1;
   const emComum = (...l) => new Set(l[0].itens.map(prod).filter(p => l.every(d => d.itens.some(i => prod(i) === p))));
   const cheia = b => Manejo.normaliza({ ...nova(), ...structuredClone(b) });
@@ -71,10 +75,11 @@ const Padroes = (() => {
     // Alimento que só existe nesta dieta não tem lugar em outro número de refeições.
     if (dias && !mesmoTanto && !comp && d.itens.some(i => !n.itens.some(y => prod(y) === prod(i)))) { dias = false; fica.push("refeições, dias e horários"); }
     const antes = d.itens, comD = i => antes.find(y => prod(y) === prod(i)), comB = i => b.itens.find(y => prod(y) === prod(i));
-    const refB = d.refeicoes;
+    const refB = d.refeicoes, DIR = "alimentos de enriquecimento e condicionamento", dir = diretos(b) !== diretos(n) && entra(diretos(b), diretos(n), diretos(d), DIR);
+    if (dir && !dias) { const { par } = Historico.pares(n.refeicoes, d.refeicoes); n.refeicoes.forEach((o, k) => { if (par[k] != null) poeDiretos(o, d.refeicoes[par[k]]); else if (o.diretos) fica.push(DIR); }); }
     if (dias) {
       const { par } = Historico.pares(b.refeicoes, n.refeicoes);
-      d.refeicoes = n.refeicoes.map((o, z) => { const k = par.indexOf(z), de = k >= 0 && refB[k], r = structuredClone(o); if (de && vasos(de) !== vasos(b.refeicoes[k])) { r.vasilhas = de.vasilhas; if (de.porAnimal) r.porAnimal = true; else delete r.porAnimal; } else if (r.porAnimal) r.vasilhas = d.recintos ? 1 : +d.animais || 1; return r; });
+      d.refeicoes = n.refeicoes.map((o, z) => { const k = par.indexOf(z), de = k >= 0 && refB[k], r = structuredClone(o); if (de && !dir) poeDiretos(de, r); if (de && vasos(de) !== vasos(b.refeicoes[k])) { r.vasilhas = de.vasilhas; if (de.porAnimal) r.porAnimal = true; else delete r.porAnimal; } else if (r.porAnimal) r.vasilhas = d.recintos ? 1 : +d.animais || 1; return r; });
     }
     // Vasilhas: só as que a dieta não mudou.
     if (!dias && mesmoTanto) d.refeicoes.forEach((o, k) => { const y = n.refeicoes[k], z = b.refeicoes[k]; if (vasos(y) === vasos(z)) return; mudou = true; if (vasos(o) !== vasos(z)) { if (vasos(o) !== vasos(y)) fica.push("vasilhas"); return; } if (y.porAnimal) { o.porAnimal = true; o.vasilhas = d.recintos ? 1 : +d.animais || 1; } else { delete o.porAnimal; o.vasilhas = y.vasilhas; } });

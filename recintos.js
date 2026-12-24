@@ -84,7 +84,7 @@ const Recintos = (() => {
     const antes = foto(), id = D.id;
     mudou(() => {
       if (sim) {
-        const n = +D.animais || 1; D.recintos = [{ r: D.recinto || "", n }]; D.recinto = ""; D.animais = 1;
+        const n = +D.animais || 1; D.recintos = [{ r: D.recinto || "", n }]; D.recinto = ""; D.animais = 1; Manejo.diretosPorAnimal(D, n);
         D.refeicoes.forEach(o => { if (n > 1 && +o.vasilhas === n) { o.porAnimal = true; o.vasilhas = 1; } });
       } else {
         const x = D.recintos[0]; D.recinto = x?.r || x?.a || ""; if (x?.setor) D.setor = x.setor; if (D.individual && x?.kg) D.peso = x.kg; D.animais = x?.n || 1; delete D.recintos; delete D.plantel; delete D.individual;

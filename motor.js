@@ -65,6 +65,7 @@
   // Formulação: calcula o ideal, arredonda cada porção que sai da cozinha e recalcula a dieta com o que foi pesado.
   // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, vezes, vasilhas, partes, gUn }] }
   // vezes: dias por semana em cada refeição, como [7, 3]. vasilhas: quantas em cada refeição, como [2, 1]. gUn: peso de uma unidade, quando o item é contado (de meia em meia).
+  // fixos (opcional): [{ alimento, g (média por dia para o grupo), porcoes }], o que entra em quantidade digitada. Soma na energia e nos nutrientes, sem mudar os itens.
   // idealG e pesadoG são a média por dia para o grupo; porcoes é o que vai em cada vasilha, refeição por refeição.
   function formular(d, banco) {
     var soma = d.itens.reduce(function (s, i) { return s + num(i.inclusao); }, 0);
@@ -80,13 +81,19 @@
       r.pesado += p; r.comido += c; r.ms += c * i.ms; r.kcal += c * i.em;
       return { a: i.a, em: i.em, ms: i.ms, idealG: g, pesadoG: p, porcoes: q.porcoes, comidoG: c, msG: c * i.ms };
     });
+    r.fixos = (d.fixos || []).map(function (f) {
+      var a = banco[f.alimento], em = num(a[COLUNA_EM[d.modeloEM]]) / 100, ms = num(a["MS (%)"]) / 100, c = f.g / animais;
+      r.pesado += f.g; r.comido += c; r.ms += c * ms; r.kcal += c * em;
+      return { a: a, em: em, ms: ms, idealG: f.g, pesadoG: f.g, porcoes: f.porcoes, comidoG: c, msG: c * ms };
+    });
+    r.todos = r.itens.concat(r.fixos);
     r.msPV = r.ms / (d.pesoKg * 1000);
     // Teor na matéria seca do que o animal come de fato, na unidade do Banco.
     r.parte = function (i, col) { return i.comidoG * num(i.a[col]) / r.ms; };
     r.nutriente = function (col) {
       if (col === "Relação Ca/P") { var p = r.nutriente("P (%MN)"); return p ? r.nutriente("Ca (%MN)") / p : 0; }
       if (col === "EM/PB") { var pb = r.nutriente("PB (%MN)"); return pb ? r.kcal / (r.ms * pb / 100) : 0; }
-      return r.itens.reduce(function (s, i) { return s + r.parte(i, col); }, 0);
+      return r.todos.reduce(function (s, i) { return s + r.parte(i, col); }, 0);
     };
     return r;
   }
