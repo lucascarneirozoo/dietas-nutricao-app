@@ -23,7 +23,7 @@ const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
-    el("div", { cls: "dados" }, f.recintos ? dado(f.recintos.length > 1 ? "Recintos" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
+    el("div", { cls: "dados" }, f.recintos ? dado(f.recintos.length > 1 ? "Recintos" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), ...(f.recintos ? [dado(Ficha.setores(f).length > 1 ? "Setores" : "Setor", Ficha.setores(f).length > 1 ? Ficha.setores(f).length : Ficha.setores(f)[0])] : [dado("Setor", f.setor)]), dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
 }
 // Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
 function acha(f, feito) {
@@ -63,7 +63,7 @@ function tabelaVarios(f, q, gs) {
       regras.map(x => el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), gs.map(g => { const c = x.conta(g); return el("td", {}, String(c.total), c.um > 1 ? el("small", {}, ` ${c.um} por recinto`) : null); })))),
     el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), el("td", { cls: "hr" + (x.am ? " am" : "") }, x.os.map(ref), x.am && !soAm ? el("em", { cls: "av" }, AMANHA()) : null),
       gs.map(g => el("td", { cls: "q" + (x.am ? " am" : "") }, quanto({ ...x, g: Ficha.porcao(x.i, x.o, g.n || 1) }, { vasilhas: 1 })))))),
-    el("tfoot", {}, el("tr", { cls: "recs" }, el("th", { colspan: 2 }, "Recintos", el("small", {}, "toque ao separar")), gs.map(g => el("td", {}, el("div", {}, g.recs.map(x => botaoRec(f, x, !g.n)))))),
+    el("tfoot", {}, Ficha.porSetor(f, gs.flatMap(g => g.recs)).map((p, i) => el("tr", { cls: "recs" }, el("th", { colspan: 2 }, p.s ? [el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", i ? null : el("small", {}, "toque ao separar")), gs.map(g => el("td", {}, el("div", {}, g.recs.filter(x => p.recs.includes(x)).map(x => botaoRec(f, x, !g.n))))))),
       q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", { colspan: 2 }, "Oferta"), el("td", { colspan: gs.length }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
 }
 // O quadrinho vale para a porção que estava na tela: se o número de animais do recinto mudar, ele volta a faltar.
@@ -204,7 +204,7 @@ function faltou(f, ks, vai, volta) {
   if (!(f.recintos?.length > 1)) { anota(f, ks, FALTA); return vai(); }
   const d = $("#dlg"), sim = new Set(); d.className = "faltou";
   const pronto = q => { anota(f, ks, FALTA, q); vai(); };
-  const mostra = () => d.replaceChildren(el("h2", {}, Ficha.titulo(f).t + ": em quais faltou?"), el("div", { cls: "recs" }, f.recintos.map(x => el("button", { cls: "rec", "aria-pressed": String(sim.has(x.r)), onclick: () => { sim.has(x.r) ? sim.delete(x.r) : sim.add(x.r); mostra(); } }, x.r))),
+  const mostra = () => d.replaceChildren(el("h2", {}, Ficha.titulo(f).t + ": em quais faltou?"), ...Ficha.porSetor(f).flatMap(p => [p.s ? el("h3", {}, "Setor " + p.s) : "", el("div", { cls: "recs" }, p.recs.map(x => el("button", { cls: "rec", "aria-pressed": String(sim.has(x.r)), onclick: () => { sim.has(x.r) ? sim.delete(x.r) : sim.add(x.r); mostra(); } }, x.r)))]),
     el("div", { cls: "linha" }, el("button", { cls: "btn pri", disabled: !sim.size, onclick: () => pronto(sim.size < f.recintos.length ? f.recintos.map(x => x.r).filter(r => sim.has(r)) : null) }, sim.size ? `Preparar ${sim.size > 1 ? "estes " + sim.size : "este"}` : "Toque nos que faltam"), el("button", { cls: "btn", onclick: () => pronto(null) }, "Faltou em todos"), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, "Cancelar")));
   mostra(); if (!d.open) d.showModal();
 }

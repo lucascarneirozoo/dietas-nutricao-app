@@ -47,7 +47,7 @@ const Historico = (() => {
     // Animal e quantidade
     const A = a.d, B = b.d, txt = v => String(v ?? "").trim(), kcal = v => v > 0 ? nf(v) + " kcal" : "", mod = v => MODELOS.find(m => m[0] === v)?.[1] || v;
     diz("Peso do animal", A.peso ? nf(+A.peso, 3) + " kg" : "", B.peso ? nf(+B.peso, 3) + " kg" : ""); const varios = d => d.recintos ? Recintos.resumo(d.recintos) : "";
-    if (A.recintos && B.recintos) l.push(...Recintos.diferenca(A.recintos, B.recintos)); else if (A.recintos || B.recintos) l.push(B.recintos ? `Passou a valer para vários recintos: ${varios(B)} (${B.recintos.map(x => `${x.r}: ${x.n}`).join(", ")})` : `Voltou a ser de um recinto só, com ${Recintos.nAnimais(+B.animais || 1)} (era ${varios(A)})`); else diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
+    if (A.recintos && B.recintos) l.push(...Recintos.diferenca(A.recintos, B.recintos, A.setor, B.setor)); else if (A.recintos || B.recintos) l.push(B.recintos ? `Passou a valer para vários recintos: ${varios(B)} (${B.recintos.map(x => `${x.r}: ${x.n}${x.setor ? ` no setor ${x.setor}` : ""}`).join(", ")})` : `Voltou a ser de um recinto só, com ${Recintos.nAnimais(+B.animais || 1)} (era ${varios(A)})`); else diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
     diz("Energia necessária por dia, por animal", kcal(a.kcal), kcal(b.kcal)); diz("Total por dia, por animal", a.dia, b.dia);
     diz("Fórmula de energia", mod(A.modelo), mod(B.modelo)); diz("Recomendação de nutrientes", A.recom, B.recom);
     // Refeições
