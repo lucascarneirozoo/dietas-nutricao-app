@@ -1,5 +1,5 @@
 "use strict";
-// Configurações do setor, em um lugar só: os setores de entrega, as rações em uso (marcas.js), os animais internados (internados.js) e o Banco de alimentos.
+// Configurações do setor, em um lugar só: os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js) e o Banco de alimentos.
 // Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], data }. Sem o arquivo, valem os de PADRAO; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
@@ -64,6 +64,7 @@ const Ajustes = (() => {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
     const op = (t, s, vai) => el("button", { cls: "op", onclick: vai }, el("b", {}, t), el("small", {}, s));
     janela("Configurações", null, corpo(op("Setores de entrega", `${setores().length} setores. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
+      op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "Quanto pesa um feixe, um fardo, uma codorna, e as medidas de suplemento", () => Medidas.telaPesos()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
       op("Banco de alimentos", `Trocar o arquivo. Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp));
   }

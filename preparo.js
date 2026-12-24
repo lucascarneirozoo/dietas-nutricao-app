@@ -22,7 +22,7 @@ let lista = [], pos = 0;
 
 /* ---------- ficha ---------- */
 const LINHAS = ["c1", "c2", "c3", "c4"]; // altura da linha, da folgada à apertada. A letra é a mesma em todas as fichas; só na c4 ela diminui um pouco.
-const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", {}, i.med ? `${u} de ${Ficha.pesa(i.un)}` : u)); };
+const quanto = (i, o) => { const [n, u] = Ficha.quanto(i).split(" "); return el("span", { cls: "qt" }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", { cls: i.pr ? "cod" : "" }, i.med ? `${u} de ${Ficha.pesa(i.un)}` : u), i.pr ? el("small", { cls: "pz" }, Ficha.uma(i)) : null); };
 const forma = x => x.forma + (x.un && !x.med ? ", " + Ficha.uma(x) : "");
 const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
 function cabeca(f) {
@@ -66,7 +66,7 @@ function tabelaVarios(f, q, g) {
     el("thead", {}, el("tr", {}, el("th", { cls: "al", colspan: 2 }, "Porção para", el("small", {}, "quantidade em cada vasilha"), soAm ? el("em", {}, AMANHA()) : null), el("th", { cls: "q" }, g.n ? [el("b", {}, g.n), " " + (g.n > 1 ? "animais" : "animal")] : el("b", {}, "Cada animal"))),
       regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), el("td", {}, String(c.total), c.um > 1 && g.recs.length > 1 ? el("small", {}, ` ${c.um} por recinto`) : null)); })),
     el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), el("td", { cls: "hr" + (x.am ? " am" : "") }, x.os.map(ref), x.am && !soAm ? el("em", { cls: "av" }, AMANHA()) : null),
-      el("td", { cls: "q" + (x.am ? " am" : "") }, quanto({ ...x, g: Ficha.porcao(x.i, x.o, g) }, { vasilhas: 1 }))))),
+      el("td", { cls: "q" + (x.am ? " am" : "") }, quanto(Ficha.serve(x, x.i, x.o, g), { vasilhas: 1 }))))),
     el("tfoot", {}, Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^setor\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
       q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", {}, "Oferta"), el("td", { colspan: 2 }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
 }
