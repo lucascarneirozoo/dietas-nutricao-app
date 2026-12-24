@@ -531,6 +531,6 @@ $("#bLista").onclick = () => verLista(); $("#bAjustes").onclick = () => Ajustes.
   if (salvas().some(d => d.itens.some(i => RENOMEADOS[i.alimento]))) guarda.por("lista", salvas().map(renomeia));
   const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) })); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D); }
   desenha();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active.postMessage("conferir"));
+  Versao.inicia();
   Nuvem.iniciar(ponte);
 })();

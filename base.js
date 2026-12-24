@@ -14,3 +14,18 @@ const guarda = { ler(k, p) { try { return JSON.parse(localStorage.getItem("dieta
 const RENOMEADOS = { "Mazuri® Girafa": "Mazuri Wild Herbivore" };
 const nomeAtual = a => RENOMEADOS[a] || a;
 const limpa = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Versão nova do app: é guardada enquanto esta tela segue aberta, e o aviso aparece quando ela está pronta. Nada muda até tocar em Atualizar.
+const Versao = {
+  nova: false,
+  aplica: () => location.reload(),
+  avisa() { if (Versao.nova) return; Versao.nova = true; document.body.classList.add("temversao"); document.body.append(el("div", { cls: "versao", role: "status" }, "Versão nova do app", el("button", { onclick: Versao.aplica }, "Atualizar"))); },
+  inicia() {
+    const sw = navigator.serviceWorker; if (!sw || !isSecureContext || location.protocol === "file:") return;
+    const tinha = !!sw.controller; sw.addEventListener("controllerchange", () => { if (tinha) Versao.avisa(); });
+    sw.register("sw.js").then(r => {
+      const procura = () => { if (document.visibilityState === "visible" && navigator.onLine) r.update().catch(() => {}); }; // telas que ficam abertas o dia todo
+      setInterval(procura, 18e5); document.addEventListener("visibilitychange", procura);
+      return sw.ready;
+    }).then(r => r.active.postMessage("conferir")).catch(() => {});
+  }
+};
