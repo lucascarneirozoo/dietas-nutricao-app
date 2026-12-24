@@ -40,7 +40,7 @@ const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "R
 
 /* ---------- dieta ---------- */
 // O que ainda falta preencher sobre o animal. Não impede de salvar.
-const pendencias = d => [!d.especie && "espécie", !d.setor && "setor", !d.recinto && "recinto"].filter(Boolean);
+const pendencias = d => [!d.especie && "espécie", !d.setor && "setor", Recintos.falta(d) && "recinto"].filter(Boolean);
 const faltaTexto = p => p.length ? "Falta: " + p.join(", ") : "";
 const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", bancada: "", vet: false, obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
@@ -53,6 +53,7 @@ const energia = () => +D.kcalFixa > 0 ? +D.kcalFixa : energiaBase() * (1 + D.aju
 // Os itens pequenos e os servidos por unidade não entram: para eles a saída é o manejo, não a balança.
 // Também não propõe passo menor do que um milésimo da dieta, nem quando a balança mais fina não resolve.
 function precisaoBoa(r) {
+  if (D.recintos) return D.precisao; // o arredondamento é de cada recinto
   const g = r.itens.filter(x => x.item.inc >= 5 && !(x.item.gUn > 0)), piso = r.itens.reduce((s, x) => s + x.idealG, 0) / 1000, t = g.reduce((s, x) => s + x.idealG * x.em, 0);
   const vale = p => { let k = 0; for (const x of g) { const q = Manejo.pesado(x, p); k += q * x.em; if (q / x.idealG > 1.3) return false; } return !t || k / t <= 1.1; };
   return vale(D.precisao) ? D.precisao : PREC.filter(p => p < D.precisao && p >= piso).reverse().find(vale) || D.precisao;
@@ -63,7 +64,8 @@ const itensDe = c => D.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] =
 const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
   const it = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento]);
-  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: i.gUn || 0 })) }, ALIM) : null;
+  const um = !!D.recintos; // para vários recintos: os valores de 1 animal, sem arredondar; cada recinto é arredondado na ficha
+  const r = D.modelo ? Motor.formular({ pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
   if (r) r.itens.forEach((x, k) => x.item = it[k]);
   return r;
 };
@@ -74,7 +76,7 @@ const composicao = (d, r) => { const an = +d.animais || 1, a = x => +(x || 0).to
 // Devolve { d: a dieta salva, r: o resultado dela } ou null.
 let guardada = {}; // a última conta da versão salva, para não refazer a cada clique
 function versaoSalva(r) {
-  const s = salvas().find(x => x.id === D.id); if (!s || essencia(s) === essencia(D)) return null;
+  const s = salvas().find(x => x.id === D.id); if (!s || !s.recintos !== !D.recintos || essencia(s) === essencia(D)) return null; // de um para vários recintos, a conta não se compara
   if (guardada.id !== s.id || guardada.data !== s.data || guardada.banco !== DB) { const d = arruma(s), r = comDieta(d, calcula); guardada = { id: s.id, data: s.data, banco: DB, d, r, c: composicao(d, r) }; }
   return composicao(D, r) === guardada.c ? null : guardada;
 }
@@ -201,7 +203,7 @@ function cartaoAnimal() {
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
   const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Voltar a usar")) : null;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, fora, el("div", { cls: "topo", style: "margin:0" },
-    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || D.recinto || D.bancada ? el("div", { cls: "muted" }, [D.especie, D.setor && "Setor: " + D.setor, D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.animais > 1 ? D.animais + " animais" : "1 animal"} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
+    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || Recintos.onde(D) || D.bancada ? el("div", { cls: "muted" }, [D.especie, D.setor && "Setor: " + D.setor, D.recintos ? "Recintos: " + D.recintos.map(x => x.r).join(", ") : D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.recintos ? Recintos.resumo(D.recintos) : Recintos.nAnimais(+D.animais || 1)} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
@@ -210,11 +212,12 @@ function cartaoAnimal() {
       meia(campo("Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })),
       meia(campo("Espécie", "especie", D.especie || "", v => D.especie = v.trim(), { inputmode: "text", list: "especies" })),
       meia(campo("Setor", "setor", D.setor || "", v => D.setor = v.trim(), { inputmode: "text" })),
-      meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" })),
+      D.recintos ? null : meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text" })),
       meia(lista("Bancada que prepara", "bancada", [["", "Escolher"], ...[...new Set([...BANCADAS, D.bancada])].filter(Boolean).map(b => [b, b])], D.bancada || "", v => D.bancada = v)),
-      meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
+      D.recintos && !D.vet ? null : meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
+      Recintos.marca(), D.recintos ? Recintos.quadro() : null,
       campo("Peso referência (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || ""),
-      campo("Quantos animais", "animais", D.animais, v => D.animais = Math.max(1, Math.round(lerNum(v)))),
+      D.recintos ? null : campo("Quantos animais", "animais", D.animais, v => D.animais = Math.max(1, Math.round(lerNum(v)))),
       escolha("Gasto de energia: referência", "taxa", D.taxa, "Escolher espécie ou grupo", () => escolher("Gasto de energia", Object.values(TAXA).map(x => ({ v: x.Grupo, t: x.Grupo, s: x["Fórmula"] })), v => D.taxa = v)),
       tmb && meia(campo("Multiplicar a taxa basal por", "tmb", nf(+D.tmb, 2), v => D.tmb = lerNum(v) || 1)),
       ajuste(lista("Ajuste de energia", "ajuste", Array.from({ length: 30 }, (_, i) => (i - 9) * 10).map(p => [p, (p > 0 ? "+" : "") + p + "%"]), D.ajuste, v => D.ajuste = +v)),
@@ -237,7 +240,7 @@ const faltaPara100 = () => +(100 - +soma(D.itens).toFixed(1)).toFixed(1); // a c
 const faltaTotal = d => d > 0.05 ? `, faltam ${nf(d, 1)}%` : d < -0.05 ? `, passou ${nf(-d, 1)}%` : "";
 function resumoDieta(r) {
   const tot = soma(D.itens), d = faltaTotal(faltaPara100());
-  return { t: CATS.filter(c => itensDe(c.id).length).map(c => { const s = soma(itensDe(c.id)); return `${c.nome} ${nf(s, s < 1 ? 2 : 1)}%`; }).join(" · ") + (r ? ` · ${Manejo.media(r.pesado / (+D.animais || 1))} por dia${D.animais > 1 ? ", por animal" : ""}` : ""), falta: d && !jaViu("total") ? [{ c: "total", t: `Total ${nf(tot, 1)}%${d}`, b: `Total ${nf(tot, 1)}%`, s: ".soma" }] : [] };
+  return { t: CATS.filter(c => itensDe(c.id).length).map(c => { const s = soma(itensDe(c.id)); return `${c.nome} ${nf(s, s < 1 ? 2 : 1)}%`; }).join(" · ") + (r ? ` · ${Manejo.media(r.pesado / (+D.animais || 1))} por dia${D.animais > 1 || D.recintos ? ", por animal" : ""}` : ""), falta: d && !jaViu("total") ? [{ c: "total", t: `Total ${nf(tot, 1)}%${d}`, b: `Total ${nf(tot, 1)}%`, s: ".soma" }] : [] };
 }
 function cartaoDieta(r) {
   const tot = soma(D.itens), usadas = CATS.filter(c => itensDe(c.id).length), livres = CATS.filter(c => !itensDe(c.id).length && Object.values(ALIM).some(a => a["Grupo alimentar"] === c.id));
@@ -247,7 +250,7 @@ function cartaoDieta(r) {
   return el("section", { cls: "card dieta" }, el("div", { cls: "topo" }, tituloEtapa(2, "Dieta"),
     el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px" }, "Pesar de", el("select", { cls: "sel", style: "width:auto;margin:0", "data-f": "prec", onchange: e => mudou(() => D.precisao = +e.target.value) }, PREC.map(p => el("option", { value: p, selected: p === D.precisao }, `${rotP(p)} em ${rotP(p)}`))))),
     boa < D.precisao ? aviso("precisao", "Precisão da balança ruim para esta dieta", "Pesar mais fino", `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
-    r ? el("div", { cls: "muted pordia" }, D.animais > 1 ? "Média por dia, por animal" : "Média por dia") : null,
+    r ? el("div", { cls: "muted pordia" }, D.animais > 1 || D.recintos ? "Média por dia, por animal" : "Média por dia") : null,
     usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
     saiu.length ? el("div", { cls: "antes saiu" }, "Retirado neste teste: " + saiu.map(i => { const x = base.r?.itens.find(q => q.item === i); return `${Manejo.nomeItem(i)} (${[pctTela(+i.inc || 0), x && Manejo.media(x.pesadoG / (+base.d.animais || 1))].filter(Boolean).join(" · ")})`; }).join(", ")) : null,
     fora.length ? aviso("banco " + fora.map(i => i.alimento).join(), "Alimento fora do Banco", "Fora do Banco", "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
@@ -329,7 +332,7 @@ function resultado(r, pontos) {
       ab && sm && fontes(r, n, v, ref)];
   };
   return [cab, el("div", { cls: "ener" },
-      el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(br && Manejo.media(br.pesado / bAn), pesoDia))),
+      el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 || D.recintos ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(br && Manejo.media(br.pesado / bAn), pesoDia))),
       el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), antes(nf(atB) + "%", nf(at) + "%"))),
       at < 99.5 ? !jaViu("energia falta") && el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : at > 110 ? !jaViu("energia passa") && el("span", { cls: "selo" }, "Passa", el("br"), `${nf(at - 100)}% da`, el("br"), "necessidade", el("br"), bCiente("energia passa")) : null,
       el("span", { cls: "muted resto" }, [an > 1 && `${Manejo.media(r.pesado)} para os ${an}`, `${nf(r.kcal)} de ${nf(energia())} kcal`, `Matéria seca: ${nf(r.msPV * 100, 2)}% do peso`].filter(Boolean).join(" · "))),
@@ -374,12 +377,14 @@ const salvas = () => guarda.ler("lista", []);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.marcaPadroes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
 const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
-// Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera.
-const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
+// Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera, nem mudar só a lista de recintos.
+const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(D.recintos && a.recintos ? { ...a, recintos: D.recintos, plantel: D.plantel } : a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
 // historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
 function salvar(msg, historico) {
   if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
-  D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, ...(historico || Historico.leva(antes)), od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
+  D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), so = !historico && Recintos.direto(D, antes); // só os recintos mudaram: a bancada recebe junto
+  if (so) { D.ficha = so.ficha; historico = so.historico; if (!D.fora) msg = `Dieta salva. A bancada ${D.ficha.bancada} já recebe: ${Recintos.curto(so.mudou)}.`; }
+  const l = salvas().filter(x => x.id !== D.id); l.unshift({ ...D, ...(historico || Historico.leva(antes)), od: antes?.od, fora: !!antes?.fora, data: new Date().toISOString(), pend: true });
   if (!guarda.por("lista", l)) return toast("Não consegui salvar neste navegador.");
   sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
@@ -401,7 +406,7 @@ const palavras = s => limpa(s).split(/[^a-z0-9]+/).filter(Boolean);
 function achaDietas(l, busca) {
   const p = palavras(busca); if (!p.length) return l;
   const m = guarda.ler("especies", {}).dietas || {};
-  return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", x.recinto ? "recinto " + x.recinto : "", (x.setor || "").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", Recintos.nomes(x) ? "recinto " + Recintos.nomes(x) : "", (x.setor || "").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
 }
 // Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
 function poeEmUso(x, uso) {
@@ -449,7 +454,7 @@ function verLista(busca = "") {
   };
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
     x.vet || !x.fora && (falta(x).length || mudou(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null) : null,
-    el("small", { cls: "onde" }, [x.recinto ? "Recinto " + x.recinto : x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
+    el("small", { cls: "onde" }, [Recintos.onde(x) || x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
     el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
     el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));

@@ -1,6 +1,6 @@
 "use strict";
 // Impressões das fichas de preparo, para o computador ligado à impressora. Usado por preparo.html.
-// Guardado no aparelho, em "impressas": { "id|bancada": { l: liberada, t: nome, r: recinto } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
+// Guardado no aparelho, em "impressas": { "id|bancada": { l: versão (a liberação ou a última mudança nos recintos), t: nome, r: onde } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
 const Impressao = (() => {
   let quais = null, amanha = false; // quais: a bancada escolhida; nada: todas
   const papeis = () => guarda.ler("impressas", {}), chave = f => f.id + "|" + f.bancada;
@@ -12,11 +12,11 @@ const Impressao = (() => {
 
   // O que trocar e o que retirar da pasta da bancada, desde a última impressão deste computador.
   function mudancas(b) {
-    const p = papeis(), l = daBancada(b), novas = l.filter(f => p[chave(f)]?.l !== f.liberada), sai = [];
+    const p = papeis(), l = daBancada(b), novas = l.filter(f => p[chave(f)]?.l !== Ficha.versao(f)), sai = [];
     for (const k in p) {
       const [id, onde] = k.split("|"); if (onde !== b) continue;
       const f = l.find(x => x.id === id), agora = f || todas().find(x => x.id === id);
-      if (!f || f.liberada !== p[k].l) sai.push({ k, ...p[k], por: f ? "Mudou: trocar pela nova" : agora && agora.bancada !== b ? "Passou para a bancada " + agora.bancada : "Saiu de uso", troca: !!f });
+      if (!f || Ficha.versao(f) !== p[k].l) sai.push({ k, ...p[k], por: f ? "Mudou: trocar pela nova" : agora && agora.bancada !== b ? "Passou para a bancada " + agora.bancada : "Saiu de uso", troca: !!f });
     }
     return { novas, sai: sai.sort((x, y) => x.troca - y.troca || x.t.localeCompare(y.t, "pt", { numeric: true })), ja: Object.keys(p).some(k => k.split("|")[1] === b) };
   }
@@ -29,24 +29,24 @@ const Impressao = (() => {
   // Refeição inteira pelo nome; em parte, com o V que marca os itens dela na ficha.
   const daVespera = l => { const n = t => l.filter(x => x.tudo === t).map(x => Ficha.curto(x.o)), i = n(true), p = n(false); return [i.length ? i.join(", ") + (i.length > 1 ? " inteiras" : " inteira") : "", i.length && p.length ? " · " : "", p.length ? [el("i", { cls: "fv" }, "V"), " " + p.join(", ")] : ""]; };
   function folhaDoDia(b, data) {
-    const d = nDia(data), l = Ficha.ordena(todas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(f.liberada)) === diaTxt(data) ? "*" : "";
+    const d = nDia(data), l = Ficha.ordena(todas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
     if (!l.length) return null;
     const turnos = Ficha.expede(l, d), prontas = turnos.some(x => x.length);
     const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: Ficha.trabalho(f, (d + 1) % 7).feito })).filter(x => x.h || x.am.length);
-    const linha = x => el("tr", {}, el("td", { cls: "c" }, x.h ? quadrinho("") : null), el("td", { cls: "c" }, x.h && x.h !== "99" ? x.h : ""), el("td", {}, nomeia(x.f), x.f.recinto ? el("small", {}, " Recinto " + x.f.recinto) : null),
+    const linha = x => el("tr", {}, el("td", { cls: "c" }, x.h ? quadrinho("") : null), el("td", { cls: "c" }, x.h && x.h !== "99" ? x.h : ""), el("td", {}, nomeia(x.f), Ficha.onde(x.f) ? el("small", {}, " " + Ficha.onde(x.f)) : null),
       el("td", {}, comHora(x.hoje)), el("td", {}, x.ontem.length ? el("span", { cls: "vsp" }, el("span", {}, daVespera(x.ontem), conf(x.f)), quadrinho("Não achei")) : null), el("td", { cls: "am" }, x.am.length ? [quadrinho(""), daVespera(x.am)] : null));
     const so = linhas.filter(x => !x.h);
     return el("section", { cls: "folha dia" }, cabecalho("Folha do dia", b, porExtenso(data)),
-      prontas ? el("div", { cls: "pront" }, el("h2", {}, "Prontas de ontem, separar para expedição"), el("div", { cls: "tn" }, turnos.map((g, k) => g.length ? el("div", { cls: k === 2 ? "semh" : "" }, el("h3", {}, Ficha.TURNOS[k]), g.map(x => el("p", {}, el("span", {}, nomeia(x.f), conf(x.f), el("small", {}, [Ficha.quais(x.l), x.f.recinto && "Recinto " + x.f.recinto].filter(Boolean).map(t => " " + t).join(" ·"))), quadrinho("Achei"), quadrinho("Não achei")))) : null))) : null,
-      prontas || linhas.some(x => x.ontem.length) ? el("p", { cls: "nota" }, el("b", {}, "Não achou? "), "Prepare na hora, pela coluna de ", el("b", {}, Ficha.NOMEDIA[d]), " da ficha.", linhas.concat(turnos.flat()).some(x => conf(x.f)) ? " * Dieta liberada no próprio dia: confira antes de separar." : "") : null,
+      prontas ? el("div", { cls: "pront" }, el("h2", {}, "Prontas de ontem, separar para expedição"), el("div", { cls: "tn" }, turnos.map((g, k) => g.length ? el("div", { cls: k === 2 ? "semh" : "" }, el("h3", {}, Ficha.TURNOS[k]), g.map(x => el("p", {}, el("span", {}, nomeia(x.f), conf(x.f), el("small", {}, [Ficha.quais(x.l), Ficha.onde(x.f)].filter(Boolean).map(t => " " + t).join(" ·")), x.f.recintos?.length > 1 ? el("span", { cls: "falt" }, "Faltou em: ", x.f.recintos.map(r => quadrinho(r.r))) : null), quadrinho("Achei"), quadrinho("Não achei")))) : null))) : null,
+      prontas || linhas.some(x => x.ontem.length) ? el("p", { cls: "nota" }, el("b", {}, "Não achou? "), "Prepare na hora, pela coluna de ", el("b", {}, Ficha.NOMEDIA[d]), " da ficha", l.some(f => f.recintos) ? " ou, na de vários recintos, pela coluna Dias." : ".", linhas.concat(turnos.flat()).some(x => conf(x.f)) ? " * Dieta ou recintos mudaram no próprio dia: confira antes de separar." : "") : null,
       linhas.length ? el("table", { cls: "seq" }, el("colgroup", {}, [13, 14, 88, 62, 56, 48].map(w => el("col", { style: `width:${w}mm` }))),
         el("thead", {}, el("tr", { cls: "rep" }, el("td", { colspan: 6 }, `Bancada ${b}, ${porExtenso(data)}`)), el("tr", {}, ["Feito", "Hora", "Dieta", "Preparar hoje", "Já pronto de ontem", `Adiantar para ${seg}`].map(t => el("th", {}, t)))),
         el("tbody", {}, linhas.filter(x => x.h).map(linha), so.length ? el("tr", { cls: "sub" }, el("td", { colspan: 6 }, `Só para adiantar para ${seg}`)) : null, so.map(linha))) : null,
       linhas.some(x => x.am.length) ? el("p", { cls: "nota" }, "Para adiantar, use a coluna de ", el("b", {}, seg), " da ficha. ", el("i", { cls: "fv" }, "V"), " Só os itens com V na ficha.") : null);
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),
-    el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga liberada em"].map(t => el("th", {}, t)))),
-      el("tbody", {}, sai.map(x => el("tr", {}, el("td", { cls: "c" }, quadrinho("")), el("td", {}, el("b", {}, x.t), x.r ? el("small", {}, " Recinto " + x.r) : null), el("td", {}, x.por), el("td", {}, Ficha.data(x.l)))))),
+    el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga de"].map(t => el("th", {}, t)))),
+      el("tbody", {}, sai.map(x => el("tr", {}, el("td", { cls: "c" }, quadrinho("")), el("td", {}, el("b", {}, x.t), x.r ? el("small", {}, " " + (/recinto/i.test(x.r) ? x.r : "Recinto " + x.r)) : null), el("td", {}, x.por), el("td", {}, Ficha.data(x.l)))))),
     el("p", { cls: "nota" }, "Jogue fora as fichas retiradas, para que só a nova fique na pasta."));
 
   /* ---------- imprimir e confirmar ---------- */
@@ -55,7 +55,7 @@ const Impressao = (() => {
     addEventListener("afterprint", () => confirma(fichas, apaga), { once: true }); Ficha.imprime(folhas);
   }
   function confirma(fichas, apaga) {
-    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: f.liberada, t: Ficha.titulo(f).t, r: f.recinto }); guarda.por("impressas", p); } d.close(); };
+    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f) }); guarda.por("impressas", p); } d.close(); };
     d.className = "impr"; d.replaceChildren(el("h2", {}, "As folhas saíram da impressora?"), el("p", {}, "Com o Sim, o app guarda que estas fichas estão na pasta e, da próxima vez, mostra só o que mudar."),
       el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: fim(true) }, "Sim, saíram"), el("button", { cls: "btn", onclick: fim(false) }, "Não")));
     if (!d.open) d.showModal();

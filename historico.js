@@ -8,7 +8,7 @@
 //   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
-  const DA_DIETA = ["nome", "especie", "setor", "recinto", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
+  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
   const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
@@ -46,15 +46,17 @@ const Historico = (() => {
     juntos.forEach(([x, y]) => diz(`${y.nome}, quanto come`, (x.i.come || 100) + "%", (y.i.come || 100) + "%"));
     // Animal e quantidade
     const A = a.d, B = b.d, txt = v => String(v ?? "").trim(), kcal = v => v > 0 ? nf(v) + " kcal" : "", mod = v => MODELOS.find(m => m[0] === v)?.[1] || v;
-    diz("Peso do animal", A.peso ? nf(+A.peso, 3) + " kg" : "", B.peso ? nf(+B.peso, 3) + " kg" : ""); diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
+    diz("Peso do animal", A.peso ? nf(+A.peso, 3) + " kg" : "", B.peso ? nf(+B.peso, 3) + " kg" : ""); const varios = d => d.recintos ? Recintos.resumo(d.recintos) : "";
+    if (A.recintos && B.recintos) l.push(...Recintos.diferenca(A.recintos, B.recintos)); else if (A.recintos || B.recintos) l.push(B.recintos ? `Passou a valer para vários recintos: ${varios(B)} (${B.recintos.map(x => `${x.r}: ${x.n}`).join(", ")})` : `Voltou a ser de um recinto só, com ${Recintos.nAnimais(+B.animais || 1)} (era ${varios(A)})`); else diz("Número de animais", txt(+A.animais || 1), txt(+B.animais || 1));
     diz("Energia necessária por dia, por animal", kcal(a.kcal), kcal(b.kcal)); diz("Total por dia, por animal", a.dia, b.dia);
     diz("Fórmula de energia", mod(A.modelo), mod(B.modelo)); diz("Recomendação de nutrientes", A.recom, B.recom);
     // Refeições
     const { par, novas } = pares(A.refeicoes, B.refeicoes), ha = o => [o.prep && "preparo " + o.prep, o.oferta && "oferta " + o.oferta].filter(Boolean).map(t => ", " + t).join(""), quem = (v, k) => { const n = v.its.filter(x => x.grade[k].length).map(x => x.nome); return n.length ? ", com " + lista(n) : ""; };
+    const vs = o => o.porAnimal ? "1 por animal" : txt(+o.vasilhas || 1);
     novas.forEach(k => l.push(`${b.rot[k]}: entrou${ha(B.refeicoes[k])}${quem(b, k)}`)); par.forEach((z, k) => { if (z == null) l.push(`${a.rot[k]} de antes: saiu${ha(A.refeicoes[k])}`); });
     par.forEach((z, k) => {
       if (z == null) return; const o = A.refeicoes[k], n = B.refeicoes[z], r = b.rot[z];
-      diz(`${r}, preparo`, o.prep, n.prep); diz(`${r}, oferta`, o.oferta, n.oferta); diz(`${r}, vasilhas`, txt(+o.vasilhas || 1), txt(+n.vasilhas || 1));
+      diz(`${r}, preparo`, o.prep, n.prep); diz(`${r}, oferta`, o.oferta, n.oferta); diz(`${r}, vasilhas`, vs(o), vs(n));
       juntos.forEach(([x, y]) => { const p = x.grade[k], q = y.grade[z], v = i => !!i.vespera, coz = !x.i.tratador && !y.i.tratador; if (p.join() !== q.join()) l.push(`${y.nome}, ${r}: ` + (!p.length ? "entrou, " + Manejo.rotDias(q) : !q.length ? "saiu" : `${Manejo.rotDias(p)} para ${Manejo.rotDias(q)}`));
         const va = v(x.i) && x.i.vespera.includes(k), vb = v(y.i) && y.i.vespera.includes(z); if (coz && va !== vb && p.length && q.length) l.push(`${y.nome}, ${r}: ${vb ? "passou a ser preparado" : "não é mais preparado"} na véspera`); });
     });
@@ -66,8 +68,9 @@ const Historico = (() => {
       const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
-    [["Nome", "nome"], ["Espécie", "especie"], ["Setor", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => diz(r, txt(A[k]), txt(B[k])));
+    [["Nome", "nome"], ["Espécie", "especie"], ["Setor", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => { if (k !== "recinto" || !A.recintos && !B.recintos) diz(r, txt(A[k]), txt(B[k])); });
     if (!!A.vet !== !!B.vet) l.push(B.vet ? "Está na Veterinária" : "Saiu da Veterinária");
+    if (A.recintos && B.recintos) B.recintos.forEach(x => { const y = A.recintos.find(z => z.r === x.r); if (y) diz(`Observação de ${x.r}`, txt(y.obs), txt(x.obs), "nenhuma"); });
     if (txt(A.obs) !== txt(B.obs)) l.push(txt(B.obs) ? `Observações: ${curto(txt(B.obs).replace(/\s+/g, " "))}` : "Observações: retiradas");
     return l;
   }
@@ -102,7 +105,7 @@ const Historico = (() => {
   // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
   function registros(d) {
     const alt = r => ({ ...r, alt: d.alt?.[r.id]?.at(-1) });
-    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, titulo: r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
+    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, titulo: r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
     let ult = ""; const velhos = (antigos().registros?.[d.id] || []).map(([data, texto], k) => { if (VALIDA.test(data)) ult = data; return { ordem: ult, k, ...alt({ id: "a" + k, quando: dia(data), duvida: !VALIDA.test(data), texto, antigo: true }) }; });
     return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k)];
   }
@@ -119,7 +122,7 @@ const Historico = (() => {
       el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "regNao", checked: editando.nao, onchange: e => editando.nao = e.target.checked }), "Esta mudança não valeu na prática"),
       el("div", { cls: "botoes" }, el("button", { cls: "btn pri", "data-f": "regSalva", onclick: () => altera(r, editando.texto.trim(), editando.nao) }, "Salvar alteração"), el("button", { cls: "btn", onclick: () => { editando = null; desenha(); } }, "Cancelar")));
     return el("div", { cls: "reg" + (a?.naoValeu ? " nao" : "") },
-      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? "Liberada por " + r.por : ""),
+      el("div", { cls: "regCab" }, el("b", { cls: r.duvida ? "duvida" : "" }, r.quando), el("span", { cls: "muted" }, r.antigo ? "Ficha antiga" : r.por ? (r.titulo.startsWith("Recintos") ? "Por " : "Liberada por ") + r.por : ""),
         podeAlterar() ? el("button", { cls: "lnk", "data-f": "reg" + r.id, "aria-label": "Alterar o registro de " + r.quando, onclick: () => { editando = { id: r.id, texto, nao: !!a?.naoValeu }; desenha(); $('[data-f="regTexto"]').focus({ preventScroll: true }); } }, "Alterar") : null),
       a?.naoValeu ? el("span", { cls: "selo" }, "Não valeu na prática") : null, r.titulo ? el("div", { cls: "regTit" }, r.titulo) : null,
       el("div", { cls: "regTxt" }, linhas(texto)), r.motivo ? el("div", {}, el("b", {}, "Motivo: "), r.motivo) : null,
