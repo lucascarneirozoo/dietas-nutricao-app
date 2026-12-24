@@ -40,7 +40,7 @@ const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "R
 
 /* ---------- dieta ---------- */
 // O que ainda falta preencher sobre o animal. Não impede de salvar.
-const pendencias = d => [!d.especie && "espécie", !d.setor && "setor", Recintos.falta(d) && "recinto"].filter(Boolean);
+const pendencias = d => [!d.especie && "espécie", Recintos.semSetor(d) && "setor", Recintos.falta(d) && "recinto"].filter(Boolean);
 const faltaTexto = p => p.length ? "Falta: " + p.join(", ") : "";
 const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", bancada: "", vet: false, obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
@@ -203,7 +203,7 @@ function cartaoAnimal() {
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
   const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Voltar a usar")) : null;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, fora, el("div", { cls: "topo", style: "margin:0" },
-    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || Recintos.onde(D) || D.bancada ? el("div", { cls: "muted" }, [D.especie, D.setor && "Setor: " + D.setor, D.recintos ? "Recintos: " + D.recintos.map(x => x.r).join(", ") : D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.recintos ? Recintos.resumo(D.recintos) : Recintos.nAnimais(+D.animais || 1)} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
+    el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || Recintos.onde(D) || D.bancada ? el("div", { cls: "muted" }, [D.especie, Recintos.setores(D).length && (Recintos.setores(D).length > 1 ? "Setores: " : "Setor: ") + Recintos.setores(D).join(", "), D.recintos ? "Recintos: " + D.recintos.map(x => x.r).join(", ") : D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.recintos ? Recintos.resumo(D.recintos) : Recintos.nAnimais(+D.animais || 1)} · ${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
@@ -406,7 +406,7 @@ const palavras = s => limpa(s).split(/[^a-z0-9]+/).filter(Boolean);
 function achaDietas(l, busca) {
   const p = palavras(busca); if (!p.length) return l;
   const m = guarda.ler("especies", {}).dietas || {};
-  return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", Recintos.nomes(x) ? "recinto " + Recintos.nomes(x) : "", (x.setor || "").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", Recintos.nomes(x) ? "recinto " + Recintos.nomes(x) : "", Recintos.setores(x).join(" ").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
 }
 // Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
 function poeEmUso(x, uso) {
