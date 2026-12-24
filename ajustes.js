@@ -43,8 +43,8 @@ const Ajustes = (() => {
       if (escrito(n.ficha) !== escrito(f)) {
         mexeu = true; const g = n.ficha, mudou = [f.setor !== g.setor && `Setor: ${f.setor || "em branco"} para ${g.setor || "em branco"}`, ...(f.recintos ? Recintos.diferenca(f.recintos, g.recintos, f.setor, g.setor) : [])].filter(Boolean), s = f.recintos && { ...f.rec?.s };
         if (s) f.recintos.forEach(x => s[x.n] = { em, mudou });
-        g.rec = { em, mudou, ...(s && { s }), setor: 1 };
-        n.historico = [...(n.historico || []), { id: Date.now().toString(36), em, por: Nuvem.quem(), mudou, direto: "setor" }];
+        if (mudou.length) g.rec = { em, mudou, ...(s && { s }), setor: 1 }; // só maiúscula ou acento em um recinto: nada a avisar
+        if (mudou.length) n.historico = [...(n.historico || []), { id: Date.now().toString(36), em, por: Nuvem.quem(), mudou, direto: "setor" }];
       }
     }
     return mexeu ? { ...n, data: em, pend: true } : null;
