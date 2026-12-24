@@ -483,7 +483,7 @@ function verLista(busca = "") {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Internados.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); if (!DB) desenha();
@@ -503,7 +503,7 @@ const ponte = {
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
-  marcas: Marcas, ajustes: Ajustes, perfis: Perfis, especies: Especies, antigos: Historico,
+  marcas: Marcas, ajustes: Ajustes, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;

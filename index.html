@@ -173,6 +173,12 @@ label.varios{min-height:44px;border:1px solid #A9AE9C;border-radius:10px;padding
 .reg textarea{width:100%;border:1px solid #A9AE9C;border-radius:10px;padding:8px 12px;font:inherit;font-size:16px;color:inherit}.reg .botoes{display:flex;flex-wrap:wrap;gap:10px}.reg details{display:inline}.reg summary{display:inline;cursor:pointer;color:var(--verde);font-weight:600;text-decoration:underline}.reg details[open]{display:block}
 @media(max-width:520px){.ficha4 .situ,.ficha4 .botoes,.ficha4 .motivo{margin-left:0}}
 label.c>select.falta{border:2px solid var(--alerta);background:var(--ambar-cl)}#bAjustes i{font-style:normal}.setor .sel{flex:1;margin:0;width:auto}.setor .uso1{margin:0}@media(max-width:700px){#bAjustes span{display:none}#bAjustes{padding:0 12px}}
+.intTopo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:12px 0}.intTopo b{font-size:18px;color:var(--verde)}.intTopo small{display:block;color:var(--cinza);font-size:15px}
+.intQ{background:var(--ambar-cl);border:1px solid var(--alerta);border-left-width:6px;border-radius:10px;padding:10px 14px;margin:10px 0}.intQ>b{font-size:17px}.intQ>b small{font-weight:400;font-size:15px}.intA{font-size:15px;margin:2px 0}.intQ .muted{color:var(--alerta-t);font-size:15px}.intQ .chips button small{color:var(--cinza);font-size:13px;margin-left:6px}.intQ .chips button.sim{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:600}.intSem p{margin:8px 0}
+.intL{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,310px);gap:6px 16px;align-items:start;border-bottom:1px solid var(--linha);padding:10px 0}.intL small{display:block;color:var(--cinza);font-size:14px}.intL small.intV{color:var(--ambar);font-weight:700}.intD{display:grid;gap:6px}.intD .sel{margin:0;min-height:42px;width:100%;min-width:0;text-align:left;padding:4px 10px}.intD .sem{background:#F6F7F1;color:var(--cinza)}.intD .falta{border:2px solid var(--alerta);background:var(--ambar-cl)}.intN{background:var(--oliva);color:#fff;border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700;margin-left:8px}
+.intS{margin:6px 0;font-size:15px}.inter .plFim{flex-wrap:wrap;gap:8px}.inter .plFim>div{flex:1 1 220px}.inter .plFim small{display:block;font-size:14px;color:var(--cinza)}.intDesc{background:var(--oliva-cl);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}.intDesc p{margin:4px 0}
+.intF{margin-top:28px}
+@media(max-width:620px){.intL{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -190,6 +196,7 @@ label.c>select.falta{border:2px solid var(--alerta);background:var(--ambar-cl)}#
 <script src="plantel.js"></script>
 <script src="ajustes.js"></script>
 <script src="recintos.js"></script>
+<script src="internados.js"></script>
 <script src="manejo.js"></script>
 <script src="perfis.js"></script>
 <script src="ficha.js"></script>
