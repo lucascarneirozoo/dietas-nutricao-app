@@ -134,7 +134,8 @@ function desenha() {
   const r = calcula(); base = versaoSalva(r);
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), r && D.itens.length && !D.padrao ? Liberacao.cartao(r, pontos.length) : null, D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  const lib = r && D.itens.length && !D.padrao ? Liberacao.situacao(r) : null;
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos.length), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -208,13 +209,14 @@ function campoSetor() {
 }
 // Na dieta que começou por uma padrão, o que é do animal vem em branco e destacado.
 const vazioAqui = tem => D.origem && !tem ? { cls: "falta" } : {};
-function cartaoAnimal() {
+// faixa: a situação da dieta na bancada, com o botão de liberar.
+function cartaoAnimal(faixa) {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0, falta = D.nome ? faltaTexto(pendencias(D)) : "";
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
   const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Voltar a usar")) : null;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, fora, Propria.faixa(), Padroes.faixa(), el("div", { cls: "topo", style: "margin:0" },
     el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || Recintos.onde(D) || D.bancada ? el("div", { cls: "muted" }, [D.especie, Recintos.setores(D).length && (Recintos.setores(D).length > 1 ? "Setores: " : "Setor: ") + Recintos.setores(D).join(", "), D.recintos ? (D.individual ? "Animais: " : "Recintos: ") + D.recintos.map(Recintos.rotulo).join(", ") : D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.padrao ? "" : (D.recintos ? Recintos.resumo(D.recintos) : Recintos.nAnimais(+D.animais || 1)) + " · "}${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
-    el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")));
+    el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")), faixa);
   const tmb = TAXA[D.taxa]?.["Tipo de Taxa metabólica"] === "TMB", com = c => e => { e.classList.add(c); return e; }, meia = com("meia"), larga = com("larga");
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
   return el("section", { cls: "card" }, fora, Propria.faixa(), Padroes.faixa(), el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; tirando = null; desenha(); } }, "Pronto")),
@@ -235,7 +237,7 @@ function cartaoAnimal() {
       larga(lista("Fórmula para determinação de energia", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v)),
       escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))),
     el("datalist", { id: "especies" }, Especies.todas().map(v => el("option", { value: v }))),
-    fimAnimal(pronto));
+    faixa, fimAnimal(pronto));
 }
 
 // Aberta, a etapa ganha o botão Pronto. Fechada, vira título, resumo e o que ainda pede atenção: { t: resumo, falta: [avisos] }.
