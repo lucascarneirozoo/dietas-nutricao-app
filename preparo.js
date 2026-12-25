@@ -12,9 +12,7 @@ const inteiras = () => {
   return [...Object.entries(f).flatMap(([id, x]) => { if (!x.ficha) return []; const s = vet.subs?.[id], y = s && s.b === Ficha.versao(x.ficha) ? s.ficha : x.ficha; return y ? [{ ...y, id }] : []; }), ...(vet.fichas || []).map(x => ({ ...x, id: "vet" + x.de }))];
 };
 const todas = () => inteiras().flatMap(Ficha.separa); // na tela, a de vários recintos vira uma por número de animais
-const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 1); return d; };
-const nDia = d => (d.getDay() + 6) % 7;
 const bancadas = () => [...new Set([...BANCADAS, ...todas().map(f => f.bancada)])].filter(Boolean);
 const doDia = b => { const d = nDia(dia()); return Ficha.ordena(valendo().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d); };
 /* Regra do Lucas: a mudança que chega depois de a dieta ser marcada como pronta vale a partir do dia seguinte. A ficha pronta fica como foi feita até o fim do dia, e "muda" avisa que há outra.
@@ -287,6 +285,11 @@ const ponte = {
     expirou(conta) { if (Date.now() - (P.renovou || 0) > 216e5) { poe({ renovou: Date.now() }); Nuvem.entrar(conta); } }
   }
 };
+Impressao.liga({
+  fichas: inteiras, bancadas, bancada: () => P.bancada, aberta: () => lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)),
+  situacao: () => { const l = cofre().lida; return l ? "Dietas atualizadas em " + new Date(l).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) + "." : ""; },
+  atualiza() { if (!window.EXEMPLO_FICHAS && Nuvem.conectado()) Nuvem.sincronizar(); }
+});
 viraDia(); desenha(); acorda();
 let gira; addEventListener("resize", () => { clearTimeout(gira); gira = setTimeout(desenha, 150); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acorda(); if (viraDia()) desenha(); if (!window.EXEMPLO_FICHAS) Nuvem.sincronizar(); } });

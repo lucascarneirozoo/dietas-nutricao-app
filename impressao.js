@@ -1,11 +1,16 @@
 "use strict";
-// Impressões das fichas de preparo, para o computador ligado à impressora. Usado por preparo.html.
-// Guardado no aparelho, em "impressas": { "id|bancada": { l: versão (a liberação ou a última mudança nos recintos), t: nome, r: onde, s: 1 se é de vários recintos } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
+// Impressões das fichas de preparo, para o computador ligado à impressora. Usado pelas fichas de preparo (preparo.html) e pelo Painel da formulação, na aba Bancadas.
+// Cada página diz de onde vêm as fichas (liga): { fichas(): as que estão nas bancadas, cada uma com id, bancadas(), bancada(): a já escolhida, aberta(): a ficha da tela, situacao(): se as fichas estão em dia, atualiza(), volta(): a tela que abriu esta, se houver }.
+// Guardado no aparelho, em "impressas", o mesmo registro para as duas páginas: { "id|bancada": { l: versão (a liberação ou a última mudança nos recintos), t: nome, r: onde, s: 1 se é de vários recintos } }, as fichas que saíram deste computador e devem estar na pasta de cada bancada.
 const Impressao = (() => {
   let quais = null, amanha = false; // quais: a bancada escolhida; nada: todas
+  let fonte = null;
+  function liga(f) { fonte = f; const d = $("#dlg"); d.addEventListener("close", () => { if (!d.open) d.classList.remove("impr"); }); }
+  // Terminou: volta para a tela que abriu esta ou só fecha.
+  const encerra = () => { const d = $("#dlg"); d.classList.remove("impr"); if (fonte.volta) fonte.volta(); else d.close(); };
   const papeis = () => guarda.ler("impressas", {}), chave = f => f.id + "|" + f.bancada;
-  const escolhidas = () => quais ? [quais] : bancadas();
-  const daBancada = b => Ficha.ordena(inteiras().filter(f => f.bancada === b && f.refeicoes.length));
+  const escolhidas = () => quais ? [quais] : fonte.bancadas();
+  const daBancada = b => Ficha.ordena(fonte.fichas().filter(f => f.bancada === b && f.refeicoes.length));
   const oDia = () => { const d = new Date(); if (amanha) d.setDate(d.getDate() + 1); return d; };
   const porExtenso = d => d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
   const quadrinho = t => el("span", { cls: "qd" }, el("i", {}), t);
@@ -15,7 +20,7 @@ const Impressao = (() => {
     const p = papeis(), l = daBancada(b), novas = l.filter(f => p[chave(f)]?.l !== Ficha.versao(f)), sai = [];
     for (const k in p) {
       const [id, onde] = k.split("|"); if (onde !== b) continue;
-      const f = l.find(x => x.id === id), agora = f || inteiras().find(x => x.id === id);
+      const f = l.find(x => x.id === id), agora = f || fonte.fichas().find(x => x.id === id);
       if (!f || Ficha.versao(f) !== p[k].l) sai.push({ k, ...p[k], por: f ? "Mudou: trocar pela nova" : agora && agora.bancada !== b ? "Passou para a bancada " + agora.bancada : "Saiu de uso", troca: !!f });
     }
     return { novas, sai: sai.sort((x, y) => x.troca - y.troca || x.t.localeCompare(y.t, "pt", { numeric: true })), ja: Object.keys(p).some(k => k.split("|")[1] === b) };
@@ -29,7 +34,7 @@ const Impressao = (() => {
   // Refeição inteira pelo nome; em parte, com o V que marca os itens dela na ficha.
   const daVespera = l => { const n = t => l.filter(x => x.tudo === t).map(x => Ficha.curto(x.o)), i = n(true), p = n(false); return [i.length ? i.join(", ") + (i.length > 1 ? " inteiras" : " inteira") : "", i.length && p.length ? " · " : "", p.length ? [el("i", { cls: "fv" }, "V"), " " + p.join(", ")] : ""]; };
   function folhaDoDia(b, data) {
-    const d = nDia(data), l = Ficha.ordena(inteiras().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
+    const d = nDia(data), l = Ficha.ordena(fonte.fichas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
     if (!l.length) return null;
     const turnos = Ficha.expede(l, d), prontas = turnos.some(x => x.length);
     const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: Ficha.trabalho(f, (d + 1) % 7).feito })).filter(x => x.h || x.am.length);
@@ -55,7 +60,7 @@ const Impressao = (() => {
     addEventListener("afterprint", () => confirma(fichas, apaga), { once: true }); Ficha.imprime(folhas);
   }
   function confirma(fichas, apaga) {
-    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f), ...(f.recintos && { s: 1 }) }); guarda.por("impressas", p); } d.close(); };
+    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f), ...(f.recintos && { s: 1 }) }); guarda.por("impressas", p); } encerra(); };
     d.className = "impr"; d.replaceChildren(el("h2", {}, "As folhas saíram da impressora?"), el("p", {}, "Com o Sim, o app guarda que estas fichas estão na pasta e, da próxima vez, mostra só o que mudar."),
       el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: fim(true) }, "Sim, saíram"), el("button", { cls: "btn", onclick: fim(false) }, "Não")));
     if (!d.open) d.showModal();
@@ -68,21 +73,21 @@ const Impressao = (() => {
   /* ---------- tela ---------- */
   const conta = (n, um, varios) => n === 1 ? "1 " + um : n + " " + varios;
   function tela() {
-    const d = $("#dlg"), f = lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia())), lida = cofre().lida;
+    const d = $("#dlg"), f = fonte.aberta?.(), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia()));
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t);
     const opcao = (t, s, vai, pode = true) => el("button", { cls: "opc", disabled: !pode, onclick: () => { d.close(); vai(); } }, el("b", {}, t), el("small", {}, s));
-    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir"), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
-      el("div", { cls: "linha" }, escolha("Todas", !quais, () => { quais = null; }), bancadas().map(b => escolha(b, quais === b, () => { quais = b; }))),
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir"), el("button", { cls: "btn", onclick: encerra }, fonte.volta ? "Voltar" : "Fechar")),
+      el("div", { cls: "linha" }, escolha("Todas", !quais, () => { quais = null; }), fonte.bancadas().map(b => escolha(b, quais === b, () => { quais = b; }))),
       el("div", { cls: "linha dois" }, opcao("Folha do dia de hoje", porExtenso(new Date()), () => { amanha = false; doDiaImprime(dia); }), opcao("Folha do dia de amanhã", porExtenso(new Date(new Date().setDate(new Date().getDate() + 1))), () => { amanha = true; doDiaImprime(dia); })),
       opcao("Só o que mudou", !m.some(x => x.ja) ? "Imprima todas as fichas uma vez neste computador. Depois, aqui aparece só o que mudar." : novas + sai.length ? [novas && conta(novas, "ficha nova", "fichas novas"), some && conta(some, "ficha para só retirar", "fichas para só retirar") + " da pasta"].filter(Boolean).join(" e ") : "Nada mudou desde a última impressão", mudou, m.some(x => x.ja) && novas + sai.length > 0),
       opcao("Todas as fichas", conta(escolhidas().flatMap(daBancada).length, "ficha", "fichas") + ", para trocar a pasta inteira", tudo, escolhidas().some(b => daBancada(b).length)),
       f && (!quais || f.bancada === quais) ? opcao("Só a ficha aberta", Ficha.titulo(f).t, () => uma(f)) : "",
-      el("p", { cls: "lida" }, lida ? "Dietas atualizadas em " + new Date(lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) + "." : ""));
+      el("p", { cls: "lida" }, fonte.situacao()));
     if (!d.open) d.showModal();
   }
-  function doDiaImprime(dia) { const l = dia.map(x => x()).filter(Boolean); if (l.length) Ficha.imprime(l); }
+  function doDiaImprime(dia) { const l = dia.map(x => x()).filter(Boolean); if (!l.length) return encerra(); if (fonte.volta) addEventListener("afterprint", encerra, { once: true }); Ficha.imprime(l); }
   // Busca as dietas antes, para não imprimir ficha velha. A tela se refaz quando elas chegam.
-  function abre() { quais = P.bancada || null; tela(); if (!window.EXEMPLO_FICHAS && Nuvem.conectado()) Nuvem.sincronizar(); }
-  const refaz = () => { const d = $("#dlg"); if (d.open && d.className === "impr" && $(".opc")) tela(); };
-  return { abre, refaz, folhaDoDia, mudancas };
+  function abre() { quais = fonte.bancada?.() || null; tela(); fonte.atualiza(); }
+  const refaz = () => { const d = $("#dlg"); if (d.open && d.classList.contains("impr") && $(".opc")) tela(); };
+  return { liga, abre, refaz, folhaDoDia, mudancas };
 })();
