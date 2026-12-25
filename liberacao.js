@@ -1,5 +1,5 @@
 "use strict";
-// Etapa 4 da formulação: liberar a ficha de preparo para a bancada.
+// Etapa 4 da formulação: liberar a ficha de preparo para a bancada. A etapa 1 mostra a mesma situação, com o mesmo botão (faixa).
 const Liberacao = (() => {
   // A dieta guardada d mudou em algo que a bancada vê, depois de liberada?
   const mudou = d => comDieta(arruma(d), () => { const r = calcula(); return !r || !Ficha.igual(Ficha.monta(r), d.ficha); });
@@ -27,11 +27,23 @@ const Liberacao = (() => {
     const d = janela(f.liberada ? "Ficha de preparo" : "Ficha de preparo: prévia", null, el("div", { cls: "corpo" }, f.liberada ? el("button", { cls: "btn pri", style: "margin:10px 0", onclick: () => Ficha.imprime([f]) }, "Imprimir") : el("p", { cls: "muted" }, "A bancada só recebe depois que você liberar."), Ficha.folha(f)));
     d.classList.add("larga"); d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
   }
-  function cartao(r, pontos) {
-    const f = D.ficha, agora = Ficha.monta(r), novo = f && !Ficha.igual(agora, f), falta = pendencias(D), trat = [...D.itens.filter(i => i.inc > 0 && i.tratador), ...r.fixos.map(x => x.item).filter(i => i.tratador)].map(Manejo.nomeItem), kNovo = "liberar " + f?.liberada;
+  // Como a dieta aberta está em relação à bancada. f: a ficha que está lá; agora: como ela ficaria; novo: as duas são diferentes.
+  function situacao(r) { const f = D.ficha, agora = Ficha.monta(r); return { f, agora, novo: !!f && !Ficha.igual(agora, f) }; }
+  const quando = f => new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  // Na etapa 1: diz se a bancada já usa a dieta como está na tela e, se não usa, libera dali mesmo. Fica sempre à vista, sem Ciente.
+  function faixa(r, { f, novo }, pontos) {
+    if (D.fora) return null; // o alto da etapa já diz
+    if (f && !novo) return el("div", { cls: "naBancada sim" }, el("div", {}, el("b", {}, `Liberada na bancada ${f.bancada}`), el("small", {}, `Desde ${quando(f)}. A bancada já usa a dieta como está aqui.`)));
+    const n = jaViu("pontos") ? 0 : pontos;
+    return el("div", { cls: "naBancada" }, el("div", {}, el("b", {}, f ? "Mudança ainda não liberada" : "Ainda não liberada para a bancada"),
+      f ? el("small", {}, `A bancada ${f.bancada} continua com a versão de ${quando(f)}.`) : null, n ? el("small", {}, `Atenção: ${n > 1 ? n + " pontos" : "1 ponto"} para conferir na dieta.`) : null),
+      el("button", { cls: "btn pri", "data-f": "libera1", type: "button", onclick: () => libera(r) }, f ? "Liberar de novo" : "Liberar para a bancada"));
+  }
+  function cartao(r, { f, agora, novo }, pontos) {
+    const falta = pendencias(D), trat = [...D.itens.filter(i => i.inc > 0 && i.tratador), ...r.fixos.map(x => x.item).filter(i => i.tratador)].map(Manejo.nomeItem), kNovo = "liberar " + f?.liberada;
     const bt = (t, k, por, cls = "") => el("button", { cls: "btn " + cls, "data-f": k, onclick: por }, t);
     return el("section", { cls: "card ficha4" + (novo && !jaViu(kNovo) ? " pendente" : "") }, el("div", { cls: "topo" }, tituloEtapa(4, "Ficha de preparo")),
-      el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.${f.rec ? ` ${f.rec.setor ? "Setor atualizado" : "Recintos atualizados"} em ${Ficha.data(f.rec.em)}.` : ""}` : "Ainda não liberada para a bancada."),
+      el("div", { cls: "situ" }, `Dieta elaborada em ${Ficha.data(elaboradaEm())}. `, D.fora ? "Dieta fora de uso: a bancada não vê a ficha." : f ? `Na bancada ${f.bancada} desde ${quando(f)}.${f.rec ? ` ${f.rec.setor ? "Setor atualizado" : "Recintos atualizados"} em ${Ficha.data(f.rec.em)}.` : ""}` : "Ainda não liberada para a bancada."),
       Internados.naDieta(D) ? el("div", { cls: "situ" }, Internados.naDieta(D)) : null,
       trat.length ? el("div", { cls: "situ" }, agora.refeicoes.length ? "Fora da ficha, direto pelo tratador: " + trat.join(", ") + "." : "Tudo é oferecido direto pelo tratador: a cozinha não recebe ficha desta dieta.") : null,
       D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? linhaPende(kNovo, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? linhaPende("pontos", `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? linhaPende(chaveCadastro(D), faltaTexto(falta)) : null) : null,
@@ -40,5 +52,5 @@ const Liberacao = (() => {
         (f && !novo ? f : agora).refeicoes.length ? bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })) : null,
         f && !D.fora ? bt("Retirar da bancada", "retiraFicha", retira) : null));
   }
-  return { cartao, mudou, poeTratador };
+  return { situacao, faixa, cartao, mudou, poeTratador };
 })();
