@@ -15,6 +15,12 @@ const Recintos = (() => {
   const validos = l => l.filter(rotulo), quilos = v => nf(v, 3) + " kg";
   // Onde o animal está, para as listas e a busca.
   const onde = d => d.individual ? nAnimais(d.recintos.length) + ", individual" : d.recintos ? nRec(d.recintos.length) : d.recinto ? "Recinto " + d.recinto : "";
+  // O resumo da lista de dietas: recinto, número de animais e setor. Até três recintos aparecem pelo nome; acima disso, só quantos são. O que falta não entra: a lista já avisa.
+  function linha(d) {
+    const l = d.recintos ? [...new Map(d.recintos.filter(x => x.r).map(x => [Plantel.chave(x.r), x.r])).values()] : d.recinto ? [d.recinto] : [], s = setores(d);
+    return [l.length > 3 ? nRec(l.length) : l.length ? (l.length > 1 ? "Recintos " : "Recinto ") + juntaNomes(l) : "",
+      nAnimais(d.recintos ? total(d.recintos) : +d.animais || 1) + (d.individual ? ", individual" : ""), s.length ? (s.length > 1 ? "Setores " : "Setor ") + juntaNomes(s) : ""].filter(Boolean);
+  }
   const nomes = d => d.recintos ? d.recintos.map(x => x.r + (x.nome && x.a ? " " + x.a : "")).join(" ") : d.recinto || "";
   // Setor é onde a cozinha deixa a dieta para os tratadores buscarem. Cada recinto segue o da dieta, a menos que tenha o próprio.
   const mesmo = (a, b) => limpa((a || "").trim()) === limpa((b || "").trim());
@@ -223,5 +229,5 @@ const Recintos = (() => {
     mostra(); janela(ind ? "Conferir os animais" : "Conferir os recintos", null, corpo);
   }
   const curto = l => l.length > 3 ? l.slice(0, 2).join("; ") + ` e mais ${l.length - 2}` : l.join("; ");
-  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere };
+  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, linha, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere };
 })();

@@ -483,10 +483,10 @@ function verLista(busca = "") {
     const lin = ev.currentTarget.closest(".salva"), p = pergunta(texto, acao, faz, () => p.replaceWith(linha(x)));
     lin.replaceWith(p); focaPergunta(p);
   };
-  const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, x.nome,
+  const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, el("b", {}, x.nome),
     x.vet || !x.fora && (falta(x).length || mudou(x) || Padroes.mudancas(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null, Padroes.mudancas(x) ? el("span", { cls: "falta2" }, "A dieta padrão mudou") : null) : null,
-    el("small", { cls: "onde" }, [Recintos.onde(x) || x.setor, banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}`, x.especie || esp[x.id]].filter(Boolean).join(" · ")),
-    el("small", {}, x.data ? "Salva em " + new Date(x.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Exemplo", x.ficha && !x.fora ? " · na bancada desde " + Ficha.data(x.ficha.liberada) : "")),
+    el("small", { cls: "onde" }, Recintos.linha(x).flatMap((t, k, l) => [el("span", {}, t + (k < l.length - 1 ? "\u00a0·" : "")), " "])),
+    el("small", { cls: "mais" }, [banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}${x.fora ? "" : x.ficha ? " desde " + Ficha.data(x.ficha.liberada) : ", ainda não liberada"}`, (x.especie || esp[x.id] || "").replace(/\s*\([^)]*\)/g, "")].filter(Boolean).join(" · "))),
     el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
