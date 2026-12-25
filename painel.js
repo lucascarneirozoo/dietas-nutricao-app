@@ -1,6 +1,6 @@
 "use strict";
 // Painel: o que as dietas em uso representam em um dia. "Em uso" aqui é a dieta que já está na bancada: em uso e liberada. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
-//   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e itens porcionados, por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
+//   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e pesagens previstas (itens × vasilhas), por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
 //   Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
@@ -241,7 +241,7 @@ const Painel = (() => {
     return [escolhe("Dia ou semana", [...DIAS.map(d => d[0].toUpperCase() + d.slice(1)), "Semana"], total ? 7 : dia, k => { total = k === 7; if (!total) dia = k; tela(); }), dados.semConta.length ? el("div", { cls: "aviso" }, `Não consegui calcular: ${dados.semConta.join(", ")}. O total de volumosos está incompleto.`) : null,
       el("div", { cls: "gTopo" }, el("p", {}, el("b", {}, kg(h.g)), ` de alimento ${total ? "na semana" : (dia > 4 ? "no " : "na ") + DIAS[dia]}`), el("p", {}, `para ${plural(animais, "animal", "animais")} de ${plural(especies, "espécie", "espécies")}`),
         el("div", { cls: "gPartes" }, partes.filter(([k]) => h[k]).map(([k]) => el("i", { cls: k, style: `flex:${h[k]} 0 0` }))), el("div", { cls: "gLeg" }, partes.map(([k, t]) => el("div", {}, el("i", { cls: k }), el("b", {}, kg(h[k])), el("span", {}, t))))),
-      el("div", { cls: "gNum" }, [[usadas.length, "dietas em uso"], [h.vas, "vasilhas preparadas"], [h.itens, "itens porcionados"], [alimentos, "alimentos diferentes"]].map(([n, t]) => numero(nf(n), t))),
+      el("div", { cls: "gNum" }, [[usadas.length, "dietas em uso"], [h.vas, "vasilhas preparadas"], [h.itens, ["pesagens previstas", el("small", {}, "cada item em cada vasilha")]], [alimentos, "alimentos diferentes"]].map(([n, t]) => numero(nf(n), t))),
       el("div", { cls: "gGrade" },
         quadro(total ? "Volumosos usados na semana" : "Volumosos usados por dia", `${kg(h.vol)} no total${media(h.vol)}. O tratador oferece direto no recinto.`, volumosos.length ? barras(volumosos, "vol") : el("p", {}, "Nenhum volumoso neste dia.")),
         quadro("O que a cozinha prepara", `${kg(h.coz)} no total${media(h.coz)}, já com o que é adiantado para o dia seguinte.`, barras(cozinha)),
@@ -260,10 +260,10 @@ const Painel = (() => {
     return [semana(), el("div", { cls: "pNum" }, numero(nf(soma(l, x => x.vas)), "vasilhas preparadas"), numero(kg(soma(l, x => x.g)), "de alimento na cozinha"), numero(nf(dados.usadas.length), "dietas em uso"), numero(nf(soma(dados.usadas, x => x.f.animais)), "animais")),
       el("h3", {}, "O trabalho de cada bancada"),
       el("div", { cls: "pTab", style: `--n:${l.length}` }, el("div"), l.map(x => el("b", {}, x.b)),
-        [["Vasilhas", x => nf(x.vas)], ["Alimento", x => kg(x.g)], ["Ração, dentro do total", x => kg(x.racao), 1], ["Itens porcionados", x => nf(x.itens)], ["Dietas", x => nf(x.dietas)]].flatMap(([t, f, sub]) => [el("div", { cls: "pRot" }, t), l.map(x => el("div", { cls: sub ? "pRot" : "pVal" }, f(x)))]),
+        [["Vasilhas", x => nf(x.vas)], ["Alimento", x => kg(x.g)], ["Ração, dentro do total", x => kg(x.racao), 1], ["Pesagens previstas", x => nf(x.itens)], ["Dietas", x => nf(x.dietas)]].flatMap(([t, f, sub]) => [el("div", { cls: "pRot" }, t), l.map(x => el("div", { cls: sub ? "pRot" : "pVal" }, f(x)))]),
         el("div", { cls: "pSec" }, "Vasilhas por horário de preparo"), horas.flatMap(h => [el("div", { cls: "pRot" }, h), l.map(x => cel(x, x.hora[h]))]),
         el("div", { cls: "pRot" }, "Adiantar para " + DIAS[(dia + 1) % 7]), l.map(x => el("div", { cls: "pCel am" }, x.adianta ? [el("i", { style: `width:${x.adianta / maior * 100}%` }), el("span", {}, nf(x.adianta))] : null))),
-      el("p", { cls: "muted" }, "Alimento: só o que a bancada pesa, com a ração adiantada para o dia seguinte. Capim, feno e outros itens do tratador ficam em Volumosos. Itens porcionados: cada alimento colocado em cada vasilha.")];
+      el("p", { cls: "muted" }, "Alimento: só o que a bancada pesa, com a ração adiantada para o dia seguinte. Capim, feno e outros itens do tratador ficam em Volumosos. Pesagens previstas: uma para cada item da dieta em cada vasilha, contando os servidos por unidade. Frutas, legumes e folhas variados contam como um item cada.")];
   }
 
   const chaveDe = x => [x.s, x.id, x.r, x.o.nome].join("|"), hojeTxt = () => new Date().toLocaleDateString("sv"), entregues = () => { const e = ler().entregue; return new Set(e?.dia === hojeTxt() + dia ? e.l : []); };
