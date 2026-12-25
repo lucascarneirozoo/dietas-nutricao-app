@@ -141,7 +141,23 @@ const Ficha = (() => {
     return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && i.dias.includes((d + 1) % 7)), feito };
   }
   // O que devia estar pronto da véspera nas refeições ks e não foi achado: a porção do próprio dia, para preparar na hora.
-  const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
+  const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]).map(o => o.refaz ? { ...o, itens: o.refaz } : o) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
+  /* A dieta mudou depois de feita ontem: o dia d já tem pronto o que foi adiantado pela ficha velha, e o resto segue a nova. Devolve a nova com o dia d acertado, refeição por refeição:
+     - o que a velha adiantou está pronto, mesmo que tenha saído da dieta ou deixado de ser da véspera;
+     - o que a nova passa a adiantar e a velha preparava no dia é preparado no dia, para não faltar;
+     - o que a nova adianta e a velha não tinha começa no próximo adiantamento, porque pode ser uma troca. Se a velha não adiantou nada na refeição, é preparado no dia.
+     refaz, na refeição: o que preparar se o adiantado não for achado, sempre pela nova. ve: a versão com que foi feito. */
+  function emenda(nova, velha, d) {
+    if (versao(nova) === versao(velha)) return nova;
+    const vai = i => i.dias.includes(d), feitos = o => o.itens.filter(i => i.ant && vai(i)).map(i => ({ ...i, dias: [d] })), so = ({ ant, ...i }, a) => ({ ...i, dias: [d], ...(a && { ant: 1 }) }), sem = i => i.dias.length > 1 ? [{ ...i, dias: i.dias.filter(x => x !== d) }] : [];
+    const refeicoes = nova.refeicoes.map(o => {
+      const v = velha.refeicoes.find(x => x.nome === o.nome), p = v ? feitos(v) : [], pronto = i => p.some(x => x.nome === i.nome), depois = i => i.ant && p.length && !v.itens.some(x => x.nome === i.nome && vai(x));
+      const itens = o.itens.flatMap(i => !vai(i) ? [i] : pronto(i) ? [...sem(i), so(i, 1)] : depois(i) ? sem(i) : i.ant ? [...sem(i), so(i)] : [i]).concat(p.filter(x => !o.itens.some(i => vai(i) && i.nome === x.nome)));
+      const r = o.itens.filter(i => vai(i) && (pronto(i) || depois(i))).map(i => so(i, 1)), { vesp, ...x } = o; return { ...x, ...(vesp && itens.filter(vai).every(i => i.ant) && { vesp }), itens, ...(p.length && { refaz: r.length ? r : p }) };
+    });
+    velha.refeicoes.forEach(v => { const p = feitos(v); if (p.length && !nova.refeicoes.some(o => o.nome === v.nome)) refeicoes.push({ ...v, itens: p }); });
+    return { ...nova, refeicoes, ve: versao(velha), ...(nova.liberada !== velha.liberada && { outra: 1 }) };
+  }
   const curto = o => o.nome.replace(" refeição", "");
   const obsRecintos = f => (f.recintos || []).filter(x => x.obs).map(x => `${x.r}: ${x.obs}`);
   /* Papel da dieta de vários recintos, uma porção para cada número de animais, com as caixas de cada setor embaixo. Quando todas vão para o mesmo setor, ele fica no alto, ao lado das vasilhas. Se tudo vai todos os dias, até três porções por folha A4, lado a lado.
@@ -251,5 +267,5 @@ const Ficha = (() => {
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
     return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { monta, servidas, igual, versao, onde, soNomes, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, junta, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, conta, fracao, cada, uma, presaUma, NOMEDIA };
+  return { monta, servidas, igual, versao, onde, soNomes, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, junta, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();

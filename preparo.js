@@ -16,7 +16,22 @@ const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 1); return d; };
 const nDia = d => (d.getDay() + 6) % 7;
 const bancadas = () => [...new Set([...BANCADAS, ...todas().map(f => f.bancada)])].filter(Boolean);
-const doDia = b => { const d = nDia(dia()); return Ficha.ordena(todas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d); };
+const doDia = b => { const d = nDia(dia()); return Ficha.ordena(valendo().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d); };
+/* Regra do Lucas: a mudança que chega depois de a dieta ser marcada como pronta vale a partir do dia seguinte. A ficha pronta fica como foi feita até o fim do dia, e "muda" avisa que há outra.
+   Se só parte das fichas da dieta estava pronta, as outras seguem a nova, sem os recintos já feitos. No dia seguinte, o que foi adiantado continua valendo (Ficha.emenda). */
+function valendo() {
+  const d = nDia(dia()), das = am => Object.entries(S.f || {}).filter(([k]) => k.endsWith(" amanhã") === am).flatMap(([, x]) => Object.values(x)), dieta = f => f.dieta || f.id, por = l => { const m = new Map(); l.forEach(f => m.has(dieta(f)) ? m.get(dieta(f)).push(f) : m.set(dieta(f), [f])); return m; };
+  const feitas = por(das(!!P.amanha)), antes = por(P.amanha ? das(false) : S.ontem || []), rec = f => f.recintos?.map(x => x.r) || [];
+  return [...por(todas())].flatMap(([id, l]) => {
+    const ja = feitas.get(id) || [], velhas = antes.get(id), certa = f => velhas ? Ficha.emenda(f, velhas.find(v => rec(v).some(r => rec(f).includes(r))) || velhas[0], d) : f;
+    if (!ja.length) return l.map(certa);
+    const igual = f => l.some(x => x.id === f.id && Ficha.versao(x) === Ficha.versao(f)), muda = !ja.every(igual), prontas = ja.map(f => igual(f) ? f : { ...f, muda: 1 }), ids = new Set(ja.map(f => f.id));
+    if (!muda) return [...prontas, ...l.filter(f => !ids.has(f.id)).map(certa)];
+    if (ja.some(f => !f.recintos || ja.filter(x => x.liberada === f.liberada && x.parte?.de === f.parte?.de).length >= (f.parte?.de || 1)) || !l[0].recintos) return prontas; // a dieta inteira estava pronta
+    const feitos = new Set(ja.flatMap(rec));
+    return [...prontas, ...l.flatMap(f => { const r = f.recintos.filter(x => !feitos.has(x.r)); let i = f.id; while (ids.has(i)) i += "+"; return r.length ? [certa({ ...f, id: i, recintos: r, animais: r.reduce((s, x) => s + x.n, 0) })] : []; })];
+  });
+}
 const chama = f => { const { t, s } = Ficha.titulo(f); return [t, s, Ficha.onde(f)].filter(Boolean).join(" · "); };
 let lista = [], pos = 0;
 
@@ -46,7 +61,7 @@ const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
   const nova = q.feito.length && recente(f), obs = Ficha.observacoes(f), n = obs.length;
   return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
-    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : f.individual ? " A lista de animais mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
+    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), f.outra ? " Feitas pela dieta anterior." : nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : f.individual ? " A lista de animais mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, obs.map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
@@ -89,16 +104,16 @@ function encaixa(f, q = Ficha.trabalho(f, nDia(dia()))) {
 }
 
 /* ---------- o que já foi feito ----------
-   S, no aparelho em "prontas": { m: { lista: { id: liberada } }, onde: { lista: id ou "fim" } }, uma lista por bancada, para hoje e para amanhã. Recomeça a cada dia.
+   S, no aparelho em "prontas": { m: { lista: { id: liberada } }, f: { lista: { id: a ficha como foi feita } }, ontem: [as fichas feitas ontem], onde: { lista: id ou "fim" } }, uma lista por bancada, para hoje e para amanhã. Recomeça a cada dia; só "ontem" passa de um para o outro.
    Em m e em v, "liberada" é a versão da ficha: muda também quando a lista de recintos muda. sep: { lista: { id: { recinto: animais e liberada } } }, os recintos já separados.
    v: { lista: { id: { l: liberada, r: { refeição: ACHEI, FALTA ou FEITA }, q: recintos em que faltou (nada: todos) } } }, o que devia estar pronto da véspera. P.agora: ficha com porção não achada, aberta para preparar na hora; a sequência espera por ela.
    Quem passa para a próxima termina a ficha da tela. Anterior e a Lista só mostram. P.fora: ficha aberta pela Lista, fora da ordem; ao terminar, volta para onde parou. */
 let S = guarda.ler("prontas", {});
 const qual = () => P.bancada + (P.amanha ? " amanhã" : ""), marcas = () => S.m?.[qual()] || {};
-const pronta = f => marcas()[f.id] === Ficha.versao(f), mudou = f => !!marcas()[f.id] && !pronta(f); // liberada de novo depois de pronta: precisa ser refeita
+const pronta = f => !!marcas()[f.id];
 const faltam = () => lista.filter(f => !pronta(f));
 const guardaS = o => { S = { ...S, ...o }; guarda.por("prontas", S); };
-function marca(f, sim) { const m = { ...marcas() }; if (sim) m[f.id] = Ficha.versao(f); else delete m[f.id]; guardaS({ m: { ...S.m, [qual()]: m } }); }
+function marca(f, sim) { const m = { ...marcas() }; if (sim) m[f.id] = Ficha.versao(f); else delete m[f.id]; const { muda, ...x } = f, g = { ...S.f?.[qual()] }; if (sim) g[f.id] ||= x; else delete g[f.id]; guardaS({ m: { ...S.m, [qual()]: m }, f: { ...S.f, [qual()]: g } }); }
 const paraEm = id => guardaS({ onde: { ...S.onde, [qual()]: id } });
 const horaHoje = f => Ficha.horaDoDia(f, nDia(dia()));
 // Depois da ficha f: a Veterinária que chegou no meio do dia; senão, a primeira da ordem que ainda falta.
@@ -110,10 +125,11 @@ function parou() {
 }
 
 const ACHEI = 1, FALTA = 2, FEITA = 3, feitas = f => Ficha.trabalho(f, nDia(dia())).feito;
-const achados = f => { const x = S.v?.[qual()]?.[f.id]; return x?.l === Ficha.versao(f) ? x.r : {}; };
-const emQuais = f => { const x = S.v?.[qual()]?.[f.id]; return x?.l === Ficha.versao(f) && x.q || null; };
+const daFeita = f => f.ve || Ficha.versao(f); // o que foi achado ou não vale para a ficha com que foi feito
+const achados = f => { const x = S.v?.[qual()]?.[f.id]; return x?.l === daFeita(f) ? x.r : {}; };
+const emQuais = f => { const x = S.v?.[qual()]?.[f.id]; return x?.l === daFeita(f) && x.q || null; };
 // q: os recintos em que faltou, na dieta de vários; vale para todas as refeições que faltaram.
-function anota(f, ks, v, q = emQuais(f)) { const r = { ...achados(f) }; ks.forEach(k => { if (v) r[k] = v; else delete r[k]; }); guardaS({ v: { ...S.v, [qual()]: { ...S.v?.[qual()], [f.id]: { l: Ficha.versao(f), r, ...(q && Object.values(r).some(x => x === FALTA || x === FEITA) && { q }) } } } }); }
+function anota(f, ks, v, q = emQuais(f)) { const r = { ...achados(f) }; ks.forEach(k => { if (v) r[k] = v; else delete r[k]; }); guardaS({ v: { ...S.v, [qual()]: { ...S.v?.[qual()], [f.id]: { l: daFeita(f), r, ...(q && Object.values(r).some(x => x === FALTA || x === FEITA) && { q }) } } } }); }
 // De várias refeições juntas: falta se alguma falta; achada só se todas foram.
 const situacao = (f, l) => { const r = achados(f), s = l.map(x => r[x.k] || 0); return s.includes(FALTA) ? FALTA : s.includes(0) ? 0 : s.includes(FEITA) ? FEITA : ACHEI; };
 const sumiu = f => P.amanha ? [] : feitas(f).filter(x => achados(f)[x.k] === FALTA).map(x => x.k);
@@ -130,8 +146,8 @@ function desenha() {
   if (P.agora && !ja) poe({ agora: null });
   $("#onde").replaceChildren(b && tem ? b : "Fichas de preparo", ...(b && tem ? [el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`)] : []));
   $("#conta").textContent = lista.length ? falta ? `falta${falta > 1 ? "m" : ""} ${falta}` : urg.length ? "" : "tudo pronto" : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
-  const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou(), mud = lista.filter(mudou);
-  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), mud.length && `Mudou depois de pronta, refazer: ${mud.map(x => Ficha.titulo(x).t).join(", ")}`, velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
+  const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou();
+  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
   if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
@@ -145,12 +161,17 @@ function desenha() {
     m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, falta ? `Fim da lista: ${falta > 1 ? "faltam " + falta : "falta 1"}` : urg.length ? "Falta preparar o que não foi achado" : "Tudo pronto"), falta || urg.length ? null : el("p", {}, `${quantas(lista.length)} da bancada ${b}.`), falta ? el("div", { cls: "resta" }, faltam().map(linha)) : null));
     return px.replaceChildren(...(urg.length ? ["Fazer ›", el("small", {}, nome(urg[0]))] : falta ? ["Fazer ›", el("small", {}, nome(faltam()[0]))] : ["Ver a lista"]));
   }
-  paginas = encaixa(f); if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
+  paginas = encaixa(f); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = fora ? volta : depois(f);
   px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : fora ? ["✓ Pronta", el("small", {}, urg.length ? "e preparar agora " + nome(urg[0]) : prox ? "e voltar para " + nome(prox) : "e voltar")] : urg.length ? ["Próxima ›", el("small", {}, "Preparar agora: " + nome(urg[0]))] : prox ? ["Próxima ›", el("small", {}, nome(prox))] : ["Terminar a lista"]));
 }
 const quantas = n => n > 1 ? n + " fichas" : n ? "1 ficha" : "nenhuma ficha";
+// O responsável pediu na bancada: a dieta volta a faltar, já com a ficha nova.
+function refazer(f) {
+  const id = f.dieta || f.id; lista.filter(x => (x.dieta || x.id) === id && pronta(x)).forEach(x => marca(x, false)); lista = doDia(P.bancada);
+  const n = lista.find(x => x.id === f.id) || lista.find(x => (x.dieta || x.id) === id); if (n && S.onde?.[qual()] === "fim") paraEm(n.id); pag = 0; poe({ id: n ? n.id : null, fora: !!n && parou() !== n, agora: null }); desenha();
+}
 function troca(o) { pag = 0; poe({ id: null, fora: false, agora: null, ...o }); desenha(); }
 // Mão molhada costuma tocar duas vezes: o segundo toque logo em seguida não conta.
 let ultimo = 0; const repetido = () => { const t = Date.now(), r = t - ultimo < 450; if (!r) ultimo = t; return r; };
@@ -187,7 +208,7 @@ function linha(f) {
   const p = parou(), aqui = p === f, ok = pronta(f), h = horaHoje(f), hora = h === "99" ? "" : h || (Ficha.trabalho(f, nDia(dia())).linhas.length ? AMANHA() : "já pronta"), { t, s } = Ficha.titulo(f);
   return el("div", { cls: "ir" + (ok ? " ok" : "") + (aqui ? " aqui" : "") },
     el("button", { cls: "marca", "aria-pressed": String(ok), "aria-label": (ok ? "Desmarcar " : "Marcar como pronta: ") + t, onclick: () => { marca(f, !ok); desenha(); if ($("#dlg").open) indice(true); } }),
-    el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), mudou(f) && el("span", { cls: "tagm" }, "Mudou, refazer "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, Ficha.onde(f)].filter(Boolean).join(" · ")])), el("small", {}, hora)));
+    el("button", { cls: "nome", onclick: () => abre(f) }, el("span", {}, el("b", {}, t), el("small", {}, [f.vet && el("span", { cls: "tagv" }, "Veterinária "), f.muda && el("span", { cls: "tagm" }, P.amanha ? "Muda no dia seguinte " : "Muda amanhã "), aqui && el("span", { cls: "taga" }, "Parou aqui "), [s, Ficha.onde(f)].filter(Boolean).join(" · ")])), el("small", {}, hora)));
 }
 function expedicao(aberto) {
   const t = Ficha.expede(lista, nDia(dia())), tudo = t.flat(); if (!tudo.length) return null;
@@ -256,7 +277,7 @@ $("#bMenu").onclick = menu;
 let trava = null;
 async function acorda() { if (trava || document.visibilityState !== "visible") return; try { trava = await navigator.wakeLock.request("screen"); trava.addEventListener("release", () => { trava = null; }); } catch { /* o aparelho não deixa: vale o tempo de tela dele */ } }
 // Dia novo: a lista recomeça, no dia de hoje.
-function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { poe({ hoje: h, amanha: false, id: null, fora: false, agora: null }); pag = 0; S = {}; guardaS({}); return true; } }
+function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { const o = new Date(); o.setDate(o.getDate() - 1); const ontem = P.hoje === diaTxt(o) ? Object.entries(S.f || {}).filter(([k]) => !k.endsWith(" amanhã")).flatMap(([, x]) => Object.values(x)) : []; poe({ hoje: h, amanha: false, id: null, fora: false, agora: null }); pag = 0; S = {}; guardaS({ ontem }); return true; } }
 const ponte = {
   aoMudar: () => { const c = JSON.stringify([Nuvem.estado(), Nuvem.conectado(), Nuvem.disponivel()]); if (c !== ponte.ja) { ponte.ja = c; if (!todas().length || Nuvem.estado().t !== "Atualizando…") desenha(); } },
   fichas: {
