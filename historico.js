@@ -89,7 +89,7 @@ const Historico = (() => {
   function libera(antes, fichaAntes) {
     const h = leva(antes, D), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
     // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
-    if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push(Ficha.igual(semNomes(fichaAntes), semNomes(D.ficha)) ? "Nomes das unidades ou tamanhos das presas atualizados, como em Configurações" : "Quantidades recalculadas com o Banco atual");
+    if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push(Ficha.igual(semNomes(fichaAntes), semNomes(D.ficha)) ? "Nomes das unidades ou tamanhos das presas atualizados, como em Configurações" : "Quantidades recalculadas com o Banco e as medidas atuais");
     if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
     h.ref = resume(D); return h;
   }
