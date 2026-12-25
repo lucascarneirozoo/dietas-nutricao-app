@@ -82,7 +82,7 @@ const Historico = (() => {
 
   /* ---------- registro, ao liberar ---------- */
   let motivo = { id: null, t: "" };
-  const campoMotivo = () => el("label", { cls: "c motivo" }, "Motivo da mudança (opcional)", el("input", { "data-f": "motivo", value: motivo.id === D.id ? motivo.t : "", autocomplete: "off", maxlength: 300, placeholder: "Vai para o histórico", oninput: e => motivo = { id: D.id, t: e.target.value } }));
+  const campoMotivo = (id = D.id) => el("label", { cls: "c motivo" }, "Motivo da mudança (opcional)", el("input", { "data-f": "motivo", value: motivo.id === id ? motivo.t : "", autocomplete: "off", maxlength: 300, placeholder: "Vai para o histórico", oninput: e => motivo = { id, t: e.target.value } }));
   // A ficha sem o que vem de Configurações e não muda a quantidade.
   const semNomes = f => ({ ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.map(({ nu, pr, ...i }) => ({ ...i, ...(pr && { pr: pr.n }) })) })) });
   // Os campos que a liberação acrescenta à dieta. antes: a versão guardada; fichaAntes: a que estava na bancada.
