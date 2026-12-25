@@ -2,7 +2,7 @@
 // Painel: o que as dietas em uso representam em um dia. "Em uso" aqui é a dieta que já está na bancada: em uso e liberada. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
 //   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e pesagens previstas (itens × vasilhas), por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
-//   Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
+//   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
 // Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data }.
 // Só neste computador, em "painel": { dias, folga (%), outros, entregue: { dia: "2026-12-25", l: [chave da linha] } }.
@@ -39,7 +39,7 @@ const Painel = (() => {
   // Cada refeição em cada recinto: { id, f, o, s: setor, r: recinto, n: vasilhas, a: animais, itens: [{ nome, g: total de todas as vasilhas, dias, ant, un }] }.
   const linhas = (f, id) => (f.recintos ? Ficha.grupos(f) : [null]).flatMap(g => f.refeicoes.flatMap(o => {
     const itens = o.itens.map(i => g ? Ficha.serve(i, i, o, g) : i);
-    return (g ? g.recs : [{ r: f.recinto }]).map(x => { const n = g && o.porAnimal ? g.n || x.n : o.vasilhas; return { id, f, o, s: setorDe(f, x), r: x.r || "", n, a: +(g ? x.n : f.animais) || 1, itens: itens.map(i => ({ nome: i.nome, g: i.g * n, dias: i.dias, ant: !!i.ant, un: i.un })) }; });
+    return (g ? g.recs : [{ r: f.recinto }]).map(x => { const n = g && o.porAnimal ? g.n || x.n : o.vasilhas; return { id, f, o, s: setorDe(f, x), r: x.r || "", n, a: +(g ? x.n : f.animais) || 1, itens: itens.map(i => ({ nome: i.nome, g: i.g * n, dias: i.dias, ant: !!i.ant, un: i.un, forma: i.forma, ...(i.pr && { pr: Ficha.presa(i) }) })) }; });
   }));
   // Só os itens que o tratador oferece, na dieta como foi liberada. naFicha: os volumosos que ainda estão na ficha da cozinha não contam duas vezes.
   function doTratador(d, f) {
@@ -195,13 +195,13 @@ const Painel = (() => {
   /* ---------- tela ---------- */
   let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
-  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
-  const DO_LIDER = ["bancadas", "entregas", "volumosos", "feira"], abas = () => Acesso.atual() === "lider" ? ABAS.filter(x => DO_LIDER.includes(x[0])) : ABAS;
+  const DO_LIDER = ["bancadas", "entregas", "volumosos", "carnes", "feira"], abas = () => Acesso.atual() === "lider" ? ABAS.filter(x => DO_LIDER.includes(x[0])) : ABAS;
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = abas()[0][0]; noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
@@ -386,6 +386,8 @@ const Painel = (() => {
       n ? el("p", { cls: "muted" }, "Ficha que a cozinha já marcou como pronta hoje não precisa ser refeita: a mudança vale para ela a partir de amanhã. O que já foi adiantado para amanhã é aproveitado.") : null,
       el("div", { cls: "resp" }, el("button", { cls: "btn", onclick: () => { passo = null; tela(); } }, "Voltar"), el("button", { cls: "btn pri", onclick: aplica }, n ? "Aplicar e liberar" : "Aplicar")));
   }
+
+  function telaCarnes() { return Carnes.tela({ ...PED, soma, cat, fazEm, folha, tabela, sub, quadrinho, gramas: gr }, [...dados.l, ...dados.trat], escolhe); }
 
   function telaAlimento() {
     const achados = el("div"), todos = grupo([...dados.l, ...dados.trat].flatMap(x => x.itens.map(i => ({ ...i, x }))), i => i.nome).map(([nome, v]) => ({ nome, dia: soma(v, i => i.g * i.dias.length) / 7, dietas: grupo(v, i => i.x.f.nome).map(([n, w]) => ({ n, g: soma(w, i => i.g * i.dias.length) / 7, b: w[0].x.f.bancada, s: [...new Set(w.map(i => i.x.s))].join(", ") })).sort((a, b) => b.g - a.g) })).sort((a, b) => b.dia - a.dia);
