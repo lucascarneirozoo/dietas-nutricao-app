@@ -1,8 +1,8 @@
 "use strict";
 // Etapa 4 da formulação: liberar a ficha de preparo para a bancada. A etapa 1 mostra a mesma situação, com o mesmo botão (faixa).
 const Liberacao = (() => {
-  // A dieta guardada d mudou em algo que a bancada vê, depois de liberada?
-  const mudou = d => comDieta(arruma(d), () => { const r = calcula(); return !r || !Ficha.igual(Ficha.monta(r), d.ficha); });
+  // A dieta guardada d mudou, depois de liberada, em algo que a bancada vê ou que o tratador oferece?
+  const mudou = d => comDieta(arruma(d), () => { const r = calcula(), f = r && Ficha.monta(r); return !f || !Ficha.igual(f, d.ficha) || Painel.mudouOferta(d, D, f).length > 0; });
   function libera(r) {
     if (!D.nome) return salvar(); // pede o nome
     if (!D.bancada) { animalAberto = true; desenha(); $('[data-f="bancada"]').focus(); return toast("Escolha a bancada que prepara."); }
@@ -18,7 +18,7 @@ const Liberacao = (() => {
     const antes = d.ref ? baixosDe(arruma({ ...structuredClone(d.ref), id: d.id, racaoVista: true, volumosoVisto: true }), n.nuts) : {};
     return { d, f, mudou: (d.ref ? Historico.compara(d.ref, n) : []).filter(t => !t.startsWith("Observações: ")), obs: [d.ficha, f].map(x => x ? Ficha.observacoes({ ...x, recintos: null }).join("\n").trim() : ""),
       gramas: [...new Set([...a.keys(), ...b.keys()])].map(nome => ({ nome, a: a.get(nome) || 0, b: b.get(nome) || 0 })).filter(x => Math.abs(x.a - x.b) >= .005),
-      baixos: Object.entries(baixosDe(n)).filter(x => x[1].baixo).map(([c, x]) => ({ nome: x.n.nome, p: x.p, a: antes[c]?.p })), pontos: pontosFora(n),
+      trat: f ? Painel.mudouOferta(d, n, f) : [], baixos: Object.entries(baixosDe(n)).filter(x => x[1].baixo).map(([c, x]) => ({ nome: x.n.nome, p: x.p, a: antes[c]?.p })), pontos: pontosFora(n),
       impede: !f ? "Não consegui calcular esta dieta." : !n.bancada ? "Falta escolher a bancada." : d.saiuDe && !d.saiuDe.em ? "É a dieta própria de um animal que ainda está no grupo." : D.id === d.id && sujo ? "Esta dieta está aberta com mudanças não salvas." : "" };
   }
   // Libera a dieta que a pessoa acabou de conferir. Se ela mudou depois disso, não libera: devolve o que dizer.
@@ -51,7 +51,7 @@ const Liberacao = (() => {
     d.classList.add("larga"); d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
   }
   // Como a dieta aberta está em relação à bancada. f: a ficha que está lá; agora: como ela ficaria; novo: as duas são diferentes.
-  function situacao(r) { const f = D.ficha, agora = Ficha.monta(r); return { f, agora, novo: !!f && !Ficha.igual(agora, f) }; }
+  function situacao(r) { const f = D.ficha, agora = Ficha.monta(r); const s = f && olhaSalva(D.id); return { f, agora, novo: !!f && (!Ficha.igual(agora, f) || !!s?.ref && Painel.mudouOferta({ ...s, ficha: f }, D, agora).length > 0) }; }
   const quando = f => new Date(f.liberada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   // Na etapa 1: diz se a bancada já usa a dieta como está na tela e, se não usa, libera dali mesmo. Fica sempre à vista, sem Ciente.
   function faixa(r, { f, novo }, pontos) {

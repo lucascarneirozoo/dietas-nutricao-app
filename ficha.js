@@ -27,7 +27,7 @@ const Ficha = (() => {
   const plural = t => { const [, a, b] = t.match(/^(.*?)((?: (?:de|do|da|com|para) .*)?)$/); return a.split(" ").map(noPlural).join(" ") + b; };
   const feminina = t => /(a|dade|ão|colher|vez|ave|gem)$/.test(t.split(" ")[0]);
   const quartos = ["", "¼", "½", "¾"], fracao = n => { const q = Math.round(n * 4); return Math.abs(q - n * 4) > .01 ? nf(n, 2) : [q > 3 || !q ? nf(q >> 2) : "", quartos[q % 4]].filter(Boolean).join("\u00a0"); }; // "2 ¼", sem quebrar a linha
-  const numero = (n, t, med) => { const q = nf(n, 1); return med ? fracao(n) : q !== "0,5" ? q : feminina(t.toLowerCase()) ? "meia" : "meio"; }, conta = (n, t, med) => `${numero(n, t, med)} ${n >= 2 ? plural(t) : t}`;
+  const numero = (n, t, med) => { const q = nf(n, 1); return med || Math.abs(n * 4 % 2 - 1) < .01 ? fracao(n) : q !== "0,5" ? q : feminina(t.toLowerCase()) ? "meia" : "meio"; }, conta = (n, t, med) => `${numero(n, t, med)} ${n >= 2 ? plural(t) : t}`;
   const nomeUn = i => i.nu || (i.med ? "medida" : "unidade");
   const quanto = i => { if (i.pr) { const { n, c } = presa(i); return c ? `${numero(n, i.pr.t)} ${c}` : conta(n, "unidade"); } return i.un ? conta(i.g / i.un, nomeUn(i), i.med) : pesa(i.g); };
   const noPapel = u => u.replace(/^unidades?$/, "un"); // a coluna da folha é estreita

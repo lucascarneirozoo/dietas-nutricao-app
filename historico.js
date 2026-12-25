@@ -1,7 +1,7 @@
 "use strict";
 // Histórico de atualizações da dieta. Só entra o que foi liberado para a bancada: cada liberação é comparada com a anterior e vira um registro.
 // Fica no arquivo da própria dieta, em três campos que a dieta aberta (D) não carrega:
-//   historico: [{ id, em, por, mudou: ["Alfafa: 19% para 22,5%"], motivo, primeira }]
+//   historico: [{ id, em, por, mudou: ["Alfafa: 19% para 22,5%"], motivo, primeira, trat }]. trat: o que mudou para o tratador (Painel.mudouOferta), só se mudou
 //   ref: a dieta como foi liberada pela última vez ou, antes da primeira liberação, como veio da ficha antiga. É com ela que se compara.
 //   alt: { id do registro: [{ em, por, texto, naoValeu }] }, o que o responsável técnico alterou. O registro original não muda.
 //   herdado { nome: a dieta do grupo, l: [registro como aparecia lá] }, só na dieta de um animal que saiu de um grupo (propria.js).
@@ -91,7 +91,9 @@ const Historico = (() => {
     const h = leva(antes, D), primeira = !h.historico?.length, mudou = h.ref ? compara(h.ref, D) : [], t = motivo.id === D.id ? motivo.t.trim() : "";
     // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
     if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push(Ficha.igual(semNomes(fichaAntes), semNomes(D.ficha)) ? "Nomes das unidades ou tamanhos das presas atualizados, como em Configurações" : "Quantidades recalculadas com o Banco e as medidas atuais");
-    if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }) }];
+    const trat = h.ref && fichaAntes ? Painel.mudouOferta({ ...antes, ref: h.ref, ficha: fichaAntes }, D, D.ficha) : [];
+    mudou.push(...trat.filter(x => x.a !== x.b).map(x => `Oferta do tratador, ${x.r ? x.r + ", " : ""}${x.nome}: ${x.a && x.b ? `${x.a} para ${x.b}` : x.b ? "entrou, " + x.b : `saiu (era ${x.a})`}`));
+    if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }), ...(trat.length && { trat }) }];
     h.ref = resume(D); return h;
   }
   // Volumosos marcados pelo app em uma dieta já liberada: vira um registro, e a próxima liberação não os aponta de novo.
