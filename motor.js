@@ -63,8 +63,8 @@
   }
 
   // Formulação: calcula o ideal, arredonda cada porção que sai da cozinha e recalcula a dieta com o que foi pesado.
-  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, vezes, vasilhas, partes, gUn }] }
-  // vezes: dias por semana em cada refeição, como [7, 3]. vasilhas: quantas em cada refeição, como [2, 1]. gUn: peso de uma unidade, quando o item é contado (de meia em meia).
+  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, vezes, vasilhas, partes }] }
+  // vezes: dias por semana em cada refeição, como [7, 3]. vasilhas: quantas em cada refeição, como [2, 1]. precisao do item: o passo dele, no lugar do geral.
   // fixos (opcional): [{ alimento, g (média por dia para o grupo), porcoes }], o que entra em quantidade digitada. Soma na energia e nos nutrientes, sem mudar os itens.
   // idealG e pesadoG são a média por dia para o grupo; porcoes é o que vai em cada vasilha, refeição por refeição.
   function formular(d, banco) {
@@ -76,7 +76,7 @@
     var animais = d.animais || 1, r = { ideal: ideal, soma: soma, pesado: 0, comido: 0, ms: 0, kcal: 0 };
     r.itens = ideal.itens.map(function (i, k) {
       var it = d.itens[k], g = i.ofertado * animais;
-      var q = porcoes(g, it.vezes || [7], it.vasilhas || [1], it.gUn > 0 ? it.gUn / 2 : it.precisao || d.precisao, it.partes), p = q.media;
+      var q = porcoes(g, it.vezes || [7], it.vasilhas || [1], it.precisao || d.precisao, it.partes), p = q.media;
       var c = p / animais * (it.ingestao || 1);
       r.pesado += p; r.comido += c; r.ms += c * i.ms; r.kcal += c * i.em;
       return { a: i.a, em: i.em, ms: i.ms, idealG: g, pesadoG: p, porcoes: q.porcoes, comidoG: c, msG: c * i.ms };

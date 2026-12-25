@@ -58,7 +58,7 @@ function tabela(f, q, ks) {
     el("tbody", {}, q.linhas.filter(x => ks.some(k => x.cels[k])).map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), ks.map(k => { const c = x.cels[k], o = q.cols[k]; return el("td", { cls: "q " + (o.tipo || "") + (c?.am ? " am" : "") }, c ? [quanto(c.i, o), c.am && !tudoAm(k) ? el("em", {}, AMANHA()) : null] : null); })))),
     q.cols.some(o => o.oferta) ? el("tfoot", {}, pe("pe", "Oferta", o => o.oferta || "–")) : null), rodape(f, q));
 }
-/* Dieta de vários recintos: a ficha é de um número de animais só. As vasilhas primeiro, uma linha por alimento, com a hora de cada refeição ao lado, e, no fim, as caixas de cada setor, com um quadrinho por recinto para marcar ao separar. */
+/* Dieta de vários recintos: a ficha é de um número de animais só. As vasilhas primeiro, uma linha por alimento, com a hora de cada refeição ao lado, e, no fim, as caixas de cada setor, com um quadrinho por recinto para marcar ao separar. Na dieta individual, o nome e o setor já estão no alto. */
 function tabelaVarios(f, q, g) {
   const linhas = Ficha.junta(q.linhas, q.cols), regras = Ficha.vasRegras(q.cols), soAm = linhas.every(x => x.am);
   const ref = o => el("span", { cls: "rfh " + (o.tipo || "") }, el("b", {}, o.prep || "–"), " ", Ficha.curto(o));
@@ -67,7 +67,7 @@ function tabelaVarios(f, q, g) {
       regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), el("td", {}, String(c.total), c.um > 1 && g.recs.length > 1 ? el("small", {}, ` ${c.um} por recinto`) : null)); })),
     el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), el("td", { cls: "hr" + (x.am ? " am" : "") }, x.os.map(ref), x.am && !soAm ? el("em", { cls: "av" }, AMANHA()) : null),
       el("td", { cls: "q" + (x.am ? " am" : "") }, quanto(Ficha.serve(x, x.i, x.o, g), { vasilhas: 1 }))))),
-    el("tfoot", {}, Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^setor\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
+    el("tfoot", {}, f.individual ? null : Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^setor\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
       q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", {}, "Oferta"), el("td", { colspan: 2 }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
 }
 // O quadrinho vale para a porção que estava na tela: se o número de animais do recinto mudar, ele volta a faltar.

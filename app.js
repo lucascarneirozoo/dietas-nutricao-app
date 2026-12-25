@@ -64,9 +64,9 @@ const itensDe = c => D.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] =
 const soma = l => +l.reduce((s, i) => s + (+i.inc || 0), 0).toFixed(4);
 const calcula = () => {
   const it = D.itens.filter(i => i.inc > 0 && ALIM[i.alimento]);
-  const um = !!D.recintos; // para vários recintos: os valores de 1 animal, sem arredondar; cada recinto é arredondado na ficha
+  const um = D.recintos && !D.individual; // mesma porção para vários recintos: os valores de 1 animal, sem arredondar, porque a ficha arredonda o total de cada recinto. Só a medida de suplemento já sai arredondada
   const fx = Manejo.fixos().filter(i => i.direto.g > 0 && ALIM[i.alimento]);
-  const r = D.modelo ? Motor.formular({ fixos: fx.map(Manejo.contaDireto), pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: !um && (i.presas ? Manejo.passo(i) : i.precisao) || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i), gUn: !um && i.gUn || 0 })) }, ALIM) : null;
+  const r = D.modelo ? Motor.formular({ fixos: fx.map(Manejo.contaDireto), pesoKg: +D.peso, animais: +D.animais || 1, kcal: energia(), modeloEM: D.modelo, precisao: um ? 0 : D.precisao, itens: it.map(i => ({ alimento: i.alimento, inclusao: i.inc / 100, ingestao: (i.come || 100) / 100, precisao: Manejo.emMedida(i) || !um && (i.presas || i.gUn > 0) ? Manejo.passo(i) : !um && i.precisao || null, vezes: Manejo.vezes(i), vasilhas: Manejo.vasilhas(), partes: Manejo.partes(i) })) }, ALIM) : null;
   if (r) { r.itens.forEach((x, k) => x.item = it[k]); r.fixos.forEach((x, k) => x.item = fx[k]); }
   return r;
 };
