@@ -1,6 +1,7 @@
 "use strict";
 // Painel: o que as dietas liberadas representam em um dia. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
 //   Bancadas: vasilhas, quilos e itens porcionados, por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
+//   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
 //   Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
 // Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data }.
@@ -35,18 +36,38 @@ const Painel = (() => {
 
   /* ---------- dados ---------- */
   const setorDe = (f, x) => { const s = (x.setor || f.setor || "").trim(); return Ajustes.oficial(s) || s || "Sem setor"; };
-  // Cada refeição em cada recinto: { id, f, o, s: setor, r: recinto, n: vasilhas, itens: [{ nome, g: total de todas as vasilhas, dias, ant, un }] }.
+  // Cada refeição em cada recinto: { id, f, o, s: setor, r: recinto, n: vasilhas, a: animais, itens: [{ nome, g: total de todas as vasilhas, dias, ant, un }] }.
   const linhas = (f, id) => (f.recintos ? Ficha.grupos(f) : [null]).flatMap(g => f.refeicoes.flatMap(o => {
     const itens = o.itens.map(i => g ? Ficha.serve(i, i, o, g) : i);
-    return (g ? g.recs : [{ r: f.recinto }]).map(x => { const n = g && o.porAnimal ? g.n || x.n : o.vasilhas; return { id, f, o, s: setorDe(f, x), r: x.r || "", n, itens: itens.map(i => ({ nome: i.nome, g: i.g * n, dias: i.dias, ant: !!i.ant, un: i.un })) }; });
+    return (g ? g.recs : [{ r: f.recinto }]).map(x => { const n = g && o.porAnimal ? g.n || x.n : o.vasilhas; return { id, f, o, s: setorDe(f, x), r: x.r || "", n, a: +(g ? x.n : f.animais) || 1, itens: itens.map(i => ({ nome: i.nome, g: i.g * n, dias: i.dias, ant: !!i.ant, un: i.un })) }; });
   }));
   // Só os itens que o tratador oferece, na dieta como foi liberada. naFicha: os volumosos que ainda estão na ficha da cozinha não contam duas vezes.
   function doTratador(d, f) {
     const naFicha = new Set(d.ficha.refeicoes.flatMap(o => o.itens.map(i => i.nome))), sai = i => i.tratador || Manejo.volumoso(i.alimento) && !naFicha.has(i.alimento);
-    const n = arruma({ ...structuredClone(d), ...structuredClone(d.ref || {}) }); if (![...n.itens, ...n.refeicoes.flatMap(o => o.diretos || [])].some(sai)) return [];
+    const n = arruma({ ...structuredClone(d), ...structuredClone(d.ref || {}) }); if (!n.recintos && f.animais) n.animais = f.animais; if (![...n.itens, ...n.refeicoes.flatMap(o => o.diretos || [])].some(sai)) return [];
     [n.itens, ...n.refeicoes.map(o => o.diretos || [])].forEach(l => l.forEach(i => { i.tratador = !sai(i); }));
     const x = comDieta(n, () => { const r = calcula(); return r && Ficha.monta(r); }); if (!x) return [];
     const varios = x.recintos && f.recintos; return linhas({ ...x, nome: f.nome, setor: f.setor, ...(varios ? { recintos: f.recintos } : { recinto: f.recinto }) }, d.id);
+  }
+  /* ---------- a oferta do tratador ---------- */
+  // De cada recinto (na dieta individual, de cada animal), o que ele oferece por dia: [{ id, f, s, r, a: animais, itens: [{ nome, un, ps: [{ g: total do recinto no dia, ds: dias }] }] }].
+  const oferta = trat => grupo(trat, x => [x.id, x.s, x.r].join("|")).map(([, v]) => ({ id: v[0].id, f: v[0].f, s: v[0].s, r: v[0].r, a: v[0].a, itens: grupo(v.flatMap(x => x.itens), i => i.nome).map(([nome, l]) => {
+    const dia = DIAS.map((_, k) => +soma(l.filter(i => i.dias.includes(k)), i => i.g).toFixed(1)); return { nome, un: l[0].un, ps: [...new Set(dia.filter(g => g))].map(g => ({ g, ds: dia.flatMap((x, k) => x === g ? [k] : []) })) };
+  }) }));
+  // Em feixes e fardos só quando dá inteiro ou meio; "0,3 feixe" não ajuda ninguém, e aí vale o peso.
+  const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", quantoT = (i, g) => i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g);
+  const textoT = (i, a) => i.ps.map(p => `${quantoT(i, p.g / a)}${p.ds.length === 7 ? " por dia" : ", " + Manejo.rotDias(p.ds)}`).join("; ");
+  // O que muda para o tratador, por animal, da dieta liberada d (com ref e ficha) para a dieta n, que tem a ficha f: [{ r: recinto, se for mais de um, nome, a: antes, b: agora, novo: o recinto ou animal acabou de entrar na dieta }]. Vazio, a ou b: não oferecia ou não oferece mais.
+  // Com outro número de animais, o arredondamento do total muda um pouco a parte de cada um: menos de 3% não conta.
+  function mudouOferta(d, n, f) {
+    if (!d.ref || !d.ficha) return [];
+    const A = oferta(doTratador(d, d.ficha)), B = oferta(doTratador({ ...n, ref: null, ficha: f }, f)), so = x => !x.f.recintos, uma = A.length === 1 && so(A[0]) ? A[0] : null; // a dieta de um recinto que passou a ter lista
+    const par = B.map(y => [uma || A.find(x => limpa(x.r) === limpa(y.r)), y]); if (!B.length && A.length) par.push(...A.map(x => [x, { ...x, itens: [] }]));
+    return par.flatMap(([x, y]) => [...new Set([...(x?.itens || []), ...y.itens].map(i => i.nome))].flatMap(nome => {
+      const i = x?.itens.find(z => z.nome === nome), j = y.itens.find(z => z.nome === nome), a = i ? textoT(i, x.a) : "", b = j ? textoT(j, y.a) : "";
+      const perto = i && j && x.a !== y.a && i.un === j.un && i.ps.length === j.ps.length && i.ps.every((p, k) => String(p.ds) === String(j.ps[k].ds) && Math.abs(p.g / x.a / (j.ps[k].g / y.a) - 1) < .03);
+      return a === b || perto ? [] : [{ ...(y.f.recintos && { r: y.r }), nome, a, b, ...(!x && A.length && { novo: 1 }) }];
+    }));
   }
   function reune() {
     const vet = guarda.ler("internados", {}), l = [], trat = [], semConta = [], usadas = [];
@@ -152,7 +173,7 @@ const Painel = (() => {
   /* ---------- tela ---------- */
   let aba = "bancadas", dia = 0, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
-  const ABAS = [["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  const ABAS = [["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
@@ -211,6 +232,31 @@ const Painel = (() => {
       rs.length ? [el("h3", {}, "Outros itens marcados “Direto pelo tratador”"), el("p", { cls: "muted" }, "Não são volumosos, mas também estão fora da ficha da cozinha."),
         el("div", { cls: "pCart" }, rs.map(x => el("section", {}, el("h4", {}, x.s), x.l.map(y => el("p", {}, el("span", {}, y.nome, el("small", {}, `${naDieta(y)} · ${y.dietas.join(", ")}`)), el("b", {}, conta(y), y.qs?.length > 1 && y.un ? el("small", {}, `${listaE(y.qs.map(q => nf(q)))} por dia`) : null)))))),
         el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: !!outros, onchange: e => { poe({ outros: e.target.checked }); tela(); } }), "Incluir estes itens na folha impressa")] : null];
+  }
+
+  /* O que cada tratador oferece, por animal. A mudança fica em destaque por uma semana, porque ela não passa pela ficha da cozinha e ninguém avisa o tratador (Lucas). */
+  const RECENTE = 7, onde = x => !x.r ? "" : /^recinto/i.test(x.r) || x.f.recintos?.some(y => y.onde != null) ? x.r : "Recinto " + x.r;
+  function mudancasT() {
+    const desde = new Date(Date.now() - RECENTE * 864e5).toISOString(), l = [];
+    for (const { d, f } of dados.usadas) {
+      const m = new Map(); (d?.historico || []).filter(h => h.trat && h.em > desde).forEach(h => h.trat.forEach(t => { const k = [t.r || "", t.nome].join("|"), x = m.get(k); m.set(k, { ...t, a: x ? x.a : t.a, em: h.em }); }));
+      m.forEach(t => { if (t.a !== t.b) l.push({ ...t, id: d.id, dieta: f.nome, f, s: setorDe(f, f.recintos?.find(x => limpa(x.r || "") === limpa(t.r || "")) || {}) }); });
+    }
+    return l.sort((a, b) => b.em.localeCompare(a.em) || alfabeto(a.dieta, b.dieta));
+  }
+  const deParaT = t => t.a && t.b ? [`${t.a} para `, el("b", {}, t.b)] : t.b ? [t.novo ? "entrou nesta dieta, " : "entrou, ", el("b", {}, t.b)] : [el("b", {}, "não oferecer mais"), ` (era ${t.a})`];
+  const notaT = t => `${t.a ? "Mudou" : t.novo ? "Entrou nesta dieta" : "Entrou"} em ${dm(new Date(t.em))}${t.a ? `. Antes: ${t.a}` : ""}`;
+  const celT = (i, a) => i.ps.map(p => el("div", {}, el("b", {}, quantoT(i, p.g / a)), p.ds.length < 7 ? el("small", {}, " " + Manejo.rotDias(p.ds)) : null));
+  function telaTratador() {
+    const ss = grupo(oferta(dados.trat), x => x.s).sort((a, b) => alfabeto(a[0], b[0])).map(([s, l]) => ({ s, l: l.sort((a, b) => alfabeto(a.f.nome, b.f.nome) || alfabeto(a.r, b.r)) })), ms = mudancasT();
+    const dela = (x, i) => ms.find(t => t.id === x.id && t.nome === i.nome && limpa(t.r || "") === limpa(x.f.recintos ? x.r : ""));
+    return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "O que o tratador oferece direto no recinto, fora da ficha da cozinha. Toque no setor para ver cada animal."), ss.length ? el("button", { cls: "btn", onclick: () => Ficha.imprime(ss.map(x => folhaTratador(x, dela))) }, "Imprimir todos") : null),
+      ms.length ? el("div", { cls: "pAt pAvisa" }, el("b", {}, "Mudou nos últimos 7 dias: avise o tratador"), ms.map(t => el("p", {}, el("b", {}, t.s), ` · ${t.dieta}${t.r ? ", " + t.r : ""}: ${t.nome}, por animal, `, deParaT(t), el("small", {}, ` (${dm(new Date(t.em))})`)))) : null,
+      dados.semConta.length ? el("div", { cls: "aviso" }, `Não consegui calcular: ${dados.semConta.join(", ")}.`) : null,
+      ss.map(x => { const ab = aberto === x.s, n = ms.filter(t => t.s === x.s).length;
+        return el("div", { cls: "pSet" }, el("div", { cls: "pLin pLinT" }, el("button", { cls: "pNome", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : x.s; tela(); } }, el("b", {}, x.s), el("small", {}, plural(new Set(x.l.map(y => y.id)).size, "dieta", "dietas"), n ? el("em", {}, ` · ${plural(n, "mudança", "mudanças")}`) : null)), ab ? el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaTratador(x, dela)]) }, "Imprimir este setor") : null),
+          ab ? el("div", { cls: "pTrat" }, ["Item", "Cada animal, por dia", "Total, por dia"].map(t => el("small", {}, t)), x.l.flatMap(y => [el("h4", {}, y.f.nome, el("small", {}, " " + [onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "))), ...y.itens.flatMap(i => { const t = dela(y, i); return [el("span", {}, i.nome, t ? el("em", {}, notaT(t)) : null), el("div", {}, celT(i, y.a)), el("div", {}, y.a > 1 ? celT(i, 1) : "–")]; })])) : null); }),
+      ss.length ? null : el("p", { cls: "muted" }, "Nenhuma dieta liberada tem item direto pelo tratador.")];
   }
 
   const CATF = [["Frutas", "Frutas"], ["Legumes", "Legumes"], ["Verduras", "Folhas e verduras"]];
@@ -282,7 +328,7 @@ const Painel = (() => {
   }
   function mostraMuda(id) { conf.id = id; conf.desde = Date.now(); tela(); if (id) $(`#dlg .pEspera[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" }); }
   function cartaMuda(d, l) {
-    const r = Liberacao.resumo(d), pc = p => nf(Math.floor(p * 1000) / 10, 1) + "%", semRec = "Falta: recinto", pts = r.pontos.filter(t => t !== semRec), piores = r.baixos.filter(x => !(x.a <= x.p + .0005)), iguais = r.baixos.filter(x => !piores.includes(x)), so = !r.mudou.length && !r.gramas.length && r.obs[0] === r.obs[1];
+    const r = Liberacao.resumo(d), pc = p => nf(Math.floor(p * 1000) / 10, 1) + "%", semRec = "Falta: recinto", pts = r.pontos.filter(t => t !== semRec), piores = r.baixos.filter(x => !(x.a <= x.p + .0005)), iguais = r.baixos.filter(x => !piores.includes(x)), so = !r.mudou.length && !r.trat.length && !r.gramas.length && r.obs[0] === r.obs[1];
     const vai = () => {
       if (Date.now() - conf.desde < 900) return; // o segundo toque de um toque duplo não libera a dieta seguinte sem ela ser vista
       const k = l.findIndex(x => x.id === d.id), prox = l[k + 1] || l[k - 1], erro = Liberacao.liberaGuardada(d); if (erro) { mostraMuda(d.id); return toast(erro); }
@@ -295,6 +341,7 @@ const Painel = (() => {
       r.mudou.length ? [el("h4", {}, "O que mudou na dieta"), el("ul", {}, r.mudou.map(t => el("li", {}, t)))] : null,
       r.obs[0] !== r.obs[1] ? [el("h4", {}, "Observações"), el("div", { cls: "pObs" }, [["Na bancada", r.obs[0]], ["Como vai ficar", r.obs[1]]].map(([t, x]) => el("div", {}, el("small", {}, t), el("p", {}, x || "Nenhuma"))))] : null,
       r.gramas.length ? [el("h4", {}, "Quantidade na cozinha, em cada dia servido"), el("div", { cls: "pGr" }, ["Item", "Na bancada", "Como vai ficar"].map(t => el("small", {}, t)), r.gramas.map(x => [el("span", {}, x.nome), el("span", {}, gr(x.a)), el("b", {}, gr(x.b))]))] : null,
+      r.trat.length ? [el("h4", {}, "Oferta do tratador, por animal"), el("div", { cls: "pGr pGrT" }, ["Item", "Hoje", "Como vai ficar"].map(t => el("small", {}, t)), r.trat.map(x => [el("span", {}, (x.r ? x.r + ": " : "") + x.nome), el("span", {}, x.a || "–"), el("b", {}, x.b || "–")])), el("p", { cls: "muted" }, "Ao liberar, avise o tratador: a mudança fica em destaque na aba Tratador por 7 dias.")] : null,
       so ? el("p", {}, "A cozinha vai pesar as mesmas quantidades. A ficha só foi recalculada com as medidas atuais.") : null,
       r.impede ? el("p", { cls: "pAlerta" }, r.impede) : Historico.campoMotivo(d.id),
       el("div", { cls: "botoes" }, r.impede ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
@@ -309,6 +356,9 @@ const Painel = (() => {
     return folha("Entregas por setor", DIAS[dia], el("div", { cls: "pEnt", style: `--t:${nomes.length}` }, l.map(x => el("section", {}, el("h3", {}, `${x.s}: ${vas(x.n)}`), el("p", { cls: "cab" }, el("span"), nomes.map(t => el("b", {}, t))),
       grupo(x.turnos.flatMap(t => t.l.map(y => ({ ...y, t: t.t }))), y => y.id + "|" + y.r).sort((a, b) => alfabeto(a[1][0].f.nome, b[1][0].f.nome) || alfabeto(a[1][0].r, b[1][0].r)).map(([, v]) => el("p", {}, el("span", {}, v[0].f.nome, v[0].r ? el("small", {}, " " + v[0].r) : null), nomes.map(t => { const n = soma(v.filter(y => y.t === t), y => y.n); return el("b", {}, n ? [n, quadrinho()] : null); })))))));
   }
+  // Uma folha por setor, para deixar com o tratador.
+  const folhaTratador = (x, dela) => folha("Oferta do tratador", x.s, tabela([[`${x.s}: item`, 100], ["Cada animal, por dia", 90], ["Total, por dia", 91]], null, x.l.map(y => el("tbody", { cls: "pBloco" }, sub([y.f.nome, onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "), 3),
+    y.itens.map(i => { const t = dela(y, i); return el("tr", {}, el("td", {}, i.nome, t ? el("div", { cls: "pMudT" }, notaT(t)) : null), el("td", {}, celT(i, y.a)), el("td", {}, y.a > 1 ? celT(i, 1) : "–")); })))));
   const folhaVolumosos = (ss, rs, n, folga) => { const lin = x => el("tr", {}, el("td", { cls: "c" }, quadrinho()), el("td", {}, x.nome), el("td", {}, el("b", {}, conta(x))), el("td", {}, kg(x.g))), t = totais(ss);
     return folha("Volumosos para levar", `para ${n === 1 ? "1 dia" : n + " dias"}${folga ? `, com ${folga}% de folga` : ""}`, tabela([["Entregue", 24], ["Item", 130], ["Levar", 70], ["Peso", 57]], [sub("Total para separar", 4), ...t.map(lin), ...ss.flatMap(x => [sub(x.s, 4), ...x.l.map(lin)]), ...rs.flatMap(x => [sub(`${x.s}: outros itens do tratador`, 4), ...x.l.map(lin)])])); };
   // A ficha de uma entrega: o que vai a cada setor em cada dia, com um quadrinho para marcar.
@@ -319,5 +369,5 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  return { poeProporcao, abre: mostra, reune, linhas, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();
