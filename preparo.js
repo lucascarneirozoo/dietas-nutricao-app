@@ -44,7 +44,7 @@ const hojeMesmo = iso => diaTxt(new Date(iso)) === diaTxt(new Date());
 const novo = f => !!f.rec && Date.now() - new Date(f.rec.em) < 1728e5 && (hojeMesmo(f.rec.em) || diaTxt(new Date(new Date(f.rec.em).getTime() + 864e5)) === diaTxt(new Date()));
 const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
-  const nova = q.feito.length && recente(f), obs = [...(f.obs ? f.obs.split("\n") : []), ...Ficha.obsRecintos(f)], n = obs.length;
+  const nova = q.feito.length && recente(f), obs = Ficha.observacoes(f), n = obs.length;
   return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
     q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : f.individual ? " A lista de animais mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, obs.map(l => el("p", {}, l)))) : null];

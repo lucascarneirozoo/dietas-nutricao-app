@@ -36,7 +36,8 @@ const Proporcao = (() => {
   function mudou() { if (!DB) return; poe(atual()); guardada = { id: null }; pedeDesenho(); } // a proporção chegou da pasta ou de outra aba
   addEventListener("storage", e => { if (e.key === "dietas.painelPasta") mudou(); });
   // Faz a conta com outra proporção, sem mudar nada. Sem ela, com o Mix do Banco.
-  function com(prop, f) { poe(prop); try { return f(); } finally { poe(atual()); } }
+  let outra = null; const emUso = c => texto(c, (outra || atual())[c]);
+  function com(prop, f) { poe(prop); outra = prop; try { return f(); } finally { outra = null; poe(atual()); } }
 
   /* ---------- o que muda nas dietas ---------- */
   const usa = (d, medias) => d.itens.some(i => i.inc > 0 && medias.includes(i.alimento)) || d.refeicoes.some(o => o.diretos?.some(i => i.g > 0 && medias.includes(i.alimento)));
@@ -47,7 +48,7 @@ const Proporcao = (() => {
   // Dos nutrientes, avisa só dos que estão selecionados em cada dieta: frutas, legumes e folhas variam nos micronutrientes, e a formulação não tem essa precisão (Lucas).
   // Só muda sozinha a ficha que, refeita com a proporção de antes (ou com o Mix do Banco, das liberadas até a versão 44), dá exatamente a que está na bancada:
   // aí a única diferença é a proporção. As outras têm também o Banco ou as medidas diferentes, e quem decide é o formulador, liberando.
-  // Devolve { muda: [{ id, nome, refeicoes, mudou, pend: tem outra mudança salva }], presas: [nome], nunca: [nome], baixos: [{ nome, l: ["selênio 54%"] }], lista }.
+  // Devolve { muda: [{ id, nome, refeicoes, mix, mudou, pend: tem outra mudança salva }], presas: [nome], nunca: [nome], baixos: [{ nome, l: ["selênio 54%"] }], lista }.
   function analisa(nova, velha = atual()) {
     const lista = olhaSalvas(), cs = TIPOS.filter(c => partes(nova[c]) !== partes(velha[c])), todas = cs.length ? cs : TIPOS, medias = todas.map(c => CAT[c].media);
     const l = lista.filter(d => !d.fora && (usa(d, medias) || d.ficha && d.ref && usa(d.ref, medias))).map(d => ({ d, s: arruma(d), b: d.ficha && liberada(d) }));
@@ -55,10 +56,12 @@ const Proporcao = (() => {
     com(velha, () => l.forEach(x => { x.n0 = nutrientes(x.s); if (x.b) { confere(x); x.atual = ficha(x.s); } }));
     com(null, () => l.forEach(x => { if (x.b && !x.antes) { confere(x); if (x.antes) { x.atual = ficha(x.s); x.mix = true; } } }));
     com(nova, () => l.forEach(x => { x.n1 = nutrientes(x.s); if (x.b) x.depois = ficha(x.b); }));
-    const por = (a, b) => a.nome.localeCompare(b.nome, "pt", { numeric: true }), rot = x => ({ id: x.d.id, nome: x.d.nome }), v = l.filter(x => x.b && x.depois && !Ficha.igual(x.depois.f, x.d.ficha));
+    const por = (a, b) => a.nome.localeCompare(b.nome, "pt", { numeric: true }), rot = x => ({ id: x.d.id, nome: x.d.nome }), obs = f => Ficha.observacoes(f).join("\n");
+    // Muda a quantidade ou só a proporção escrita nas observações da ficha.
+    const v = l.filter(x => { if (!x.b || !x.depois) return false; x.so = Ficha.igual(x.depois.f, x.d.ficha); return !x.so || obs({ ...x.d.ficha, mix: x.depois.f.mix }) !== obs(x.d.ficha); });
     return { lista, nova,
-      muda: v.filter(x => x.antes).map(x => { const m = [Manejo.media(x.antes.dia), Manejo.media(x.depois.dia)]; return { ...rot(x), refeicoes: x.depois.f.refeicoes, pend: !Ficha.igual(x.atual.f, x.d.ficha), mudou: [...(x.mix ? TIPOS : todas).filter(c => usa(x.b, [CAT[c].media])).map(c => `Proporção ${DE[c]}: ${texto(c, nova[c])}`), ...(m[0] !== m[1] ? [`Total por dia, por animal: ${m[0]} para ${m[1]}`] : [])] }; }).sort(por),
-      presas: v.filter(x => !x.antes).map(rot).sort(por), nunca: l.filter(x => !x.d.ficha).map(rot).sort(por),
+      muda: v.filter(x => x.antes || x.so).map(x => { const m = [Manejo.media((x.antes || x.depois).dia), Manejo.media(x.depois.dia)]; return { ...rot(x), refeicoes: x.depois.f.refeicoes, mix: x.depois.f.mix, pend: !Ficha.igual(x.atual.f, x.d.ficha), mudou: [...(x.mix ? TIPOS : todas).filter(c => usa(x.b, [CAT[c].media])).map(c => `Proporção ${DE[c]}: ${texto(c, nova[c])}`), ...(m[0] !== m[1] ? [`Total por dia, por animal: ${m[0]} para ${m[1]}`] : [])] }; }).sort(por),
+      presas: v.filter(x => !x.antes && !x.so).map(rot).sort(por), nunca: l.filter(x => !x.d.ficha).map(rot).sort(por),
       baixos: l.map(x => ({ ...rot(x), l: NUTS.flatMap((n, k) => x.s.nuts.includes(n.col) && x.n0[k] >= .995 && x.n1[k] < .995 ? [`${sigla(n) === n.nome ? n.nome.toLowerCase() : n.nome[0].toLowerCase() + n.nome.slice(1)} ${nf(Math.min(99, x.n1[k] * 100))}%`] : []) })).filter(x => x.l.length).sort(por) };
   }
   // Troca na ficha da bancada só as refeições, guarda a proporção e envia. O que foi salvo na dieta e ainda não liberado continua esperando.
@@ -68,12 +71,12 @@ const Proporcao = (() => {
     const antes = salvas(), por = new Map(a.muda.map(x => [x.id, x])), agora = Date.now(), em = new Date(agora).toISOString();
     const l = antes.map(d => {
       const x = por.get(d.id); if (!x) return d; const { rec, ...f } = d.ficha;
-      return { ...d, elaborada: d.elaborada || d.data, ficha: { ...f, refeicoes: x.refeicoes, liberada: em }, historico: [...(d.historico || []), { id: agora.toString(36), em, por: Nuvem.quem(), mudou: x.mudou, direto: "proporcao" }], data: em, pend: true };
+      return { ...d, elaborada: d.elaborada || d.data, ficha: { ...f, refeicoes: x.refeicoes, mix: x.mix, liberada: em }, historico: [...(d.historico || []), { id: agora.toString(36), em, por: Nuvem.quem(), mudou: x.mudou, direto: "proporcao" }], data: em, pend: true };
     });
     if (a.muda.length && !guarda.por("lista", l)) { guarda.por("lista", antes); return false; }
     if (!Painel.poeProporcao(a.nova)) { guarda.por("lista", antes); return false; }
     const s = por.has(D.id) && l.find(x => x.id === D.id); if (s) { D.ficha = structuredClone(s.ficha); guarda.por("rascunho", D); } // o que ainda não foi salvo na dieta aberta continua
     mudou(); Internados.refaz(); Nuvem.sincronizar(); return true;
   }
-  return { TIPOS, atual, igual, total, texto, doBancoNovo, mudou, analisa, aplica };
+  return { TIPOS, atual, igual, total, texto, emUso, doBancoNovo, mudou, analisa, aplica };
 })();

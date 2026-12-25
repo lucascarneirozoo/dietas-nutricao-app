@@ -255,7 +255,7 @@ const Painel = (() => {
       ver(`${ds(a.nunca.length)} ainda não ${a.nunca.length > 1 ? "liberadas" : "liberada"}: muda só o cálculo`, a.nunca),
       ver(`Em ${ds(a.baixos.length)}, algum nutriente passa a ficar abaixo da recomendação`, a.baixos),
       ver(`${ds(a.presas.length)} não ${a.presas.length > 1 ? "mudam" : "muda"} aqui: o Banco ou as medidas também mudaram, e é preciso liberar`, a.presas),
-      n ? el("p", { cls: "muted" }, "Ficha que a cozinha já marcou como pronta hoje não precisa ser refeita: a mudança vale para ela a partir de amanhã.") : null,
+      n ? el("p", { cls: "muted" }, "Ficha que a cozinha já marcou como pronta hoje não precisa ser refeita: a mudança vale para ela a partir de amanhã. O que já foi adiantado para amanhã é aproveitado.") : null,
       el("div", { cls: "resp" }, el("button", { cls: "btn", onclick: () => { passo = null; tela(); } }, "Voltar"), el("button", { cls: "btn pri", onclick: aplica }, n ? "Aplicar e liberar" : "Aplicar")));
   }
 
