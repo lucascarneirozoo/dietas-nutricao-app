@@ -43,7 +43,7 @@ const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)
 function cabeca(f) {
   const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
-    el("div", { cls: "dados" }, f.individual ? dado("Setor", Ficha.setores(f).join(", ")) : f.recintos ? dado(f.recintos.length > 1 ? Ficha.soNomes(f) ? "Bandejas" : "Recintos" : Ficha.soNomes(f) ? "Nome" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), f.recintos ? null : dado("Setor", f.setor), f.parte?.de > 1 ? dado("Ficha", `${f.parte.k + 1} de ${f.parte.de}`) : dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
+    el("div", { cls: "dados" }, f.individual ? dado("Ponto", Ficha.setores(f).join(", ")) : f.recintos ? dado(f.recintos.length > 1 ? Ficha.soNomes(f) ? "Bandejas" : "Recintos" : Ficha.soNomes(f) ? "Nome" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), f.recintos ? null : dado("Ponto", f.setor), f.parte?.de > 1 ? dado("Ficha", `${f.parte.k + 1} de ${f.parte.de}`) : dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
 }
 // Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
 function acha(f, feito) {
@@ -61,7 +61,7 @@ const ONTEM = () => P.amanha ? "Prontas da véspera" : "Prontas de ontem";
 function rodape(f, q) {
   const nova = q.feito.length && recente(f), obs = Ficha.observacoes(f), n = obs.length;
   return [q.agora ? el("div", { cls: "feito urg" }, el("b", {}, "Só a porção de hoje. "), Ficha.trabalho(f, nDia(dia())).linhas.some(x => x.cels.some(c => c?.am)) ? pronta(f) ? "A de amanhã já foi preparada. " : "A de amanhã continua na lista, na vez dela. " : "", el("button", { onclick: () => { anota(f, sumiu(f), ACHEI); segue(); } }, "Achei, não precisa")) : null,
-    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), f.outra ? " Feitas pela dieta anterior." : nova ? el("b", {}, f.rec ? f.rec.setor ? " O setor mudou hoje: confira." : f.individual ? " A lista de animais mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
+    q.feito.length ? el("div", { cls: "feito" }, el("b", {}, `✓ ${ONTEM()}, separar para expedição: `), Ficha.pronto(q.feito), acha(f, q.feito), f.outra ? " Feitas pela dieta anterior." : nova ? el("b", {}, f.rec ? f.rec.setor ? " O ponto de distribuição mudou hoje: confira." : f.individual ? " A lista de animais mudou hoje: confira." : f.recintos ? " Recintos mudaram hoje: confira." : " O número de animais mudou hoje: confira." : " Dieta liberada hoje: confira.") : null) : null,
     n ? el("div", { cls: "obs" + (n > 4 ? " col2" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, obs.map(l => el("p", {}, l)))) : null];
 }
 const AMANHA = () => P.amanha ? "p/ dia seguinte" : "para amanhã";
@@ -82,7 +82,7 @@ function tabelaVarios(f, q, g) {
       regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vas" }, el("th", { colspan: 2 }, "Vasilhas" + (regras.length > 1 ? " " + x.os.map(Ficha.curto).join(", ") : "")), el("td", {}, String(c.total), c.um > 1 && g.recs.length > 1 ? el("small", {}, ` ${c.um} por recinto`) : null)); })),
     el("tbody", {}, linhas.map(x => el("tr", {}, el("td", { cls: "al" }, el("b", {}, x.nome), " ", el("small", {}, forma(x))), el("td", { cls: "hr" + (x.am ? " am" : "") }, x.os.map(ref), x.am && !soAm ? el("em", { cls: "av" }, AMANHA()) : null),
       el("td", { cls: "q" + (x.am ? " am" : "") }, quanto(Ficha.serve(x, x.i, x.o, g), { vasilhas: 1 }))))),
-    el("tfoot", {}, f.individual ? null : Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^setor\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Setor "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
+    el("tfoot", {}, f.individual ? null : Ficha.porSetor({ ...f, recintos: g.recs }).map(p => el("tr", { cls: "recs" }, el("th", {}, p.s ? [/^(setor|ponto)\b/i.test(p.s) ? null : el("span", { cls: "st" }, "Ponto "), p.s] : "Recintos", el("small", {}, Ficha.vasTexto(regras, { ...g, recs: p.recs }))), el("td", { colspan: 2 }, el("div", {}, p.recs.map(x => botaoRec(f, x, !g.n)))))),
       q.cols.some(o => o.oferta) ? el("tr", { cls: "pe" }, el("th", {}, "Oferta"), el("td", { colspan: 2 }, q.cols.filter(o => o.oferta).map(o => `${Ficha.curto(o)}: ${o.oferta}`).join(" · "))) : null)), rodape(f, q));
 }
 // O quadrinho vale para a porção que estava na tela: se o número de animais do recinto mudar, ele volta a faltar.

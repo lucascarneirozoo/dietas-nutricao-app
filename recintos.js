@@ -19,7 +19,7 @@ const Recintos = (() => {
   function linha(d) {
     const l = d.recintos ? [...new Map(d.recintos.filter(x => x.r).map(x => [Plantel.chave(x.r), x.r])).values()] : d.recinto ? [d.recinto] : [], s = setores(d);
     return [l.length > 3 ? nRec(l.length) : l.length ? (l.length > 1 ? "Recintos " : "Recinto ") + juntaNomes(l) : "",
-      nAnimais(d.recintos ? total(d.recintos) : +d.animais || 1) + (d.individual ? ", individual" : ""), s.length ? (s.length > 1 ? "Setores " : "Setor ") + juntaNomes(s) : ""].filter(Boolean);
+      nAnimais(d.recintos ? total(d.recintos) : +d.animais || 1) + (d.individual ? ", individual" : ""), s.length ? (s.length > 1 ? "Pontos " : "Ponto ") + juntaNomes(s) : ""].filter(Boolean);
   }
   const nomes = d => d.recintos ? d.recintos.map(x => x.r + (x.nome && x.a ? " " + x.a : "")).join(" ") : d.recinto || "";
   // Setor é onde a cozinha deixa a dieta para os tratadores buscarem. Cada recinto segue o da dieta, a menos que tenha o próprio.
@@ -43,11 +43,11 @@ const Recintos = (() => {
   function diferenca(a, b, sa = "", sb = sa) {
     const p = par(a, b), l = [], kg = x => x.kg ? quilos(x.kg) : "sem peso";
     b.forEach(x => {
-      const y = p.de(x), r = rotulo(x), n = nomeado(x); if (!y) return l.push(`${r}: entrou, ${nAnimais(x.n)}${x.setor ? ", setor " + x.setor : ""}`);
+      const y = p.de(x), r = rotulo(x), n = nomeado(x); if (!y) return l.push(`${r}: entrou, ${nAnimais(x.n)}${x.setor ? ", ponto de distribuição " + x.setor : ""}`);
       if (n !== nomeado(y)) l.push(n ? `${r}: na bandeja sai o nome, e não mais ${rotulo(y)}` : `${r}: na bandeja sai o recinto, e não mais ${rotulo(y)}`);
       else { if (rotulo(y) !== r) l.push(`${rotulo(y)}: agora é ${r}`); if (n && lugar(x) !== lugar(y)) l.push(`${r}: de ${lugar(y) || "sem recinto"} para ${lugar(x) || "sem recinto"}`); }
       if (y.n !== x.n) l.push(`${r}: de ${y.n} para ${nAnimais(x.n)}`); if ((x.kg || 0) !== (y.kg || 0)) l.push(`${r}: peso de ${kg(y)} para ${kg(x)}`);
-      const de = y.setor || sa, para = x.setor || sb; if ((x.setor || y.setor) && !mesmo(de, para)) l.push(`${r}: setor de ${de || "nenhum"} para ${para || "nenhum"}`);
+      const de = y.setor || sa, para = x.setor || sb; if ((x.setor || y.setor) && !mesmo(de, para)) l.push(`${r}: ponto de distribuição de ${de || "nenhum"} para ${para || "nenhum"}`);
     });
     p.sairam.forEach(x => l.push(`${rotulo(x)}: saiu`)); return l;
   }
@@ -135,7 +135,7 @@ const Recintos = (() => {
       const nome = cls => el("input", { cls: "sel" + cls + (x.a ? "" : " falta"), "data-f": "reca" + k, "aria-label": ind ? "Nome do animal " + (k + 1) : "Nome que sai na bandeja de " + n, placeholder: "Nome do animal", autocomplete: "off", value: x.a || "", onchange: e => mudou(() => { const v = e.target.value.trim(); if (v) x.a = v; else delete x.a; }) });
       const onde = el("input", { cls: "sel" + (x.r || ind ? "" : " falta"), "data-f": "rec" + k, "aria-label": ind ? "Recinto de " + n : "Nome do recinto " + (k + 1), placeholder: "Recinto", autocomplete: "off", value: x.r, onchange: e => mudou(() => { x.r = e.target.value.trim(); if (!x.setor && lembra(x.r)) x.setor = lembra(x.r); }) });
       return el("div", { cls: "recinto" + (ind ? " ind" : "") }, ind ? nome(" quem") : null, onde,
-        el("select", { cls: "sel set" + (!Ajustes.oficial(x.setor || D.setor) ? " falta" : x.setor ? "" : " igual"), "data-f": "recset" + k, "aria-label": "Setor de " + n, onchange: e => mudou(() => poeSetor(x, e.target.value)) }, opcoes(x.setor || D.setor, "Setor").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))),
+        el("select", { cls: "sel set" + (!Ajustes.oficial(x.setor || D.setor) ? " falta" : x.setor ? "" : " igual"), "data-f": "recset" + k, "aria-label": "Ponto de distribuição de " + n, onchange: e => mudou(() => poeSetor(x, e.target.value)) }, opcoes(x.setor || D.setor, "Ponto de distribuição").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))),
         ind ? el("input", { cls: "sel num" + (x.kg ? "" : " falta"), "data-f": "reckg" + k, "aria-label": "Peso de " + n + " em kg", placeholder: "kg", inputmode: "decimal", autocomplete: "off", value: x.kg ? nf(x.kg, 3) : "", onfocus: e => e.target.select(), onchange: e => mudou(() => { const v = lerNum(e.target.value); if (v > 0) x.kg = v; else delete x.kg; }) })
           : el("input", { cls: "sel num", "data-f": "recn" + k, "aria-label": "Quantos animais em " + n, inputmode: "numeric", autocomplete: "off", value: x.n, onfocus: e => e.target.select(), onchange: e => mudou(() => x.n = Math.max(1, Math.round(lerNum(e.target.value)))) }),
         ind ? null : el("button", { cls: "lnk" + (x.nome ? " sim" : ""), "data-f": "recnome" + k, "aria-pressed": String(!!x.nome), "aria-label": "Na bandeja de " + n + ", sair o nome do animal", onclick: () => { mudou(() => { if (x.nome) { delete x.nome; delete x.a; } else { x.nome = true; const t = nomesDe(x.an); if (t) x.a = t; } }); if (x.nome && !x.a) $(`[data-f="reca${k}"]`)?.focus(); } }, x.nome ? "Nome ✓" : "Nome"),
@@ -144,7 +144,7 @@ const Recintos = (() => {
         el("button", { cls: "x", "aria-label": "Tirar " + n, onclick: () => { const tirado = x, id = D.id; notas.clear(); mudou(() => l.splice(k, 1)); toast(`${n}: fora da lista.`, () => { if (D.id === id) { notas.clear(); mudou(() => D.recintos.splice(k, 0, tirado)); } }); } }, "✕"),
         !ind && x.nome ? el("label", { cls: "band" }, "Na bandeja sai", el("span", { cls: "bandN" }, nome(""), Propria.botao(x, k))) : null,
         nota ? el("input", { cls: "sel nota", "data-f": "recobs" + k, "aria-label": "Observação só para " + n, placeholder: ind ? "Observação só para este animal" : "Observação só para este recinto", autocomplete: "off", value: x.obs || "", onchange: e => { notas.delete(qual); mudou(() => { if (e.target.value.trim()) x.obs = e.target.value.trim(); else delete x.obs; }); } }) : null); };
-    const rot = () => el("div", { cls: "recinto rot" + (ind ? " ind" : ""), "aria-hidden": "true" }, (ind ? ["Animal", "Recinto", "Setor", "Peso (kg)"] : ["Recinto", "Setor", "Animais"]).map(t => el("span", {}, t)));
+    const rot = () => el("div", { cls: "recinto rot" + (ind ? " ind" : ""), "aria-hidden": "true" }, (ind ? ["Animal", "Recinto", "Ponto de distribuição", "Peso (kg)"] : ["Recinto", "Ponto de distribuição", "Animais"]).map(t => el("span", {}, t)));
     const opc = (sim, t, s) => el("button", { cls: sim === ind ? "sim" : "", "data-f": sim ? "modoInd" : "modoIgual", "aria-pressed": String(sim === ind), onclick: () => modo(sim) }, el("b", {}, t), el("small", {}, s));
     const semKg = ind ? validos(l).filter(x => !x.kg) : [];
     return el("div", { cls: "recintos larga" }, el("div", { cls: "modo" }, opc(false, "Mesma porção para todos", "pelo peso médio"), opc(true, "Individual", "pelo peso de cada animal")),
@@ -205,7 +205,7 @@ const Recintos = (() => {
         deles.length ? el("p", { cls: "muted" }, `Fora da lista, com dieta própria: ${juntaNomes(deles.map(d => d.saiuDe.a))}.`) : "",
         estranha ? el("div", { cls: "aviso" }, `O relatório é de ${sp}, e esta dieta é de ${D.especie}. Confira antes de aplicar.`) : "",
         c.semIdade ? el("div", { cls: "aviso" }, `${nAnimais(c.semIdade)} sem idade no relatório: ${c.semIdade > 1 ? "foram contados" : "foi contado"}.`) : "",
-        el("div", { cls: "plLista" }, vistas.map(x => el("div", { cls: "plLinha" + (x.sim ? "" : " nao") }, el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: x.sim, onchange: e => { x.sim = e.target.checked; mostra(); } }), el("span", {}, el("b", {}, rotulo(x) || "Sem nome"), x.nome && x.a && x.r ? el("small", {}, " " + x.r) : null, !x.nome && x.z && x.z !== x.r && limpa(x.z) !== limpa(x.r) ? el("small", {}, " " + x.z) : null, x.setor ? el("small", {}, " · Setor " + x.setor) : null)), el("span", { cls: "plSit" }, primeira && !x.sumiu ? "" : situ(x)),
+        el("div", { cls: "plLista" }, vistas.map(x => el("div", { cls: "plLinha" + (x.sim ? "" : " nao") }, el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: x.sim, onchange: e => { x.sim = e.target.checked; mostra(); } }), el("span", {}, el("b", {}, rotulo(x) || "Sem nome"), x.nome && x.a && x.r ? el("small", {}, " " + x.r) : null, !x.nome && x.z && x.z !== x.r && limpa(x.z) !== limpa(x.r) ? el("small", {}, " " + x.z) : null, x.setor ? el("small", {}, " · Ponto de distribuição: " + x.setor) : null)), el("span", { cls: "plSit" }, primeira && !x.sumiu ? "" : situ(x)),
           ind ? el("label", { cls: "plKg" }, el("input", { cls: "sel" + (x.kg ? "" : " falta"), "aria-label": "Peso de " + (rotulo(x) || x.r) + " em kg", inputmode: "decimal", value: x.kg ? nf(x.kg, 3) : "", onchange: e => { x.kg = Math.max(0, lerNum(e.target.value)); mostra(); } }), "kg")
             : el("input", { cls: "sel", "aria-label": "Quantos animais em " + x.r, inputmode: "numeric", value: x.n, onchange: e => { x.n = Math.max(1, Math.round(lerNum(e.target.value))); mostra(); } })))),
         !linhas.length ? el("p", { cls: "muted" }, sp || sps.length === 1 ? "Nenhum animal com esta idade no relatório." : "Escolha a espécie.") : !vistas.length ? el("p", {}, ind ? "Nada mudou nos animais." : "Nada mudou nos recintos.") : "",

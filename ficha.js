@@ -97,7 +97,7 @@ const Ficha = (() => {
   // A última vez em que algo da ficha mudou para a bancada: a liberação ou, depois dela, a lista de recintos.
   const versao = f => f.rec?.em || f.liberada;
   // Na ficha de um animal só, o nome já está no título, e aqui vai o setor.
-  const nomeado = x => x.onde != null, soNomes = f => !!f.recintos?.length && f.recintos.every(nomeado), comSetor = s => /^setor\b/i.test(s) ? s : "Setor " + s;
+  const nomeado = x => x.onde != null, soNomes = f => !!f.recintos?.length && f.recintos.every(nomeado), comSetor = s => /^(setor|ponto)\b/i.test(s) ? s : "Ponto " + s;
   const onde = f => f.parte?.t ? setores(f).map(comSetor).join(", ") : soNomes(f) && f.recintos.length < 4 ? f.recintos.map(x => x.r).join(", ") : f.individual ? f.recintos.length + " animais" : f.recintos ? f.recintos.length === 1 ? "Recinto " + f.recintos[0].r : f.recintos.length + " recintos" : f.recinto ? "Recinto " + f.recinto : "";
 
   /* ---------- vários recintos ---------- */
@@ -191,9 +191,9 @@ const Ficha = (() => {
     const bloco = g => 14 + 6.3 * linhas.length + 6.3 * embaixo(g).reduce((n, p) => n + Math.ceil((40 + p.recs.map(x => x.r).join(", ").length) / 120), 0), cabemDuas = varia && gs.length > 1 && 27 + 2 * Math.max(...gs.map(bloco)) + pe <= 191;
     const folhas = [], nf = Math.ceil(gs.length / (varia ? cabemDuas ? 2 : 1 : 3)); for (let k = 0, i = 0; k < nf; k++) { const q = Math.ceil((gs.length - i) / (nf - k)); folhas.push(gs.slice(i, i += q)); }
     const nomes = (p, g) => p.recs.map(x => x.r + (g.n ? "" : ` (${x.n})`)).join(", ");
-    const caixa = (p, g, sep) => umSetor(g) ? el("p", {}, el("b", {}, soNomes(f) ? "Bandejas" : "Recintos"), ": ", nomes(p, g)) : el("p", {}, el("b", {}, p.s ? comSetor(p.s) : "Sem setor"), ": " + vasTexto(regras, { ...g, recs: p.recs }), sep || el("br"), nomes(p, g));
+    const caixa = (p, g, sep) => umSetor(g) ? el("p", {}, el("b", {}, soNomes(f) ? "Bandejas" : "Recintos"), ": ", nomes(p, g)) : el("p", {}, el("b", {}, p.s ? comSetor(p.s) : "Sem ponto de distribuição"), ": " + vasTexto(regras, { ...g, recs: p.recs }), sep || el("br"), nomes(p, g));
     const cab = g => g.t || rotGrupo(g)[0].toUpperCase() + rotGrupo(g).slice(1), nRecs = g => g.t ? "" : g.recs.length === 1 ? (nomeado(g.recs[0]) ? "" : "Recinto ") + nomes(g, g) : g.recs.every(nomeado) ? "" : g.recs.length + " recintos";
-    const setorAlto = g => { const { s } = caixas(g)[0]; return s ? comSetor(s) : "Sem setor"; }, pes = (g, sep) => embaixo(g).length ? el("div", { cls: "cxs" }, embaixo(g).map(p => caixa(p, g, sep))) : null;
+    const setorAlto = g => { const { s } = caixas(g)[0]; return s ? comSetor(s) : "Sem ponto de distribuição"; }, pes = (g, sep) => embaixo(g).length ? el("div", { cls: "cxs" }, embaixo(g).map(p => caixa(p, g, sep))) : null;
     const cartao = g => el("div", { cls: "cart" }, el("h2", {}, cab(g), el("small", {}, [umSetor(g) && setorAlto(g), nRecs(g)].filter(Boolean).join(" · "))),
       el("table", {}, el("colgroup", {}, [54, 18, 28].map(w => el("col", { style: `width:${w}%` }))),
         el("tbody", {}, regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vs" }, el("td", { colspan: 2 }, "Vasilhas", regras.length > 1 ? el("small", {}, " " + x.os.map(curto).join(", ")) : ""), el("td", { cls: "n" }, el("b", {}, c.total))); }),
@@ -206,7 +206,7 @@ const Ficha = (() => {
     const alto = l => varia ? 27 + l.reduce((h, g) => h + bloco(g), 0) + pe : 38 + 7.5 * regras.length + 9.6 * linhas.length + Math.max(...l.map(g => embaixo(g).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + 9 + pe;
     return folhas.map((l, k) => el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto(l)).toFixed(3)}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
-      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), folhas.length > 1 ? dado("Folha", `${k + 1} de ${folhas.length}`) : null, soNomes(f) ? null : dado("Recintos", f.recintos.length), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado(f.rec.setor ? "Setor atualizado em" : f.individual ? "Animais atualizados em" : "Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
+      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), folhas.length > 1 ? dado("Folha", `${k + 1} de ${folhas.length}`) : null, soNomes(f) ? null : dado("Recintos", f.recintos.length), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado(f.rec.setor ? "Ponto de distribuição atualizado em" : f.individual ? "Animais atualizados em" : "Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
       varia ? l.map(semanal) : el("div", { cls: "carts" }, l.map(cartao)),
       el("div", { cls: "fpe" }, quadroHoras(cols, V),
         el("div", { cls: "fobs" + (nObs > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, (obs || "–").split("\n").map(l => el("p", {}, l))))),
@@ -243,7 +243,7 @@ const Ficha = (() => {
     const dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
     return el("section", { cls: "folha", style: `--l:${linhas.length > 18 ? 18 / linhas.length : 1}` },
       el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img")?.src || "logo.png", alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
-      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Setor", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
+      el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Ponto de distribuição", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" + (linhas.some(x => x.nu) ? " nomes" : "") }, vasilhas(cols, f),
         tabelaSemana(linhas, V)),
       el("div", { cls: "fpe" },
