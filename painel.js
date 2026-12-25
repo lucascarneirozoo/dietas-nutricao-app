@@ -55,18 +55,23 @@ const Painel = (() => {
     const dia = DIAS.map((_, k) => +soma(l.filter(i => i.dias.includes(k)), i => i.g).toFixed(1)); return { nome, un: l[0].un, ps: [...new Set(dia.filter(g => g))].map(g => ({ g, ds: dia.flatMap((x, k) => x === g ? [k] : []) })) };
   }) }));
   // Em feixes e fardos só quando dá inteiro ou meio; "0,3 feixe" não ajuda ninguém, e aí vale o peso.
-  const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", quantoT = (i, g) => i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g);
-  const textoT = (i, a) => i.ps.map(p => `${quantoT(i, p.g / a)}${p.ds.length === 7 ? " por dia" : ", " + Manejo.rotDias(p.ds)}`).join("; ");
-  // O que muda para o tratador, por animal, da dieta liberada d (com ref e ficha) para a dieta n, que tem a ficha f: [{ r: recinto, se for mais de um, nome, a: antes, b: agora, novo: o recinto ou animal acabou de entrar na dieta }]. Vazio, a ou b: não oferecia ou não oferece mais.
+  // O feno sai sempre na tabela dele. Se a dieta já está na unidade de Configurações, vale a conta dela: 3 placas são 3 placas.
+  function emTabela(i, g) {
+    const o = Medidas.outra(i.nome); if (!o) return ""; const f = emFeno(i.nome, g), n = g / i.un; if (!f) return pesoT(g);
+    return f.g > g + .5 && [o.g, Medidas.pesoPadrao(i.nome)].includes(i.un) && Math.abs(n * 4 - Math.round(n * 4)) < .01 ? `${Ficha.conta(n, Medidas.nome(i.nome, i.un), true)} (${pesoT(g)})` : `${f.t} (${pesoT(f.g)})`;
+  }
+  const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", quantoT = (i, g) => emTabela(i, g) || (i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g));
+  const emDias = (i, f) => i.ps.map(p => `${f(p.g)}${p.ds.length === 7 ? " por dia" : ", " + Manejo.rotDias(p.ds)}`).join("; "), ofertaT = i => emDias(i, g => quantoT(i, g)), naDietaT = (i, a) => emDias(i, g => pesoT(g / a));
+  // O que muda para o tratador, da dieta liberada d (com ref e ficha) para a dieta n, que tem a ficha f: [{ r: recinto, se for mais de um, nome, a e b: o que oferecer no recinto, antes e agora, da e db: a parte de cada animal na dieta, novo: o recinto ou animal acabou de entrar na dieta }]. Vazio, a ou b: não oferecia ou não oferece mais. Iguais, a e b: a dieta mudou, mas a unidade oferecida é a mesma.
   // Com outro número de animais, o arredondamento do total muda um pouco a parte de cada um: menos de 3% não conta.
   function mudouOferta(d, n, f) {
     if (!d.ref || !d.ficha) return [];
     const A = oferta(doTratador(d, d.ficha)), B = oferta(doTratador({ ...n, ref: null, ficha: f }, f)), so = x => !x.f.recintos, uma = A.length === 1 && so(A[0]) ? A[0] : null; // a dieta de um recinto que passou a ter lista
     const par = B.map(y => [uma || A.find(x => limpa(x.r) === limpa(y.r)), y]); if (!B.length && A.length) par.push(...A.map(x => [x, { ...x, itens: [] }]));
     return par.flatMap(([x, y]) => [...new Set([...(x?.itens || []), ...y.itens].map(i => i.nome))].flatMap(nome => {
-      const i = x?.itens.find(z => z.nome === nome), j = y.itens.find(z => z.nome === nome), a = i ? textoT(i, x.a) : "", b = j ? textoT(j, y.a) : "";
+      const i = x?.itens.find(z => z.nome === nome), j = y.itens.find(z => z.nome === nome), da = i ? naDietaT(i, x.a) : "", db = j ? naDietaT(j, y.a) : "", a = i ? ofertaT(i) : "", b = j ? ofertaT(j) : "";
       const perto = i && j && x.a !== y.a && i.un === j.un && i.ps.length === j.ps.length && i.ps.every((p, k) => String(p.ds) === String(j.ps[k].ds) && Math.abs(p.g / x.a / (j.ps[k].g / y.a) - 1) < .03);
-      return a === b || perto ? [] : [{ ...(y.f.recintos && { r: y.r }), nome, a, b, ...(!x && A.length && { novo: 1 }) }];
+      return da === db || perto ? [] : [{ ...(y.f.recintos && { r: y.r }), nome, a, b, da, db, ...(!x && A.length && { novo: 1 }) }];
     }));
   }
   function reune() {
@@ -103,10 +108,19 @@ const Painel = (() => {
   // O feixe varia de 8 a 10 kg. Sem o peso da entrega vale o de Configurações, que o Lucas deixou no mais leve (8 kg): na dúvida, sobra.
   // Ração vai em sacos. Peso do saco, em kg, copiado do cadastro do app Estoque em 25/12/2026, pelo código do produto; quando os dois apps conversarem, vem de lá.
   const SACOS = { "001559": 30, "001553": 20, "001508": 40, "006831": 22.67, "015424": 22.67, "001545": 6, "001326": 10, "0013799": 20, "001297": 15, "001307": 15, "0135112": 12, "001296": 15, "001305": 20, "001306": 10.1, "001300": 7.5, "005363": 5, "001329": 15, "001330": 11.33, "001338": 5, "001332": 12, "001333": 10, "001322": 12, "015217": 20, "001295": 25, "013182": 5, "001323": 12, "001316": 12, "001290": 20, "001560": 30, "001552": 10.1 }, saco = nome => (SACOS[Marcas.produto(nome)] || 0) * 1000;
+  // Como o feno é oferecido no setor (Lucas): fardo inteiro, ½ ou ¼, e uma ou duas placas, com os pesos de Configurações (medidas.js).
+  // A menor oferta nessas unidades que não fica abaixo de g, porque na dúvida é para mais. Menos de meia placa não tem unidade: fica em gramas, e a função não devolve nada.
+  function emFeno(nome, g) {
+    const o = Medidas.outra(nome), F = Medidas.pesoPadrao(nome); if (!o || !F || g < o.g / 2) return null; let m = null; const f1 = Medidas.nome(nome, F);
+    for (let q = Math.floor(g / F) * 4; q <= Math.floor(g / F) * 4 + 4; q++) for (let p = 0; p < 3; p++) { const t = q * F / 4 + p * o.g; if (t >= g - .5 && (!m || t < m.g)) m = { g: t, q, p }; }
+    const n = m.q / 4, f = !m.q ? "" : n === .25 || n === .75 ? Ficha.conta(n, "de " + f1, true) : Ficha.conta(n, f1, true);
+    return { g: m.g, t: [f, m.p ? Ficha.conta(m.p, o.n) : ""].filter(Boolean).join(" e ") };
+  }
   const unidade = (nome, v, peso) => saco(nome) || (Manejo.volumoso(nome) ? peso?.[nome] || Medidas.pesoPadrao(nome) || v.find(i => i.un > 0)?.un || 0 : 0);
-  const emUn = (i, un) => !un ? 0 : i.un > 0 ? Math.max(i.g / un, i.g / i.un) : i.g / un, teto = x => Math.ceil(+x.toFixed(6));
+  const contaUn = i => i.un > 0 && !Medidas.ehOutra(i.nome, i.un); // as placas entram pelo peso, porque o que vai ao setor é o fardo
+  const emUn = (i, un) => !un ? 0 : contaUn(i) ? Math.max(i.g / un, i.g / i.un) : i.g / un, teto = x => Math.ceil(+x.toFixed(6));
   const porItem = l => grupo(l.flatMap(x => x.itens.map(i => ({ ...i, dieta: x.f.nome }))), i => i.nome);
-  const linhaDe = (nome, v, un) => ({ nome, un, dia: soma(v, i => i.g * i.dias.length) / 7, qd: soma(v, i => i.un > 0 ? i.g / i.un * i.dias.length : 0) / 7, emKg: v.some(i => !(i.un > 0)), dietas: [...new Set(v.map(i => i.dieta))].sort(alfabeto) });
+  const linhaDe = (nome, v, un) => ({ nome, un, dia: soma(v, i => i.g * i.dias.length) / 7, qd: soma(v, i => contaUn(i) ? i.g / i.un * i.dias.length : 0) / 7, emKg: v.some(i => !contaUn(i)), dietas: [...new Set(v.map(i => i.dieta))].sort(alfabeto) });
   // Quanto levar de uma vez para n dias: a sequência de n dias que mais gasta, porque alguns itens não vão todos os dias. O arredondamento é um só, no total do setor.
   function levar(l, n, folga) {
     return porItem(l).map(([nome, v]) => {
@@ -239,23 +253,23 @@ const Painel = (() => {
   function mudancasT() {
     const desde = new Date(Date.now() - RECENTE * 864e5).toISOString(), l = [];
     for (const { d, f } of dados.usadas) {
-      const m = new Map(); (d?.historico || []).filter(h => h.trat && h.em > desde).forEach(h => h.trat.forEach(t => { const k = [t.r || "", t.nome].join("|"), x = m.get(k); m.set(k, { ...t, a: x ? x.a : t.a, em: h.em }); }));
+      const m = new Map(); (d?.historico || []).filter(h => h.trat && h.em > desde).forEach(h => h.trat.filter(t => t.a !== t.b).forEach(t => { const k = [t.r || "", t.nome].join("|"), x = m.get(k); m.set(k, { ...t, a: x ? x.a : t.a, em: h.em }); }));
       m.forEach(t => { if (t.a !== t.b) l.push({ ...t, id: d.id, dieta: f.nome, f, s: setorDe(f, f.recintos?.find(x => limpa(x.r || "") === limpa(t.r || "")) || {}) }); });
     }
     return l.sort((a, b) => b.em.localeCompare(a.em) || alfabeto(a.dieta, b.dieta));
   }
   const deParaT = t => t.a && t.b ? [`${t.a} para `, el("b", {}, t.b)] : t.b ? [t.novo ? "entrou nesta dieta, " : "entrou, ", el("b", {}, t.b)] : [el("b", {}, "não oferecer mais"), ` (era ${t.a})`];
   const notaT = t => `${t.a ? "Mudou" : t.novo ? "Entrou nesta dieta" : "Entrou"} em ${dm(new Date(t.em))}${t.a ? `. Antes: ${t.a}` : ""}`;
-  const celT = (i, a) => i.ps.map(p => el("div", {}, el("b", {}, quantoT(i, p.g / a)), p.ds.length < 7 ? el("small", {}, " " + Manejo.rotDias(p.ds)) : null));
+  const celT = (i, f) => i.ps.map(p => el("div", {}, f(p.g), p.ds.length < 7 ? el("small", {}, " " + Manejo.rotDias(p.ds)) : null));
   function telaTratador() {
     const ss = grupo(oferta(dados.trat), x => x.s).sort((a, b) => alfabeto(a[0], b[0])).map(([s, l]) => ({ s, l: l.sort((a, b) => alfabeto(a.f.nome, b.f.nome) || alfabeto(a.r, b.r)) })), ms = mudancasT();
     const dela = (x, i) => ms.find(t => t.id === x.id && t.nome === i.nome && limpa(t.r || "") === limpa(x.f.recintos ? x.r : ""));
-    return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "O que o tratador oferece direto no recinto, fora da ficha da cozinha. Toque no setor para ver cada animal."), ss.length ? el("button", { cls: "btn", onclick: () => Ficha.imprime(ss.map(x => folhaTratador(x, dela))) }, "Imprimir todos") : null),
-      ms.length ? el("div", { cls: "pAt pAvisa" }, el("b", {}, "Mudou nos últimos 7 dias: avise o tratador"), ms.map(t => el("p", {}, el("b", {}, t.s), ` · ${t.dieta}${t.r ? ", " + t.r : ""}: ${t.nome}, por animal, `, deParaT(t), el("small", {}, ` (${dm(new Date(t.em))})`)))) : null,
+    return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "O que o tratador oferece direto no recinto, fora da ficha da cozinha. Toque no setor para ver cada recinto. O feno vai em fardos e placas, arredondado para cima."), ss.length ? el("button", { cls: "btn", onclick: () => Ficha.imprime(ss.map(x => folhaTratador(x, dela))) }, "Imprimir todos") : null),
+      ms.length ? el("div", { cls: "pAt pAvisa" }, el("b", {}, "Mudou nos últimos 7 dias: avise o tratador"), ms.map(t => el("p", {}, el("b", {}, t.s), ` · ${t.dieta}${t.r ? ", " + t.r : ""}: ${t.nome}, `, deParaT(t), el("small", {}, ` (${dm(new Date(t.em))})`)))) : null,
       dados.semConta.length ? el("div", { cls: "aviso" }, `Não consegui calcular: ${dados.semConta.join(", ")}.`) : null,
       ss.map(x => { const ab = aberto === x.s, n = ms.filter(t => t.s === x.s).length;
         return el("div", { cls: "pSet" }, el("div", { cls: "pLin pLinT" }, el("button", { cls: "pNome", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : x.s; tela(); } }, el("b", {}, x.s), el("small", {}, plural(new Set(x.l.map(y => y.id)).size, "dieta", "dietas"), n ? el("em", {}, ` · ${plural(n, "mudança", "mudanças")}`) : null)), ab ? el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaTratador(x, dela)]) }, "Imprimir este setor") : null),
-          ab ? el("div", { cls: "pTrat" }, ["Item", "Cada animal, por dia", "Total, por dia"].map(t => el("small", {}, t)), x.l.flatMap(y => [el("h4", {}, y.f.nome, el("small", {}, " " + [onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "))), ...y.itens.flatMap(i => { const t = dela(y, i); return [el("span", {}, i.nome, t ? el("em", {}, notaT(t)) : null), el("div", {}, celT(i, y.a)), el("div", {}, y.a > 1 ? celT(i, 1) : "–")]; })])) : null); }),
+          ab ? el("div", { cls: "pTrat" }, ["Item", "Oferecer, por dia", "Na dieta, por animal"].map(t => el("small", {}, t)), x.l.flatMap(y => [el("h4", {}, y.f.nome, el("small", {}, " " + [onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "))), ...y.itens.flatMap(i => { const t = dela(y, i); return [el("span", {}, i.nome, t ? el("em", {}, notaT(t)) : null), el("div", {}, celT(i, g => el("b", {}, quantoT(i, g)))), el("div", {}, celT(i, g => pesoT(g / y.a)))]; })])) : null); }),
       ss.length ? null : el("p", { cls: "muted" }, "Nenhuma dieta liberada tem item direto pelo tratador.")];
   }
 
@@ -341,7 +355,7 @@ const Painel = (() => {
       r.mudou.length ? [el("h4", {}, "O que mudou na dieta"), el("ul", {}, r.mudou.map(t => el("li", {}, t)))] : null,
       r.obs[0] !== r.obs[1] ? [el("h4", {}, "Observações"), el("div", { cls: "pObs" }, [["Na bancada", r.obs[0]], ["Como vai ficar", r.obs[1]]].map(([t, x]) => el("div", {}, el("small", {}, t), el("p", {}, x || "Nenhuma"))))] : null,
       r.gramas.length ? [el("h4", {}, "Quantidade na cozinha, em cada dia servido"), el("div", { cls: "pGr" }, ["Item", "Na bancada", "Como vai ficar"].map(t => el("small", {}, t)), r.gramas.map(x => [el("span", {}, x.nome), el("span", {}, gr(x.a)), el("b", {}, gr(x.b))]))] : null,
-      r.trat.length ? [el("h4", {}, "Oferta do tratador, por animal"), el("div", { cls: "pGr pGrT" }, ["Item", "Hoje", "Como vai ficar"].map(t => el("small", {}, t)), r.trat.map(x => [el("span", {}, (x.r ? x.r + ": " : "") + x.nome), el("span", {}, x.a || "–"), el("b", {}, x.b || "–")])), el("p", { cls: "muted" }, "Ao liberar, avise o tratador: a mudança fica em destaque na aba Tratador por 7 dias.")] : null,
+      r.trat.length ? [el("h4", {}, "Oferta do tratador"), el("div", { cls: "pGr pGrT" }, ["Item", "Hoje", "Como vai ficar"].map(t => el("small", {}, t)), r.trat.map(x => [el("span", {}, (x.r ? x.r + ": " : "") + x.nome), el("span", {}, x.a || "–", x.da ? el("small", {}, `${x.da} por animal na dieta`) : null), el("div", {}, el("b", {}, x.b || "–"), x.db ? el("small", {}, `${x.db} por animal na dieta`) : null)])), el("p", { cls: "muted" }, r.trat.some(x => x.a !== x.b) ? "Ao liberar, avise o tratador: a mudança fica em destaque na aba Tratador por 7 dias." : "Para o tratador nada muda: a quantidade em fardos e placas é a mesma.")] : null,
       so ? el("p", {}, "A cozinha vai pesar as mesmas quantidades. A ficha só foi recalculada com as medidas atuais.") : null,
       r.impede ? el("p", { cls: "pAlerta" }, r.impede) : Historico.campoMotivo(d.id),
       el("div", { cls: "botoes" }, r.impede ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
@@ -357,8 +371,8 @@ const Painel = (() => {
       grupo(x.turnos.flatMap(t => t.l.map(y => ({ ...y, t: t.t }))), y => y.id + "|" + y.r).sort((a, b) => alfabeto(a[1][0].f.nome, b[1][0].f.nome) || alfabeto(a[1][0].r, b[1][0].r)).map(([, v]) => el("p", {}, el("span", {}, v[0].f.nome, v[0].r ? el("small", {}, " " + v[0].r) : null), nomes.map(t => { const n = soma(v.filter(y => y.t === t), y => y.n); return el("b", {}, n ? [n, quadrinho()] : null); })))))));
   }
   // Uma folha por setor, para deixar com o tratador.
-  const folhaTratador = (x, dela) => folha("Oferta do tratador", x.s, tabela([[`${x.s}: item`, 100], ["Cada animal, por dia", 90], ["Total, por dia", 91]], null, x.l.map(y => el("tbody", { cls: "pBloco" }, sub([y.f.nome, onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "), 3),
-    y.itens.map(i => { const t = dela(y, i); return el("tr", {}, el("td", {}, i.nome, t ? el("div", { cls: "pMudT" }, notaT(t)) : null), el("td", {}, celT(i, y.a)), el("td", {}, y.a > 1 ? celT(i, 1) : "–")); })))));
+  const folhaTratador = (x, dela) => folha("Oferta do tratador", x.s, tabela([[`${x.s}: item`, 100], ["Oferecer, por dia", 110], ["Na dieta, por animal", 71]], null, x.l.map(y => el("tbody", { cls: "pBloco" }, sub([y.f.nome, onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "), 3),
+    y.itens.map(i => { const t = dela(y, i); return el("tr", {}, el("td", {}, i.nome, t ? el("div", { cls: "pMudT" }, notaT(t)) : null), el("td", {}, celT(i, g => el("b", {}, quantoT(i, g)))), el("td", {}, celT(i, g => pesoT(g / y.a)))); })))));
   const folhaVolumosos = (ss, rs, n, folga) => { const lin = x => el("tr", {}, el("td", { cls: "c" }, quadrinho()), el("td", {}, x.nome), el("td", {}, el("b", {}, conta(x))), el("td", {}, kg(x.g))), t = totais(ss);
     return folha("Volumosos para levar", `para ${n === 1 ? "1 dia" : n + " dias"}${folga ? `, com ${folga}% de folga` : ""}`, tabela([["Entregue", 24], ["Item", 130], ["Levar", 70], ["Peso", 57]], [sub("Total para separar", 4), ...t.map(lin), ...ss.flatMap(x => [sub(x.s, 4), ...x.l.map(lin)]), ...rs.flatMap(x => [sub(`${x.s}: outros itens do tratador`, 4), ...x.l.map(lin)])])); };
   // A ficha de uma entrega: o que vai a cada setor em cada dia, com um quadrinho para marcar.
@@ -369,5 +383,5 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();

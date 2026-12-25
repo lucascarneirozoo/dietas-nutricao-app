@@ -92,7 +92,7 @@ const Historico = (() => {
     // Sem mudança na dieta, mas com outras quantidades: o Banco mudou desde a última liberação.
     if (!mudou.length && !primeira && fichaAntes && !Ficha.igual(fichaAntes, D.ficha)) mudou.push(Ficha.igual(semNomes(fichaAntes), semNomes(D.ficha)) ? "Nomes das unidades ou tamanhos das presas atualizados, como em Configurações" : "Quantidades recalculadas com o Banco e as medidas atuais");
     const trat = h.ref && fichaAntes ? Painel.mudouOferta({ ...antes, ref: h.ref, ficha: fichaAntes }, D, D.ficha) : [];
-    mudou.push(...trat.map(x => `Oferta do tratador, ${x.r ? x.r + ", " : ""}${x.nome}, por animal: ${x.a && x.b ? `${x.a} para ${x.b}` : x.b ? "entrou, " + x.b : `saiu (era ${x.a})`}`));
+    mudou.push(...trat.filter(x => x.a !== x.b).map(x => `Oferta do tratador, ${x.r ? x.r + ", " : ""}${x.nome}: ${x.a && x.b ? `${x.a} para ${x.b}` : x.b ? "entrou, " + x.b : `saiu (era ${x.a})`}`));
     if (primeira || mudou.length || t) h.historico = [...(h.historico || []), { id: Date.now().toString(36), em: D.ficha.liberada, por: Nuvem.quem(), mudou, ...(t && { motivo: t }), ...(primeira && { primeira: true }), ...(trat.length && { trat }) }];
     h.ref = resume(D); return h;
   }

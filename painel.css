@@ -33,7 +33,7 @@ dialog.painel{width:min(1180px,calc(100vw - 24px));height:92vh;max-height:92vh}
 /* Tratador: a oferta de cada animal */
 .pAvisa{margin:10px 0 14px}.pAvisa p{margin:6px 0 0;line-height:1.4}.pLinT{grid-template-columns:minmax(0,1fr) auto}.pNome em,.pTrat em{font-style:normal;font-weight:600;color:var(--alerta-t)}
 .pTrat{display:grid;grid-template-columns:minmax(0,1fr) 260px 260px;gap:0 16px;margin:0 0 16px 18px;font-variant-numeric:tabular-nums}.pTrat h4{grid-column:1/-1;margin:14px 0 0;border-bottom:2px solid var(--oliva)}.pTrat small{color:var(--cinza);font-weight:400}.pTrat>span,.pTrat>div{padding:6px 0;border-bottom:1px solid var(--linha)}.pTrat em{display:block;font-size:14px}.pTrat div div small{display:block}
-.pGrT{grid-template-columns:minmax(0,1fr) 190px 190px}.pMudT{font-size:8.5pt;font-weight:700}
+.pGrT{grid-template-columns:minmax(0,1fr) 260px 260px}.pGrT small{display:block}.pMudT{font-size:8.5pt;font-weight:700}
 @media(max-width:700px){.pTrat{grid-template-columns:minmax(0,1fr) 92px 92px;gap:0 8px;margin-left:0;font-size:14px}.pLinT{grid-template-columns:minmax(0,1fr)}.pGrT{grid-template-columns:minmax(0,1fr) 88px 88px}}
 /* Folha das entregas */
 .pBloco{break-inside:avoid}.pPeso{margin:2mm 0;font-size:10pt}.pQ{display:inline-flex;align-items:center;gap:2mm}
