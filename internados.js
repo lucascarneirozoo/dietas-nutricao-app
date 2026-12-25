@@ -102,7 +102,7 @@ const Internados = (() => {
 
   /* ---------- fichas para a bancada ---------- */
   // A dieta como foi liberada. A que nunca foi liberada vale como está guardada: mandar o animal para a bancada é a aprovação dela.
-  const aprovada = d => arruma(d.ficha && d.ref ? { ...d, ...structuredClone(d.ref) } : d);
+  const aprovada = d => arruma(d.ficha && d.ref ? { ...d, ordem: undefined, ...structuredClone(d.ref) } : d);
   const versao = d => d.ficha ? Ficha.versao(d.ficha) : "", base = d => d.ficha ? d.ficha.liberada : "";
   const conta = (d, f) => comDieta(d, () => { const r = calcula(); return r ? f(r) : null; });
   const problema = d => !d.bancada && !Especies.bancada(d) ? "Dieta sem bancada" : !conta(aprovada(d), () => 1) ? "Dieta incompleta" : "";

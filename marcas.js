@@ -44,7 +44,7 @@ const Marcas = (() => {
     }
     d.refeicoes.forEach(o => { if (!o.diretos) return; const l = []; o.diretos.forEach(i => { const x = de.includes(i.alimento) ? { ...i, alimento: para } : i, ja = l.find(y => y.alimento === x.alimento);
       if (!ja) return l.push(x); const um = y => y.grupo ? y.g / (+d.animais || 1) : y.g || 0; ja.g = +(um(ja) + um(x)).toFixed(2); delete ja.grupo; ja.dias = [...new Set([...ja.dias, ...x.dias])].sort(); }); o.diretos = l; });
-    return { ...d, itens: novo };
+    return { ...d, itens: novo, ...(d.ordem && { ordem: [...new Set(d.ordem.map(a => de.includes(a) ? para : a))] }) };
   }
   function compara(d, de, para) {
     const conta = x => comDieta(x, () => {

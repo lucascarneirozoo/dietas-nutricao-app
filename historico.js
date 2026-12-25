@@ -9,7 +9,7 @@
 //   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
-  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes"];
+  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes", "ordem"];
   const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "presas", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
@@ -33,7 +33,7 @@ const Historico = (() => {
     casa((o, n) => t(o) === t(n)); return { par, novas: livres };
   }
   // Como a dieta é vista por quem lê: nomes, dias e quantidades já resolvidos.
-  const olha = d => comDieta(d, () => { const r = calcula(), an = +d.animais || 1; return { d, kcal: energia(), dia: r && Manejo.media(r.pesado / an),
+  const olha = d => comDieta(d, () => { const r = calcula(), an = +d.animais || 1; return { d, seq: Manejo.sequencia(), kcal: energia(), dia: r && Manejo.media(r.pesado / an),
     rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })), dir: d.refeicoes.map((_, k) => Manejo.fixos(k).filter(i => i.direto.g > 0).map(i => ({ i, nome: Manejo.nomeItem(i), q: Manejo.textoDireto(i.direto), dias: Manejo.rotDias(i.direto.dias), forma: Manejo.forma(i) }))) }; });
   function compara(ref, agora) {
     const cheia = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) });
@@ -74,6 +74,7 @@ const Historico = (() => {
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
     [["Nome", "nome"], ["Espécie", "especie"], ["Setor", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => { if (k !== "recinto" || !A.recintos && !B.recintos) diz(r, txt(A[k]), txt(B[k])); });
+    const comuns = (v, w) => v.seq.filter(n => w.seq.includes(n)).join("|"); if ((A.ordem || B.ordem) && comuns(a, b) !== comuns(b, a)) l.push(`Ordem dos itens na ficha: ${B.ordem ? "alterada" : "voltou à automática"}`);
     if (!!A.vet !== !!B.vet) l.push(B.vet ? "Está na Veterinária" : "Saiu da Veterinária");
     if (A.recintos && B.recintos) { const p = Recintos.par(A.recintos, B.recintos); B.recintos.forEach(x => { const y = p.de(x); if (y) diz(`Observação de ${Recintos.rotulo(x)}`, txt(y.obs), txt(x.obs), "nenhuma"); }); }
     if (txt(A.obs) !== txt(B.obs)) l.push(txt(B.obs) ? `Observações: ${curto(txt(B.obs).replace(/\s+/g, " "))}` : "Observações: retiradas");

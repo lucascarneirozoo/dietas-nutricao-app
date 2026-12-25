@@ -49,8 +49,8 @@ const Padroes = (() => {
   const origemDe = p => { const d = arruma(p); return { id: p.id, nome: p.nome, ...(+d.kcalFixa > 0 && { kcal: +d.kcalFixa }), base: Object.fromEntries([...DA_PADRAO, "refeicoes", "itens"].map(k => [k, structuredClone(d[k])])) }; };
 
   /* ---------- a padrão mudou ---------- */
-  const DA_PADRAO = ["especie", "bancada", "taxa", "tmb", "ajuste", "modelo", "recom", "precisao", "obs", "nuts"];
-  const NOMES_CAMPO = { especie: "espécie", bancada: "bancada", taxa: "gasto de energia", tmb: "taxa basal", ajuste: "ajuste de energia", modelo: "fórmula de energia", recom: "recomendação de nutrientes", precisao: "precisão da balança", obs: "observações", nuts: "nutrientes à vista" };
+  const DA_PADRAO = ["especie", "bancada", "taxa", "tmb", "ajuste", "modelo", "recom", "precisao", "obs", "nuts", "ordem"];
+  const NOMES_CAMPO = { especie: "espécie", bancada: "bancada", taxa: "gasto de energia", tmb: "taxa basal", ajuste: "ajuste de energia", modelo: "fórmula de energia", recom: "recomendação de nutrientes", precisao: "precisão da balança", obs: "observações", nuts: "nutrientes à vista", ordem: "ordem dos itens" };
   const DO_PREPARO_ITEM = ["corte", "tratador", "gUn", "un", "med", "presas", "precisao"], DOS_DIAS = ["grade", "parte", "vespera"], j = JSON.stringify, prod = i => Marcas.produto(i.alimento);
   // A dieta em partes que se comparam sozinhas. Marcas do mesmo produto contam como iguais: a troca de marca tem a tela dela.
   const composto = d => j(d.itens.map(i => [prod(i), +(+i.inc || 0).toFixed(3), +i.come || 100]).sort());
