@@ -31,8 +31,8 @@ const Painel = (() => {
   const ultimas = e => Object.fromEntries(Object.entries(e).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 160)); // um ano de entregas
   const poeItem = (k, item, v) => { const c = pasta(), l = { ...c[k] }; if (v) l[item] = v; else delete l[item]; grava({ [k]: l, em: { ...c.em, [`${k}:${item}`]: new Date().toISOString() } }); };
 
-  // Os pedidos do hortifrúti (Lucas): o de domingo chega na segunda e vale de terça a quinta; o de quarta chega na quinta e vale de sexta a segunda. São os dias em que a cozinha usa.
-  const PEDIDOS = [{ t: "Domingo", s: "chega na segunda, para usar de terça a quinta", d: [1, 2, 3] }, { t: "Quarta", s: "chega na quinta, para usar de sexta a segunda", d: [4, 5, 6, 0] }];
+  // Os pedidos do hortifrúti (Lucas): o de domingo chega na segunda e vale de terça a quinta; o de quarta chega na quinta e vale de sexta a segunda. São os dias em que a cozinha usa. pede: o dia de fazer o pedido.
+  const PEDIDOS = [{ t: "Domingo", s: "chega na segunda, para usar de terça a quinta", d: [1, 2, 3], pede: 6 }, { t: "Quarta", s: "chega na quinta, para usar de sexta a segunda", d: [4, 5, 6, 0], pede: 2 }];
 
   /* ---------- dados ---------- */
   const setorDe = (f, x) => { const s = (x.setor || f.setor || "").trim(); return Ajustes.oficial(s) || s || "Sem ponto de distribuição"; };
@@ -284,7 +284,7 @@ const Painel = (() => {
   function totais(ss) { return grupo(ss.flatMap(x => x.l), x => x.nome).map(([nome, v]) => ({ ...v[0], nome, dia: soma(v, x => x.dia), qd: soma(v, x => x.qd), emKg: v.some(x => x.emKg), q: soma(v, x => x.q), qs: v[0].qs?.map((_, k) => soma(v, x => x.qs[k])), g: soma(v, x => x.un ? x.g : teto(x.g / 1000) * 1000) })).sort((a, b) => b.dia - a.dia); }
   const pesoF = g => nf(g / 1000, 2) + " kg", naDieta = x => `${kg(x.dia)} por dia${saco(x.nome) ? `, saco de ${pesoF(x.un)}` : x.un && !x.emKg ? `, ${nf(x.qd, 1)} na dieta` : ""}`, linhaLeva = x => el("p", {}, el("span", {}, x.nome, el("small", {}, naDieta(x))), el("b", {}, conta(x)));
   const dataDe = t => `${DIAS[semanaDe(t)]}, ${dm(t)}`, listaE = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
-  // O pedido da semana para a fazenda (pedido.js) usa as contas desta parte.
+  // O pedido da semana para a fazenda (pedido.js) usa as contas desta parte. O de hortifrúti (pedido-feira.js) usa daqui as datas e a volta.
   const PED = { DIAS, ENTREGAS, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
   function telaVolumosos() {
     if (noPedido) return Pedido.tela(PED);
@@ -331,14 +331,19 @@ const Painel = (() => {
   }
 
   const CATF = [["Frutas", "Frutas"], ["Legumes", "Legumes"], ["Verduras", "Folhas e verduras"]];
+  // Os alimentos que podem entrar como extra no pedido (pedido-feira.js), com o nome da compra e a categoria.
+  const catFeira = () => new Map(Object.keys(ALIM).filter(deFeira).map(n => [naCompra(n), /^milho/i.test(n) ? "Legumes" : cat(n)]).filter(([n]) => !Object.values(VAR).includes(n)));
+  const nomesFeira = () => [...catFeira().keys()].sort(alfabeto);
   function telaFeira() {
     const p = PEDIDOS[pedido], todas = feira(dados, p.d), l = divideTodas(todas), { perda, caixa } = pasta(), q = x => pede(x.g, perda[x.n], tem[x.n]), cx = x => caixas(x.g, perda[x.n], tem[x.n], caixa[x.n]), pedir = CATF.map(([c, t]) => ({ t, l: l.filter(x => x.c === c) })).filter(x => x.l.length);
     const texto = () => `Hortifrúti, pedido de ${p.t.toLowerCase()}\n` + pedir.map(c => `\n${c.t}\n` + c.l.filter(q).map(x => `${x.n}: ${nf(q(x), 1)} kg${cx(x) ? ` ou ${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""}`).join("\n")).join("\n");
     const copia = async e => { try { await navigator.clipboard.writeText(texto()); e.target.textContent = "Copiado"; } catch { e.target.textContent = "Não consegui copiar"; } };
     const cp = (x, k, v, vai, vazio = "0") => el("input", { cls: "sel", inputmode: "decimal", "aria-label": `${x.n}: ${k}`, value: v ? nf(v, 1) : "", placeholder: vazio, onchange: e => { vai(Math.max(0, lerNum(e.target.value))); setTimeout(refaz); } });
     // O campo seguinte continua escolhido depois de a conta ser refeita.
+    const escolha = escolhe("Pedido", PEDIDOS.map(x => "Pedido de " + x.t.toLowerCase()), pedido, k => { pedido = k; tem = {}; tela(); });
+    if (noPedido) return PedidoFeira.tela({ ...PED, CATF, caixas, caixaDe: n => caixa[n] || 0, poeCaixa: (n, v) => poeItem("caixa", n, v), nomes: nomesFeira, catDe: n => catFeira().get(n) || "" }, p, l.map(x => ({ ...x, falta: falta(x.g, perda[x.n], tem[x.n]), q: q(x), cx: caixa[x.n] || 0 })), escolha);
     const refaz = () => { const a = document.activeElement?.closest?.(".pFeira") && document.activeElement.getAttribute("aria-label"); if (aba !== "feira" || !$("#dlg").open) return; tela(); if (a) { const c = $(`#dlg .pFeira [aria-label="${CSS.escape(a)}"]`); c?.focus({ preventScroll: true }); c?.select(); } };
-    return [escolhe("Pedido", PEDIDOS.map(x => "Pedido de " + x.t.toLowerCase()), pedido, k => { pedido = k; tem = {}; tela(); }), el("div", { cls: "pAcao" }, el("p", {}, `O pedido de ${p.t.toLowerCase()} ${p.s}. `, el("b", {}, `Total: ${nf(soma(l, q))} kg.`)), el("button", { cls: "btn", onclick: copia }, "Copiar lista"), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaFeira(p, pedir, q, cx, caixa)]) }, "Imprimir")),
+    return [escolha, el("div", { cls: "pAcao" }, el("p", {}, `O pedido de ${p.t.toLowerCase()} ${p.s}. `, el("b", {}, `Total: ${nf(soma(l, q))} kg.`)), el("button", { cls: "btn pri", onclick: () => { noPedido = true; tela(); } }, "Ficha para o WhatsApp"), el("button", { cls: "btn", onclick: copia }, "Copiar lista"), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaFeira(p, pedir, q, cx, caixa)]) }, "Imprimir")),
       CATF.map(([c]) => telaMistura(c, todas.find(x => x.n === VAR[c]))), telaProporcao(), el("div", { cls: "pFeira" }, ["Item", "Vai usar", "Perda %", "Já tenho kg", "Caixa kg", "Pedir em kg", "Pedir em caixas"].map(t => el("small", {}, t)), pedir.flatMap(c => [el("h4", {}, c.t), ...c.l.flatMap(x => [el("span", {}, x.n, x.mix ? el("small", {}, ` ${kg(x.mix)} de ${x.de}`) : null), el("span", { cls: "g1" }, kg(x.g)), cp(x, "perda, em %", perda[x.n], v => poeItem("perda", x.n, Math.min(90, v))), cp(x, "já tenho, em kg", tem[x.n], v => { tem[x.n] = v; }), cp(x, "peso da caixa, em kg", caixa[x.n], v => poeItem("caixa", x.n, v), "–"), el("b", {}, nf(q(x), 1) + " kg"), el("b", {}, cx(x) ? plural(cx(x), "caixa", "caixas") : "–", cx(x) ? el("small", {}, nf(cx(x) * caixa[x.n], 1) + " kg") : null)])])),
       el("p", { cls: "muted" }, "Perda é casca, talo e miolo. A perda e o peso da caixa ficam guardados no sistema para os próximos pedidos e podem ser corrigidos a qualquer momento. A proporção dos variados vale também para as dietas.")];
   }

@@ -42,41 +42,18 @@ const Pedido = (() => {
       "", "*Total da semana*", ...p.itens.map(i => [i, totalDe(p, i)]).filter(x => x[1]).map(([i, q]) => `${i.nome}: ${quanto(i, q)}${i.un ? ` (${emKg(i, q)})` : ""}`), ...(obs ? ["", `Observação: ${obs}`] : []), "", "Nutrição Animal, Zoo de São Paulo"].join("\n");
   }
 
-  /* ---------- a imagem ---------- */
-  const LARG = 1080, M = 56, VERDE = "#30582F", OLIVA = "#767E45", CLARO = "#EEF0E1", CINZA = "#55604F";
-  function desenha(cv, P, seg, p, obs) {
-    const c = cv.getContext("2d"), F = (t, n = 400) => { c.font = `${n} ${t}px "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif`; };
-    const quebra = (t, w) => t.split("\n").flatMap(par => { const r = [""]; par.split(/\s+/).forEach(s => { const v = r.at(-1) ? r.at(-1) + " " + s : s; if (c.measureText(v).width > w && r.at(-1)) r.push(s); else r[r.length - 1] = v; }); return r; });
-    // Duas passadas: a primeira só mede a altura.
-    const passa = pinta => {
-      let y = 0; const caixa = (x, y, w, h, cor, r = 0) => { if (!pinta) return; c.fillStyle = cor; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }, diz = (t, x, y, cor, al = "left") => { if (!pinta) return; c.fillStyle = cor; c.textAlign = al; c.fillText(t, x, y); };
-      caixa(0, 0, LARG, cv.height, "#fff"); const logo = document.querySelector("header img"); if (pinta && logo?.naturalWidth) c.drawImage(logo, LARG - M - 146, 34, 146, 146 * logo.naturalHeight / logo.naturalWidth);
-      F(58, 800); diz("Pedido de capins", M, 92, VERDE); F(36, 600); diz(titulo(P, seg), M, 142, OLIVA); y = 176;
-      p.es.forEach(e => {
-        const l = e.l.filter(x => x.q), h = 80 + (l.length ? l.length * 104 : 76); caixa(M, y, LARG - 2 * M, h, CLARO, 18); caixa(M, y, LARG - 2 * M, 80, VERDE, [18, 18, 0, 0]);
-        F(38, 800); diz(diaDe(P, e), M + 28, y + 53, "#fff"); if (!e.nao) { F(27); diz(uso(P, e), LARG - M - 28, y + 51, "#fff", "right"); } y += 80;
-        if (!l.length) { F(32, 600); diz(e.nao ? "Sem entrega neste dia" : "Nada a entregar", M + 28, y + 49, CINZA); y += 76; }
-        l.forEach((x, k) => { if (k) caixa(M + 28, y, LARG - 2 * M - 56, 2, "#C9CEBB"); F(36, 600); const nx = notaEx(x), tt = quebra(x.nome.replace(/, ramos$/i, ""), 560); tt.slice(0, nx ? 1 : 2).forEach((t, n, v) => diz(t, M + 28, y + (nx ? 48 : v.length > 1 ? 46 + n * 38 : 64), "#1E2A1D")); if (nx) { F(26, 600); const v = quebra(nx, 600); diz(v[0] + (v.length > 1 ? "…" : ""), M + 28, y + 86, OLIVA); } F(46, 800); diz(quanto(x), LARG - M - 28, y + 54, VERDE, "right"); F(27); diz(emKg(x), LARG - M - 28, y + 88, CINZA, "right"); y += 104; });
-        y += 22;
-      });
-      const t = p.itens.map(i => [i, totalDe(p, i)]).filter(x => x[1]); if (t.length) { F(32, 800); diz("Total da semana", M, y + 42, VERDE); y += 58; t.forEach(([i, q]) => { F(30); diz(i.nome.replace(/, ramos$/i, ""), M, y + 32, "#1E2A1D"); F(30, 700); diz(`${quanto(i, q)}${i.un ? `, ${emKg(i, q)}` : ""}`, LARG - M, y + 32, "#1E2A1D", "right"); y += 46; }); }
-      if (obs) { F(30, 600); const l = quebra(obs, LARG - 2 * M - 56), h = l.length * 40 + 66; y += 18; caixa(M, y, LARG - 2 * M, h, "#FFF4D6", 14); F(26, 800); diz("Observação", M + 28, y + 40, "#6B5200"); F(30, 600); l.forEach((x, k) => diz(x, M + 28, y + 80 + k * 40, "#1E2A1D")); y += h; }
-      F(24); diz(`Nutrição Animal. Pedido de ${new Date().toLocaleDateString("pt-BR")}. ${pesos(p)}`, M, y + 54, CINZA); return y + 86;
-    };
-    cv.width = LARG; cv.height = 10; cv.height = passa(false); passa(true);
+  // O que vai na imagem (folheto.js).
+  function modelo(P, seg, p, obs) {
+    const semRamos = n => n.replace(/, ramos$/i, "");
+    return { titulo: "Pedido de capins", sub: titulo(P, seg), obs, pe: pesos(p),
+      blocos: p.es.map(e => ({ t: diaDe(P, e), uso: e.nao ? "" : uso(P, e), vazio: e.nao ? "Sem entrega neste dia" : "Nada a entregar", l: e.l.filter(x => x.q).map(x => ({ nome: semRamos(x.nome), nota: notaEx(x), q: quanto(x), sub: emKg(x) })) })),
+      total: { t: "Total da semana", l: p.itens.map(i => [i, totalDe(p, i)]).filter(x => x[1]).map(([i, q]) => [semRamos(i.nome), `${quanto(i, q)}${i.un ? `, ${emKg(i, q)}` : ""}`]) } };
   }
 
   /* ---------- tela ---------- */
   function tela(P) {
     const hoje = new Date(), seg = P.mais(hoje, (proxima ? 7 : 0) - P.semanaDe(hoje)), sem = P.iso(seg), g = guardado(sem), p = monta(P, seg, g), poe = o => { if (!guarda.por("pedidoFazenda", { ...guardado(sem), ...o })) toast("Não consegui guardar neste navegador."); };
-    const cv = el("canvas", { cls: "pdImg", role: "img", "aria-label": "Imagem do pedido" }), atual = () => guardado(sem).obs.trim(), redesenha = () => desenha(cv, P, seg, p, atual()); redesenha();
-    const logo = document.querySelector("header img"); if (logo && !logo.complete) logo.addEventListener("load", redesenha, { once: true });
-    const png = () => new Promise((ok, erro) => cv.toBlob(b => b ? ok(b) : erro(new Error("imagem")), "image/png")), nome = `Pedido de capins ${sem}.png`;
-    const salva = async () => { const a = el("a", { href: URL.createObjectURL(await png()), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); };
-    const copia = async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]); toast("Imagem copiada. No WhatsApp, abra a conversa e cole com Ctrl + V."); } catch { await salva(); toast("Não consegui copiar. A imagem foi salva em Downloads."); } };
-    const envia = async () => { try { await navigator.share({ files: [new File([await png()], nome, { type: "image/png" })] }); } catch (e) { if (e.name !== "AbortError") { await salva(); toast("Não consegui abrir o WhatsApp. A imagem foi salva em Downloads."); } } };
-    const copiaTexto = async () => { try { await navigator.clipboard.writeText(texto(P, seg, p, atual())); toast("Texto copiado. No WhatsApp, abra a conversa e cole."); } catch { toast("Não consegui copiar o texto."); } };
-    const celular = matchMedia("(pointer:coarse)").matches && !!navigator.canShare?.({ files: [new File([""], nome, { type: "image/png" })] });
+    const atual = () => guardado(sem).obs.trim(), folheto = Folheto.cria(() => modelo(P, seg, p, atual()), () => texto(P, seg, p, atual()), `Pedido de capins ${sem}.png`);
     const muda = (e, x, v) => { const aj = { ...guardado(sem).aj }, k = `${e.id}|${x.nome}`, n = Math.ceil(lerNum(v)); if (!String(v).trim() || n === x.conta || n < 0 || !/\d/.test(v)) delete aj[k]; else aj[k] = n; poe({ aj }); P.tela(); };
     const tem = (e, sim) => { const aj = Object.fromEntries(Object.entries(guardado(sem).aj).filter(([k]) => !k.startsWith(e.id) && !k.startsWith(p.es.slice(0, p.es.indexOf(e)).filter(x => !x.nao).at(-1)?.id))); poe({ aj }); P.anota(e.id, { nao: sim ? 0 : 1 }); P.tela(); };
     const poeEx = (k, o) => { const ex = guardado(sem).ex.map((x, n) => n === k ? { ...x, ...o } : x); poe({ ex }); P.tela(); }, novoEx = e => { const ex = [...guardado(sem).ex, { id: e.id, nome: "", q: 0, m: "" }]; poe({ ex }); P.tela(); document.querySelector(`#dlg [data-ex="${ex.length - 1}"] input`)?.focus(); }, tiraEx = k => { const antes = guardado(sem).ex; poe({ ex: antes.filter((_, n) => n !== k) }); P.tela(); };
@@ -91,9 +68,9 @@ const Pedido = (() => {
           el("datalist", { id: "pdItens" }, sugestoes().map(n => el("option", { value: n }))),
           semSeg ? el("div", { cls: "aviso" }, `Sem entrega na segunda, a anterior precisa durar até ${lista([P.DIAS[P.semanaDe(P.mais((p.es.find(e => !e.nao) || { t: P.mais(seg, 7) }).t, -1))]])}. Essa parte não está neste pedido.`) : null,
           mudou ? el("button", { cls: "lnk", onclick: () => { poe({ aj: {} }); P.tela(); } }, "Voltar às quantidades das dietas") : null,
-          el("label", { cls: "pdO" }, "Observação para a fazenda", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); redesenha(); } }, g.obs)),
+          el("label", { cls: "pdO" }, "Observação para a fazenda", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); folheto.redesenha(); } }, g.obs)),
           el("p", { cls: "muted" }, pesos(p) + " O peso do feixe fica em Configurações.")),
-        el("div", { cls: "pdV" }, el("div", { cls: "pdB" }, el("button", { cls: "btn pri", onclick: celular ? envia : copia }, celular ? "Enviar pelo WhatsApp" : "Copiar imagem"), el("button", { cls: "btn", onclick: salva }, "Salvar imagem"), el("button", { cls: "btn", onclick: copiaTexto }, "Copiar texto")), cv))];
+        folheto.no)];
   }
   return { tela, monta, entregasDe, texto, abre: () => { proxima = true; } };
 })();
