@@ -15,7 +15,7 @@ const Copia = (() => {
     f.replaceChildren(el("div", { cls: "aviso", role: "alert" }, el("b", {}, s.pasta ? `A pasta “${s.pasta}” não está mais no lugar.` : `${nDietas(s.ids.length)} sumiram da pasta do OneDrive.`), " As dietas continuam aqui. Até resolver, nada do que você salvar ou liberar chega à bancada.", el("div", {}, el("button", { onclick: telaSumico }, "Resolver"))));
   }
   function telaSumico() {
-    const s = Nuvem.sumico(); if (!s) return;
+    const s = Nuvem.sumico(); if (!s) return; if (!Acesso.aprova()) return toast("Avise o responsável técnico: é ele quem resolve.");
     const d = $("#dlg"), fecha = f => () => { d.close(); f(); }, n = s.ids.length, nomes = salvas().filter(x => s.ids.includes(x.id)).map(x => x.nome).sort((a, b) => a.localeCompare(b, "pt"));
     const op = (t, sub, vai) => el("button", { cls: "op", onclick: vai }, el("b", {}, t), el("small", {}, sub));
     const apaga = el("div", {}, op("Eu apaguei de propósito", `Tira ${n > 1 ? "essas " + nDietas(n) : "essa dieta"} deste app também`, () => {

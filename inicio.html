@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Nutrição Animal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#30582F">
+<link rel="manifest" href="inicio.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--alerta:#E39A00;--ambar-cl:#FFF0C2;--alerta-t:#4A3000}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--fundo);color:var(--tinta);font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+:focus-visible{outline:4px solid var(--oliva);outline-offset:3px}
+header{background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:12px}
+header img{height:40px}
+header div{font-weight:700;color:var(--verde);line-height:1.15}
+header small{display:block;font-weight:400;font-size:15px;color:var(--cinza)}
+main{max-width:1080px;margin:0 auto;padding:clamp(20px,6vh,64px) 16px 32px}
+h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
+#apps{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.app{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-content:start;align-items:center;background:#fff;border:1px solid var(--linha);border-radius:16px;padding:20px;text-decoration:none;color:inherit}
+.app:hover{border-color:var(--verde)}
+.app svg{width:52px;height:52px;padding:11px;border-radius:14px;background:var(--verde);color:#fff}
+.app b{font-size:25px;line-height:1.15;color:var(--verde)}
+.app span{grid-column:1/-1;margin-top:6px}
+.app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:16px;margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:10px;padding:6px 12px}
+#perfil{margin:22px 0 0;color:var(--cinza);font-size:16px}
+#vendo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:1px solid var(--alerta);padding:6px 16px}
+.btn,.versao button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linha);background:#fff;color:var(--tinta);font:inherit;font-weight:600;cursor:pointer}
+.versao{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--verde);color:#fff;border-radius:14px;padding:12px 14px}
+@media(min-width:1000px){.app{min-height:230px}}
+@media(max-width:620px){h1{font-size:24px;margin-bottom:14px}main{padding-top:18px}#apps{gap:12px}.app{padding:16px}}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="Zoo São Paulo"><div>Nutrição Animal<small>Página inicial</small></div></header>
+<main>
+<h1>O que você vai fazer?</h1>
+<div id="apps"></div>
+<p id="perfil"></p>
+</main>
+<script src="base.js"></script>
+<script src="acesso.js"></script>
+<script src="inicio.js"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v64';
-const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'base.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'historico.js', 'impressao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
+const VERSAO = 'dietas-v65';
+const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'inicio.html', 'inicio.js', 'base.js', 'acesso.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'historico.js', 'impressao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'inicio.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 // Direto do servidor: o navegador guarda os arquivos por alguns minutos, e a versão nova podia ficar com os arquivos da anterior.
 const guardaTudo = c => c.addAll(ARQUIVOS.map(f => new Request(f, { cache: 'reload' })));
@@ -28,9 +28,9 @@ self.addEventListener('message', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return; // o cadastro do Estoque vem sempre da rede
-  // Páginas: as fichas de preparo ou o index, sempre os guardados (funciona offline). Demais arquivos: primeiro o que está guardado.
+  // Páginas: a inicial, as fichas de preparo ou o index, sempre as guardadas (funciona offline). Demais arquivos: primeiro o que está guardado.
   if (req.mode === 'navigate') {
-    e.respondWith(caches.match(new URL(req.url).pathname.endsWith('/preparo.html') ? 'preparo.html' : 'index.html').then(r => r || fetch(req)));
+    e.respondWith(caches.match(['preparo.html', 'inicio.html'].find(p => new URL(req.url).pathname.endsWith('/' + p)) || 'index.html').then(r => r || fetch(req)));
     return;
   }
   e.respondWith(

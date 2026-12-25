@@ -110,7 +110,7 @@ const Historico = (() => {
   /* ---------- tela ---------- */
   let aberto = null, todos = false, editando = null, filtro = {}; // aberto: id da dieta com o histórico à vista; editando: { id do registro, texto, nao }; filtro: { d: id da dieta, a: animal, geral }
   // Hoje só o responsável técnico usa o app. Quando houver perfis, é aqui que se confere se a pessoa pode alterar.
-  const podeAlterar = () => true;
+  const podeAlterar = () => Acesso.aprova();
   const VALIDA = /^\d{4}-\d\d-\d\d$/, dia = t => VALIDA.test(t) ? t.split("-").reverse().join("/") : t ? `${t} (data como estava na ficha)` : "Sem data na ficha";
   // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
   function registros(d) {

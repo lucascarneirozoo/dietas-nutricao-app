@@ -71,7 +71,7 @@ const Recintos = (() => {
   // d: a dieta como vai ser guardada; antes: como estava. Devolve os campos que mudam quando só a lista mudou depois de liberada, ou nada.
   // A observação do recinto é instrução para a cozinha, o setor da dieta vale para todos e o peso muda a quantidade: os três só chegam lá quando ela é liberada.
   function direto(d, antes) {
-    const f = d.ficha; if (!f?.recintos || !d.recintos || falta(d) || !f.individual !== !d.individual) return null;
+    const f = d.ficha; if (!Acesso.aprova() || !f?.recintos || !d.recintos || falta(d) || !f.individual !== !d.individual) return null;
     const novas = daFicha(d.recintos, "", d.individual), p = par(f.recintos, novas), l = novas.map(x => {
       const y = p.de(x), s = x.setor || (y && !y.setor ? "" : d.setor); return naFicha({ ...x, setor: mesmo(s, f.setor) ? "" : s, kg: y ? y.kg : x.kg, obs: y?.obs });
     });

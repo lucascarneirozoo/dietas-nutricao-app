@@ -138,8 +138,11 @@ const baixosDe = (d, nuts = d.nuts) => comDieta(d, () => { const r = calcula(); 
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
   const m = $("#tela");
-  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB); $("#bPainel").classList.toggle("hidden", !DB);
+  const fo = Acesso.formula();
+  $("#bSalvar").classList.toggle("hidden", !DB || !fo); $("#bLista").classList.toggle("hidden", !DB || !fo); $("#bAjustes").classList.toggle("hidden", !DB || !Acesso.aprova()); $("#bPainel").classList.toggle("hidden", !DB || !fo && Acesso.atual() !== "lider");
+  contaPedidos(); Acesso.faixa();
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
+  if (!fo) { m.className = ""; $("#sub").textContent = "Formulação"; m.replaceChildren(Acesso.semFormulacao()); return; }
   Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.padrao ? "Dieta padrão" + (D.nome ? ": " + D.nome : "") : D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
   const r = calcula(); base = versaoSalva(r);
@@ -185,9 +188,17 @@ const chaveCadastro = d => "cadastro " + pendencias(d).join();
 function telaBanco() {
   const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", onchange: e => carregaBanco(e.target.files[0]) });
   const nuv = Nuvem.disponivel(), con = Nuvem.conectado(), es = Nuvem.estado();
+  if (con && !Acesso.real()) return Acesso.semFormulacao();
+  if (con && es.t === "Pasta não encontrada nesta conta") return telaLink();
   if (nuv) return el("div", { cls: "card centro" }, el("h2", {}, "Dietas da Nutrição Animal"), el("p", {}, con ? (es.erro ? es.t + "." : "Buscando o Banco e as dietas no OneDrive…") : "Entre com a conta Microsoft para abrir o Banco e as dietas."), inp,
     !con ? el("button", { cls: "btn pri", onclick: Nuvem.entrar }, "Entrar") : es.erro && el("button", { cls: "btn pri", onclick: Nuvem.sincronizar }, "Tentar de novo"), el("p", {}, el("button", { cls: "lnk", onclick: () => inp.click() }, "Usar um arquivo do Banco deste computador")));
   return el("div", { cls: "card centro" }, el("h2", {}, "Escolha o seu Banco de alimentos"), el("p", {}, "Use o arquivo Banco.xlsm. Ele fica guardado só neste computador."), inp, el("button", { cls: "btn pri", onclick: () => inp.click() }, "Escolher arquivo"));
+}
+// Quem não é o dono da pasta de dados cola aqui, uma vez, o link de compartilhamento dela.
+function telaLink() {
+  const i = el("input", { type: "url", cls: "sel", placeholder: "https://1drv.ms/…", "aria-label": "Link da pasta das dietas", value: Nuvem.linkPasta() });
+  return el("form", { cls: "card centro", onsubmit: e => { e.preventDefault(); Nuvem.usaLink(i.value); } }, el("h2", {}, "Falta o link da pasta das dietas"), el("p", {}, `A conta ${Nuvem.quem()} não tem a pasta. Cole aqui o link que o responsável técnico enviou. Só é preciso na primeira vez.`), i,
+    el("div", { cls: "chips", style: "justify-content:center" }, el("button", { cls: "btn pri" }, "Usar este link"), el("button", { cls: "btn", type: "button", onclick: () => Nuvem.entrar() }, "Trocar de conta")));
 }
 async function carregaBanco(arq) {
   if (!arq) return;
@@ -410,7 +421,7 @@ const olhaSalvas = leitura("lista", []), olhaSalva = id => olhaSalvas().find(x =
 const guardadaAgora = () => D.padrao ? Padroes.acha(D.id) : olhaSalva(D.id);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.marcaPadroes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
-const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, herdado, saiuDe, origem, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
+const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, herdado, saiuDe, origem, pedido, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
 // Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera, nem mudar só a lista de recintos.
 const elaboradaEm = () => { const a = olhaSalva(D.id); return a && essencia(D.recintos && a.recintos ? { ...a, recintos: D.recintos, plantel: D.plantel } : a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
 // historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
@@ -448,7 +459,7 @@ function achaDietas(l, busca) {
 }
 // Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
 function poeEmUso(x, uso) {
-  if (!salvas().some(y => y.id === x.id)) return;
+  const s = salvas().find(y => y.id === x.id); if (!s) return; if (s.ficha && !Acesso.aprova()) return toast("Esta dieta está na bancada: só o responsável técnico tira de uso.");
   trocaNaLista(x.id, y => [{ ...y, fora: !uso, pend: true }]);
   if (D.id === x.id) { D.fora = !uso; guarda.por("rascunho", D); }
   desenha(); Nuvem.sincronizar();
@@ -468,7 +479,7 @@ const textoTirar = x => [el("b", {}, `Tirar ${x.nome} de uso?`), x.ficha ? " Ela
 // O mesmo botão, no fim da etapa 1 da dieta aberta. Vai para fora de uso a versão salva; o que não foi salvo continua na tela.
 let tirando = null; // a dieta em que a pergunta está aberta
 function tirarDaqui() {
-  const x = olhaSalva(D.id); if (!x || D.fora) return null;
+  const x = olhaSalva(D.id); if (!x || D.fora || x.ficha && !Acesso.aprova()) return null;
   if (tirando !== D.id) return el("button", { cls: "btn uso1", "data-f": "tira", onclick: () => { tirando = D.id; desenha(); focaPergunta($("#tela .pergunta")); } }, "Tirar de uso");
   return pergunta([...textoTirar(x), sujo ? el("div", { cls: "naoSalvo" }, "As mudanças que você ainda não salvou não vão junto. Elas continuam nesta tela.") : null], "Tirar de uso",
     () => { tirando = null; poeEmUso(x, false); scrollTo(0, 0); toast(`${x.nome}: fora de uso.`); },
@@ -483,7 +494,7 @@ function verLista(busca = "") {
   const sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
   const q = el("input", { type: "search", placeholder: "Procurar por nome, espécie ou recinto", "aria-label": "Procurar por nome, espécie ou recinto", autocomplete: "off", value: busca, oninput: () => mostra() });
   const conta = el("div", { cls: "muted conta", "aria-live": "polite" }), achadas = el("div");
-  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ["setor", "Ponto de distribuição fora da lista", Recintos.foraDaLista], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["lib", "Na bancada (liberadas)", x => x.ficha], ["mudou", "Mudou depois de liberada", mudou], ["nlib", "Ainda não liberadas", x => !x.ficha], ["padrao", "Dieta padrão mudou, a conferir", Padroes.mudancas], ["fora", "Fora de uso", () => true]];
+  const FILTROS = [["", "Todas em uso", () => true], ["vet", "Veterinária", x => x.vet], ["falta", "Com algo a preencher", x => falta(x).length], ["setor", "Ponto de distribuição fora da lista", Recintos.foraDaLista], ...BANCADAS.map(b => ["b" + b, "Bancada: " + b, x => banc(x) === b]), ["sug", "Bancada sugerida, a conferir", x => !x.bancada && sug[x.id]], ["sem", "Sem bancada", x => !banc(x)], ["lib", "Na bancada (liberadas)", x => x.ficha], ["mudou", "Mudou depois de liberada", mudou], ["nlib", "Ainda não liberadas", x => !x.ficha], ["padrao", "Dieta padrão mudou, a conferir", Padroes.mudancas], ["pedido", "Esperando aprovação", x => x.pedido], ["fora", "Fora de uso", () => true]];
   const passa = ([id, , f]) => l.filter(x => !!x.fora === (id === "fora") && f(x));
   const sf = el("select", { cls: "sel", "aria-label": "Mostrar", onchange: () => { filtro = naLista.filtro = sf.value; mostra(); } });
   const muda = (x, uso) => { poeEmUso(x, uso); l = salvas(); mostra(); $("#dlg input[type=search]").focus({ preventScroll: true }); avisoUso(x, uso); };
@@ -495,11 +506,11 @@ function verLista(busca = "") {
     lin.replaceWith(p); focaPergunta(p);
   };
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, el("b", {}, x.nome),
-    x.vet || !x.fora && (falta(x).length || mudou(x) || Padroes.mudancas(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null, Padroes.mudancas(x) ? el("span", { cls: "falta2" }, "A dieta padrão mudou") : null) : null,
+    x.vet || !x.fora && (x.pedido || falta(x).length || mudou(x) || Padroes.mudancas(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && x.pedido ? el("span", { cls: "falta2" }, "Esperando aprovação") : null, !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null, Padroes.mudancas(x) ? el("span", { cls: "falta2" }, "A dieta padrão mudou") : null) : null,
     el("small", { cls: "onde" }, Recintos.linha(x).flatMap((t, k, l) => [el("span", {}, t + (k < l.length - 1 ? "\u00a0·" : "")), " "])),
     el("small", { cls: "mais" }, [banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}${x.fora ? "" : x.ficha ? " desde " + Ficha.data(x.ficha.liberada) : ", ainda não liberada"}`, (x.especie || esp[x.id] || "").replace(/\s*\([^)]*\)/g, "")].filter(Boolean).join(" · "))),
-    el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
-    el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
+    x.ficha && !Acesso.aprova() ? null : el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
+    x.ficha && !Acesso.aprova() ? null : el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
     apagaDieta(x); verLista(q.value); Nuvem.sincronizar();
   };
@@ -511,18 +522,23 @@ function verLista(busca = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => Padroes.tela() }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; delete c.pedido; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => Padroes.tela() }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus({ preventScroll: true });
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
   d.onscroll = () => { if (d.open && q.isConnected && !q.value.trim()) naLista.altura = d.scrollTop; };
 }
+// No botão Painel, quantas dietas esperam aprovação.
+function contaPedidos() {
+  const n = DB && Acesso.aprova() ? Liberacao.pedidos().length : 0;
+  $("#bPainel").replaceChildren("Painel", n ? el("span", { cls: "nPed", title: n > 1 ? n + " dietas esperando aprovação" : "1 dieta esperando aprovação" }, String(n)) : "");
+}
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Painel.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
-  b.title = Nuvem.quem(); Copia.faixa(); Impressao.refaz(); if (!DB) desenha();
+  b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); if (!DB) desenha();
 }
 $("#bNuvem").onclick = () => Nuvem.sumico() ? Copia.telaSumico() : Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
 const trocaNaLista = (id, f) => guarda.por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
@@ -540,15 +556,16 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes,
-  marcas: Marcas, ajustes: Ajustes, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
+  acesso: Acesso, marcas: Marcas, ajustes: Ajustes, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
+    if (!Acesso.aprova()) return;
     const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;
     const aberta = Liberacao.poeTratador(D); if (aberta) { D = aberta; guarda.por("rascunho", D); }
     guardada = { id: null }; pedeDesenho(); toast(`Volumosos marcados para o tratador em ${n > 1 ? n + " dietas já liberadas" : "1 dieta já liberada"}.`);
   },
   retira(id) { trocaNaLista(id, () => []); },
-  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
+  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, pedido, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; delete D.pedido; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
 $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
 
