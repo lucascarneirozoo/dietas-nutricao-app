@@ -1,5 +1,5 @@
 "use strict";
-// Painel: o que as dietas liberadas representam em um dia. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js).
+// Painel: o que as dietas liberadas representam em um dia. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
 //   Bancadas: vasilhas, quilos e itens porcionados, por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
@@ -156,8 +156,9 @@ const Painel = (() => {
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = "bancadas"; dia = hoje(); pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = "bancadas"; dia = hoje(); pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
+    dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
     const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, ABAS.map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; tela(); } }, t)));
     janela("Painel das dietas liberadas", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta liberada para as bancadas ainda.")));
@@ -265,10 +266,38 @@ const Painel = (() => {
     mostra(); return [el("input", { type: "search", "data-f": "pBusca", placeholder: "Nome do alimento que faltou ou mudou", "aria-label": "Procurar alimento", autocomplete: "off", value: busca, oninput: e => { busca = e.target.value; mostra(); } }), achados];
   }
 
+  /* Conferir. A mudança salva e ainda não liberada abre ali mesmo, com o que muda na bancada e o botão de liberar: uma dieta por vez, para nenhuma passar sem ser vista (Lucas). */
+  let conf = {}; // m: o que já foi conferido, por versão da dieta; ab: a lista aberta; id: a dieta aberta; desde: quando ela apareceu; feitas: quantas foram liberadas desde que o painel abriu
+  function casosDe() {
+    const m = conf.m ||= new Map(), pr = JSON.stringify(Proporcao.atual()), mudou = d => { const k = [d.id, d.data, d.ficha.liberada, pr].join("|"); if (!m.has(k)) m.set(k, Liberacao.mudou(d)); return m.get(k); }, ds = salvas().filter(d => !d.fora && d.ficha);
+    return [["Setor em branco ou fora da lista", d => Recintos.semSetor(d) || Recintos.foraDaLista(d)], ["Sem hora de preparo", d => d.ficha.refeicoes.some(o => !o.prep)], ["Sem recinto", d => Recintos.falta(d)], [MUDOU, mudou]].map(([t, f]) => ({ t, l: ds.filter(f).sort((a, b) => alfabeto(a.nome, b.nome)) }));
+  }
+  const MUDOU = "Mudança salva e ainda não liberada", gr = g => !g ? "–" : g < 1000 ? nf(g, g < 100 ? 2 : 0) + " g" : nf(g / 1000, 2) + " kg";
+  function abrir(d) { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); abre(salvas().find(x => x.id === d.id)); scrollTo(0, 0); }
   function telaConferir() {
-    const ds = dados.usadas.filter(x => x.d).map(x => x.d), abrir = d => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); abre(salvas().find(x => x.id === d.id)); scrollTo(0, 0); };
-    const casos = [["Setor em branco ou fora da lista", d => Recintos.semSetor(d) || Recintos.foraDaLista(d)], ["Sem hora de preparo", d => d.ficha.refeicoes.some(o => !o.prep)], ["Sem recinto", d => Recintos.falta(d)], ["Mudança salva e ainda não liberada", Liberacao.mudou]].map(([t, f]) => [t, ds.filter(f).sort((a, b) => alfabeto(a.nome, b.nome))]);
-    return casos.map(([t, l]) => el("details", { cls: "pAlim" }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")), l.map(d => el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, el("small", {}, [d.ficha.bancada && "Bancada " + d.ficha.bancada, d.setor].filter(Boolean).join(" · "))))));
+    const onde = d => el("small", {}, [d.ficha.bancada && "Bancada " + d.ficha.bancada, d.setor].filter(Boolean).join(" · "));
+    return casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")),
+      t === MUDOU && conf.feitas ? el("p", { cls: "pFeitas" }, `${plural(conf.feitas, "dieta liberada", "dietas liberadas")} agora.`) : null,
+      l.map(d => t !== MUDOU ? el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, onde(d)) : [el("button", { cls: "op pEspera", "data-id": d.id, "aria-expanded": String(conf.id === d.id), onclick: () => { conf.ab = t; mostraMuda(conf.id === d.id ? null : d.id); } }, d.nome, onde(d)), conf.id === d.id ? cartaMuda(d, l) : null])));
+  }
+  function mostraMuda(id) { conf.id = id; conf.desde = Date.now(); tela(); if (id) $(`#dlg .pEspera[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" }); }
+  function cartaMuda(d, l) {
+    const r = Liberacao.resumo(d), pc = p => nf(Math.floor(p * 1000) / 10, 1) + "%", semRec = "Falta: recinto", pts = r.pontos.filter(t => t !== semRec), piores = r.baixos.filter(x => !(x.a <= x.p + .0005)), iguais = r.baixos.filter(x => !piores.includes(x)), so = !r.mudou.length && !r.gramas.length && r.obs[0] === r.obs[1];
+    const vai = () => {
+      if (Date.now() - conf.desde < 900) return; // o segundo toque de um toque duplo não libera a dieta seguinte sem ela ser vista
+      const k = l.findIndex(x => x.id === d.id), prox = l[k + 1] || l[k - 1], erro = Liberacao.liberaGuardada(d); if (erro) { mostraMuda(d.id); return toast(erro); }
+      conf.feitas = (conf.feitas || 0) + 1; dados = null; toast(`${d.nome}: liberada para a bancada ${salvas().find(x => x.id === d.id).ficha.bancada}.`); mostraMuda(prox?.id || null);
+    };
+    return el("div", { cls: "pCarta" },
+      piores.length || pts.length ? el("div", { cls: "pAt" }, el("b", {}, "Atenção"), piores.map(x => el("div", {}, `${x.nome}: ${pc(x.p)} do recomendado${x.a == null ? "" : `, antes ${pc(x.a)}`}`)), pts.map(t => el("div", {}, t))) : null,
+      r.pontos.length > pts.length ? el("p", { cls: "muted" }, "Sem recinto informado.") : null,
+      iguais.length ? el("p", { cls: "muted" }, `Já abaixo do recomendado na bancada, sem piorar: ${iguais.map(x => `${x.nome} ${pc(x.p)}`).join(", ")}.`) : null,
+      r.mudou.length ? [el("h4", {}, "O que mudou na dieta"), el("ul", {}, r.mudou.map(t => el("li", {}, t)))] : null,
+      r.obs[0] !== r.obs[1] ? [el("h4", {}, "Observações"), el("div", { cls: "pObs" }, [["Na bancada", r.obs[0]], ["Como vai ficar", r.obs[1]]].map(([t, x]) => el("div", {}, el("small", {}, t), el("p", {}, x || "Nenhuma"))))] : null,
+      r.gramas.length ? [el("h4", {}, "Quantidade na cozinha, em cada dia servido"), el("div", { cls: "pGr" }, ["Item", "Na bancada", "Como vai ficar"].map(t => el("small", {}, t)), r.gramas.map(x => [el("span", {}, x.nome), el("span", {}, gr(x.a)), el("b", {}, gr(x.b))]))] : null,
+      so ? el("p", {}, "A cozinha vai pesar as mesmas quantidades. A ficha só foi recalculada com as medidas atuais.") : null,
+      r.impede ? el("p", { cls: "pAlerta" }, r.impede) : Historico.campoMotivo(d.id),
+      el("div", { cls: "botoes" }, r.impede ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
   }
 
   /* ---------- papel ---------- */
@@ -290,5 +319,5 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  return { poeProporcao, abre: mostra, reune, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { poeProporcao, abre: mostra, reune, linhas, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();

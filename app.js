@@ -124,6 +124,16 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 ["pointerup", "pointercancel"].forEach(e => addEventListener(e, () => { apertado = false; if (pendente) { pendente = 0; setTimeout(pedeDesenho, 0); } }, true));
 
 /* ---------- tela ---------- */
+// O que falta conferir na dieta e no manejo, como aparece no alto do Resultado.
+const pontosDe = (r, dieta, manejo, rd, rm) => !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
+// O mesmo, para uma dieta guardada que não está aberta: os Cientes dados na tela não valem para ela. Os nutrientes vêm à parte, com quanto têm.
+function pontosFora(d) {
+  const antes = [cientes, base]; cientes = new Set(); base = null;
+  try { return comDieta(d, () => { const r = calcula(); return pontosDe(r, cartaoDieta(r), Manejo.cartao(r), resumoDieta(r), Manejo.resumoEtapa(r)).filter(x => x.k !== "fixo").map(x => x.t).concat(faltaTexto(pendencias(D)) || []); }); }
+  finally { [cientes, base] = antes; }
+}
+// Os nutrientes selecionados em d.nuts que ficam abaixo da recomendação, com a porcentagem dela: { col: { n, p } }.
+const baixosDe = (d, nuts = d.nuts) => comDieta(d, () => { const r = calcula(); return r ? Object.fromEntries(NUTS.filter(n => nuts.includes(n.col) && refNut(n) > 0).map(n => [n.col, { n, p: r.nutriente(n.col) / refNut(n), baixo: estaBaixo(r, n) }])) : {}; });
 // Redesenha tudo e devolve o foco ao mesmo campo.
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
@@ -134,7 +144,7 @@ function desenha() {
   m.className = "duas"; $("#sub").textContent = (D.padrao ? "Dieta padrão" + (D.nome ? ": " + D.nome : "") : D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
   const r = calcula(); base = versaoSalva(r);
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
-  const pontos = !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
+  const pontos = pontosDe(r, dieta, manejo, rd, rm);
   const lib = r && D.itens.length && !D.padrao ? Liberacao.situacao(r) : null;
   m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos.length), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });

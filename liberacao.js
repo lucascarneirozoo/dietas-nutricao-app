@@ -9,6 +9,29 @@ const Liberacao = (() => {
     const antes = D.ficha; D.ficha = { ...Ficha.monta(r), elaborada: elaboradaEm(), liberada: new Date().toISOString() };
     if (salvar(`Ficha liberada para a bancada ${D.bancada}${D.recintos ? ": " + Recintos.resumo(D.recintos) : ""}.`, Historico.libera(salvas().find(x => x.id === D.id), antes))) Historico.liberou(); else { if (antes) D.ficha = antes; else delete D.ficha; desenha(); }
   }
+  /* ---------- liberar sem abrir a dieta, pelo Painel ---------- */
+  // O que muda na bancada se a dieta guardada d for liberada agora. mudou: a dieta, comparada com a última liberada. gramas: de cada item, tudo o que a cozinha prepara em um dia em que ele é servido (a média desses dias, se eles forem diferentes).
+  // baixos: os nutrientes selecionados abaixo da recomendação, com quanto tinham na dieta liberada. impede: por que só dá para liberar abrindo a dieta.
+  function resumo(d) {
+    const n = arruma(d), f = comDieta(n, () => { const r = calcula(); return r && Ficha.monta(r); });
+    const dia = x => { const m = new Map(); x && Painel.linhas(x, d.id).forEach(l => l.itens.forEach(i => { const q = m.get(i.nome) || { g: 0, ds: new Set() }; q.g += i.g * i.dias.length; i.dias.forEach(k => q.ds.add(k)); m.set(i.nome, q); })); return new Map([...m].map(([n, q]) => [n, q.ds.size ? q.g / q.ds.size : 0])); }, a = dia(d.ficha), b = dia(f);
+    const antes = d.ref ? baixosDe(arruma({ ...structuredClone(d.ref), id: d.id, racaoVista: true, volumosoVisto: true }), n.nuts) : {};
+    return { d, f, mudou: (d.ref ? Historico.compara(d.ref, n) : []).filter(t => !t.startsWith("Observações: ")), obs: [d.ficha, f].map(x => x ? Ficha.observacoes({ ...x, recintos: null }).join("\n").trim() : ""),
+      gramas: [...new Set([...a.keys(), ...b.keys()])].map(nome => ({ nome, a: a.get(nome) || 0, b: b.get(nome) || 0 })).filter(x => Math.abs(x.a - x.b) >= .005),
+      baixos: Object.entries(baixosDe(n)).filter(x => x[1].baixo).map(([c, x]) => ({ nome: x.n.nome, p: x.p, a: antes[c]?.p })), pontos: pontosFora(n),
+      impede: !f ? "Não consegui calcular esta dieta." : !n.bancada ? "Falta escolher a bancada." : d.saiuDe && !d.saiuDe.em ? "É a dieta própria de um animal que ainda está no grupo." : D.id === d.id && sujo ? "Esta dieta está aberta com mudanças não salvas." : "" };
+  }
+  // Libera a dieta que a pessoa acabou de conferir. Se ela mudou depois disso, não libera: devolve o que dizer.
+  function liberaGuardada(d) {
+    const s = salvas().find(x => x.id === d.id); if (!s || s.fora || s.data !== d.data || s.ficha?.liberada !== d.ficha.liberada) return "Esta dieta mudou agora há pouco. Confira de novo.";
+    if (resumo(s).impede) return "Abra a dieta para liberar.";
+    const x = comDieta(semGuardados(arruma(s)), () => {
+      const antes = D.ficha, em = new Date().toISOString(); D.elaborada = elaboradaEm(); D.ficha = { ...Ficha.monta(calcula()), elaborada: D.elaborada, liberada: em };
+      return { ...D, ...Historico.libera(s, antes), od: s.od, fora: false, data: em, pend: true };
+    });
+    if (!trocaNaLista(s.id, () => [x])) return "Não consegui salvar neste navegador.";
+    Historico.liberou(); if (D.id === s.id) abre(x); Internados.refaz(); Nuvem.sincronizar(); return "";
+  }
   // Dieta já liberada, de antes de os volumosos virem marcados para o tratador: tira só eles da ficha que está na bancada.
   // O resto da ficha não muda, nem recebe o que foi salvo na dieta e ainda não liberado. Devolve a dieta nova, ou nada se não há o que fazer.
   function poeTratador(d, guardar) {
@@ -52,5 +75,5 @@ const Liberacao = (() => {
         (f && !novo ? f : agora).refeicoes.length ? bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })) : null,
         f && !D.fora ? bt("Retirar da bancada", "retiraFicha", retira) : null));
   }
-  return { situacao, faixa, cartao, mudou, poeTratador };
+  return { resumo, liberaGuardada, situacao, faixa, cartao, mudou, poeTratador };
 })();
