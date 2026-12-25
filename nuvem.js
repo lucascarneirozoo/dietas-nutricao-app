@@ -239,5 +239,12 @@ const Nuvem = (() => {
     } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
     finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } else if (pedida) { pedida(false); pedida = null; } }
   }
-  return { iniciar, entrar, sincronizar, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
+  // Troca tudo com a pasta e espera terminar. Responde se este aparelho está em dia: antes de mudar muitas dietas de uma vez, evita duas versões de cada uma.
+  async function emDia() {
+    if (!conta || !navigator.onLine) return !app.lista().some(x => x.od);
+    sincronizar(); const ate = Date.now() + 12e4, espera = () => new Promise(r => setTimeout(r, 150));
+    do await espera(); while ((rodando || denovo || conta && !estado.erro && app.lista().some(x => x.pend)) && Date.now() < ate);
+    return !!conta && !rodando && !estado.erro && !app.lista().some(x => x.pend);
+  }
+  return { iniciar, entrar, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
 })();

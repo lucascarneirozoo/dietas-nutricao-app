@@ -9,10 +9,6 @@ function toast(t, desfaz) {
 const CATS = [["Volumosos", "Volumosos", "#5E8C3A"], ["Ração", "Ração", "#8B5E34"], ["Frutas", "Frutas", "#D9822B", "Mix Frutas"], ["Legumes", "Legumes", "#C4532D", "Mix Legumes"], ["Verduras", "Folhas e verduras", "#2F8F5B", "Mix Folhas"], ["Carnes", "Carnes", "#A33B3B"], ["Presa", "Presas e insetos", "#6B4A5E"], ["Pescado", "Peixes", "#3A7CA5"], ["Derivados OA", "Ovos e leite", "#D8B63C"], ["Cereais", "Cereais", "#B08D3C"], ["Sementes", "Sementes e castanhas", "#7A6A3A"], ["Suplementos", "Suplementos", "#6C6FA8"], ["Gorduras", "Óleos e gorduras", "#C9A227"], ["Sucedâneo", "Sucedâneos do leite", "#8FA3AD"], ["Bebidas", "Bebidas", "#6FA8C7"], ["Diversos", "Diversos", "#8A8A7A"]]
   .map(([id, nome, cor, media]) => ({ id, nome, cor, media }));
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
-// O que a cozinha serve quando a dieta pede a média da categoria, em partes iguais e com o nome do Banco (Lucas, 25/12/2026).
-// Vale para a formulação, no lugar da linha "Mix" do Banco, e é a divisão inicial do pedido de hortifrúti (painel.js).
-const SERVIDOS = { Frutas: ["Mamão", "Banana", "Maçã, com casca", "Goiaba, crua"], Legumes: ["Cenoura", "Abóbora, crua", "Beterraba", "Batata doce"], Verduras: ["Acelga, folhas", "Catalonha", "Couve", "Almeirão"] };
-const nomeServido = n => n.split(",")[0].trim(), textoServidos = c => { const l = SERVIDOS[c].map(nomeServido); return `${l.slice(0, -1).join(", ")} e ${l.at(-1)}`; };
 const MODELOS = [["EM Ruminante", "Ruminante"], ["EM Herb. Mono", "Herbívoro monogástrico"], ["EM Carnívoro", "Carnívoro"], ["EM Primata", "Primata"], ["EM Primata c/ ferm.", "Primata com fermentação"], ["Atwater", "Geral (Atwater)"]];
 const PREC = [1, 2, 5, 10, 20, 50, 100, 250, 500, 1000];
 // Bancadas que preparam as dietas. Para criar outra, basta acrescentar o nome aqui.
@@ -30,20 +26,10 @@ const SIGLAS = { "Proteína bruta": "PB", "Gordura (EE)": "EE", "Fibra bruta": "
 const sigla = n => SIGLAS[n.nome] || n.nome.replace(/^Vitamina (\w+).*/, "Vit. $1");
 const siglaPct = n => (/^(PB|EE|FB|ENN|MM|FD[NA])$/.test(sigla(n)) ? "%" : "") + sigla(n);
 const UN = { "Relação Ca/P": "", "EM/PB": " kcal/g" };
-// Troca cada "Mix" pela média dos alimentos servidos: o mesmo que pôr os quatro na dieta, em partes iguais. Nutriente sem valor no Banco conta como zero, como em qualquer alimento.
-// Se faltar um deles no Banco, a categoria fica com o Mix do Banco, e o aviso de média acima de 20% continua valendo.
-function poeMedias() {
-  for (const [id, nomes] of Object.entries(SERVIDOS)) {
-    const l = nomes.map(n => ALIM[n]), media = CAT[id].media; if (!l.every(Boolean)) continue;
-    const m = { ...ALIM[media], Alimento: media, "Grupo alimentar": id, servidos: true };
-    new Set(l.flatMap(Object.keys)).forEach(k => { const v = l.map(a => a[k]); if (v.some(x => typeof x === "number")) m[k] = +(v.reduce((s, x) => s + (typeof x === "number" ? x : 0), 0) / l.length).toFixed(6); else if (typeof m[k] === "number") m[k] = null; });
-    ALIM[media] = m;
-  }
-}
 function prepara(b) {
   DB = b; ALIM = {}; REQ = {}; TAXA = {};
   Leitor.objetos(b.al).forEach(a => ALIM[a.Alimento = nomeAtual(a.Alimento)] = a);
-  poeMedias();
+  Proporcao.doBancoNovo();
   Leitor.objetos(b.tm).forEach(t => TAXA[t.Grupo] = t);
   const c = b.al.cols, ini = c.indexOf("PB (%MN)"), fim = c.findIndex(x => /^Lactose/.test(x));
   const cols = c.slice(ini, fim + 1).filter(Boolean); cols.splice(1, 0, "EM/PB");
@@ -299,7 +285,7 @@ function novaCat(c) {
   if (c.media && ALIM[c.media]) return mudou(() => poeItem(c.media, inc));
   pegaAlimento(c, v => poeItem(v, inc));
 }
-const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: (a.servidos ? textoServidos(c.id) + ", em partes iguais · " : "") + `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
+const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: (a.servidos ? Proporcao.texto(c.id) + " · " : "") + `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
 function linhaCat(c, r, calado) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
   const g = rs.reduce((t, x) => t + x.pesadoG, 0), an = +D.animais || 1, soMedia = l.length === 1 && l[0].alimento === c.media;
