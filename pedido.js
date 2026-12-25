@@ -25,7 +25,7 @@ const Pedido = (() => {
     return { itens, es: es.map(e => ({ ...e, l: e.nao ? [] : itens.map(i => { const conta = e.l.find(x => x.nome === i.nome)?.q || 0; return { ...i, conta, q: g.aj[`${e.id}|${i.nome}`] ?? conta }; }) })) };
   }
   const quanto = (x, q = x.q) => x.un ? Ficha.conta(q, Medidas.nome(x.nome, x.un)) : nf(q) + " kg", emKg = (x, q = x.q) => x.un ? `cerca de ${nf(Math.round(q * x.un / 1000))} kg` : "";
-  const titulo = (P, seg) => `Semana de ${P.dm(seg)} a ${P.dm(P.mais(seg, 6))}`, diaDe = (P, e) => `${maiuscula(P.DIAS[P.semanaDe(e.t)])}, ${P.dm(e.t)}`, uso = (P, e) => `Para usar ${e.dias.length > 2 ? "de " : "em "}${e.dias.length === 2 ? e.dias.map(d => semFeira(P.DIAS[P.semanaDe(d)])).join(" e ") : e.dias.length > 1 ? `${semFeira(P.DIAS[P.semanaDe(e.dias[0])])} a ${semFeira(P.DIAS[P.semanaDe(e.dias.at(-1))])}` : semFeira(P.DIAS[P.semanaDe(e.dias[0])])}${e.dias.length > 7 ? `, ${P.dm(e.dias.at(-1))}` : ""}`;
+  const titulo = (P, seg) => `Semana de ${P.dm(seg)} a ${P.dm(P.mais(seg, 6))}`, diaDe = (P, e) => `${maiuscula(P.DIAS[P.semanaDe(e.t)])}, ${P.dm(e.t)}`, uso = (P, e) => `Para usar ${e.dias.length > 2 ? "de " : ""}${e.dias.length === 2 ? e.dias.map(d => semFeira(P.DIAS[P.semanaDe(d)])).join(" e ") : e.dias.length > 1 ? `${semFeira(P.DIAS[P.semanaDe(e.dias[0])])} a ${semFeira(P.DIAS[P.semanaDe(e.dias.at(-1))])}` : semFeira(P.DIAS[P.semanaDe(e.dias[0])])}${e.dias.length > 7 ? `, ${P.dm(e.dias.at(-1))}` : ""}`;
   const totalDe = (p, i) => p.es.reduce((s, e) => s + (e.l.find(x => x.nome === i.nome)?.q || 0), 0), pesos = p => { const l = [...new Set(p.itens.filter(i => i.un).map(i => nf(i.un / 1000, 1)))]; return l.length ? `Conta feita com feixe de ${lista(l)} kg.` : ""; };
 
   function texto(P, seg, p, obs) {
