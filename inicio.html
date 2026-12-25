@@ -27,6 +27,9 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 .app b{font-size:25px;line-height:1.15;color:var(--verde)}
 .app span{grid-column:1/-1;margin-top:6px}
 .app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:16px;margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:10px;padding:6px 12px}
+.hidden{display:none!important}
+#config{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:16px;text-decoration:none;color:inherit}
+#config:hover{border-color:var(--verde)}#config i{font-style:normal;font-size:26px;line-height:1;color:var(--verde)}#config b{color:var(--verde);font-size:20px}#config span{color:var(--cinza);font-size:16px}
 #perfil{margin:22px 0 0;color:var(--cinza);font-size:16px}
 #vendo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:1px solid var(--alerta);padding:6px 16px}
 .btn,.versao button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linha);background:#fff;color:var(--tinta);font:inherit;font-weight:600;cursor:pointer}
@@ -40,6 +43,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 <main>
 <h1>O que você vai fazer?</h1>
 <div id="apps"></div>
+<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Pessoas e perfis, pontos de distribuição, rações em uso e cópia de segurança</span></a>
 <p id="perfil"></p>
 </main>
 <script src="base.js"></script>

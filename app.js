@@ -140,7 +140,7 @@ function desenha() {
   const m = $("#tela");
   const fo = Acesso.formula();
   $("#bSalvar").classList.toggle("hidden", !DB || !fo); $("#bLista").classList.toggle("hidden", !DB || !fo); $("#bAjustes").classList.toggle("hidden", !DB || !Acesso.aprova()); $("#bPainel").classList.toggle("hidden", !DB || !fo && Acesso.atual() !== "lider");
-  contaPedidos(); Acesso.faixa();
+  $("header .ini").classList.toggle("hidden", !Acesso.abreVarios()); contaPedidos(); Acesso.faixa();
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   if (!fo) { m.className = ""; $("#sub").textContent = "Formulação"; m.replaceChildren(Acesso.semFormulacao()); return; }
   Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
@@ -580,5 +580,6 @@ $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.ab
   const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) })); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D); }
   desenha();
   Versao.inicia();
+  if (location.hash === "#configuracoes") { history.replaceState(null, "", location.pathname + location.search); if (DB && Acesso.aprova()) Ajustes.tela(); } // veio da página inicial
   Nuvem.iniciar(ponte);
 })();

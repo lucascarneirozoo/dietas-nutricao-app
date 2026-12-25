@@ -6,15 +6,17 @@ const APPS = {
   preparo: { nome: "Preparo", diz: "As fichas do dia, por bancada.", href: "preparo.html", d: "M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 3h6v3H9zM8.5 13l2.5 2.5 4.5-5" },
   estoque: { nome: "Estoque", diz: "Lançar saída, entrada e contagem.", href: "../estoque-nutricao-app/", d: "M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9" }
 };
-const DIZ = { lider: { formulacao: "O Painel, com os pedidos e o que as dietas usam." }, preparador: { estoque: "Lançar saída e entrada." }, formulador: { formulacao: "Montar as dietas e pedir aprovação.", estoque: "Lançar saída e entrada." } };
+const DIZ = { lider: { formulacao: "O Painel: bancadas, entregas, volumosos e hortifrúti." }, formulador: { formulacao: "Montar as dietas e pedir aprovação.", estoque: "Lançar saída e entrada." } };
 
 // O que o Estoque guarda neste aparelho: o usuário, os lançamentos e os perfis que recebeu.
 const doEstoque = k => { try { return JSON.parse(localStorage.getItem("estoqueNutricao." + k)); } catch { return null; } };
 function perfilNoEstoque(e) {
   const l = doEstoque("perfis")?.pessoas || {}, n = Object.keys(l).find(x => limpa(x.trim()) === limpa((e?.usuario || "").trim())); return e?.usuario && Acesso.PERFIS[l[n]] ? l[n] : "";
 }
+const perfil = e => Acesso.vendo() || (guarda.ler("acesso", null) ? Acesso.real() : "") || perfilNoEstoque(e);
 function mostra() {
-  const e = doEstoque("v1"), conhece = !!guarda.ler("acesso", null), p = Acesso.vendo() || (conhece ? Acesso.real() : "") || perfilNoEstoque(e), pend = (e?.regs || []).filter(r => !r.exp).length;
+  const e = doEstoque("v1"), p = perfil(e), pend = (e?.regs || []).filter(r => !r.exp).length;
+  if (p === "preparador") return location.replace("preparo.html"); // só tem um destino: entra direto
   const pedidos = p === "rt" ? olhaPedidos() : 0;
   const nota = { formulacao: pedidos && (pedidos > 1 ? pedidos + " dietas esperando aprovação" : "1 dieta esperando aprovação"), estoque: pend && (pend > 1 ? pend + " lançamentos não enviados" : "1 lançamento não enviado") };
   $("#apps").replaceChildren(...(Acesso.PERFIS[p]?.abre || Object.keys(APPS)).map(k => {
@@ -23,9 +25,10 @@ function mostra() {
     c.setAttribute("d", a.d); s.append(c);
     return el("a", { cls: "app", href: a.href, "data-app": k }, s, el("b", {}, a.nome), el("span", {}, DIZ[p]?.[k] || a.diz), nota[k] ? el("em", {}, nota[k]) : null);
   }));
+  $("#config").classList.toggle("hidden", p !== "rt");
   $("#perfil").textContent = p ? "Seu perfil: " + Acesso.PERFIS[p].nome : ""; Acesso.faixa();
 }
 const olhaPedidos = () => guarda.ler("lista", []).filter(d => d.pedido && !d.fora).length;
-try { sessionStorage.setItem("temInicio", "1"); } catch { /* sem isso, o Estoque só não mostra o botão de voltar */ }
-mostra(); addEventListener("pageshow", mostra); addEventListener("storage", mostra);
+mostra(); if (perfil(doEstoque("v1")) !== "preparador") try { sessionStorage.setItem("temInicio", "1"); } catch { /* sem isso, o Estoque só não mostra o botão de voltar */ }
+addEventListener("pageshow", mostra); addEventListener("storage", mostra);
 Versao.inicia();

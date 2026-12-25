@@ -196,14 +196,16 @@ const Painel = (() => {
   let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
+  const DO_LIDER = ["bancadas", "entregas", "volumosos", "feira"], abas = () => Acesso.atual() === "lider" ? ABAS.filter(x => DO_LIDER.includes(x[0])) : ABAS;
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = "geral"; noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = abas()[0][0]; noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
-    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, ABAS.map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; tela(); } }, t)));
+    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, abas().map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; tela(); } }, t)));
     janela("Painel das dietas em uso", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda.")));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     d.scrollTop = nova ? 0 : y;
