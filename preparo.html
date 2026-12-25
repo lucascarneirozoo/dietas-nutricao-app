@@ -22,7 +22,8 @@ header img{height:34px}#esq{flex:1;display:flex;flex-direction:row-reverse;align
 #bAnt,#bProx{display:none;border-radius:14px;border:2px solid var(--verde);background:#fff;color:var(--verde);font-weight:800;font-size:17px;user-select:none;-webkit-user-select:none}.ficha :is(#bAnt,#bProx){display:block;align-self:stretch}.ficha #esq{flex:none;width:258px;display:block;border-right:1px solid var(--linha);padding-right:10px}.ficha #bots{display:flex;gap:6px;margin-bottom:3px}.ficha #bAnt{flex:1;min-height:46px}.ficha #bots .btn{min-height:46px;padding:0 11px;font-size:17px}#bLista{display:none;background:var(--oliva-cl);border-color:var(--oliva)}.ficha #bLista{display:block}.ficha #bProx{min-height:68px}.ficha img{display:none}
 #bProx{width:min(250px,28vw);background:var(--verde);color:#fff;font-size:25px;line-height:1.05;padding:4px 10px}#bProx small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.15;font-weight:600;margin-top:2px}:is(#bProx,#bAnt):active{filter:brightness(1.25)}#bAnt:disabled{opacity:.35}
 .ficha #linha,.ficha #onde{font-size:13px;line-height:1.2;color:var(--tinta);letter-spacing:-.01em}.ficha #onde span{color:inherit}.ficha #conta::before{content:" · "}header:not(.ficha) #quem{display:none}
-.btn{min-height:52px;padding:0 20px;border-radius:12px;border:1px solid #A9AE9C;background:#fff;font-weight:600}.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}#bMenu{min-height:40px}
+.btn{min-height:52px;padding:0 20px;border-radius:12px;border:1px solid #A9AE9C;background:#fff;font-weight:600}.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}#bMenu,#bInicio{min-height:40px}#bInicio{margin-right:8px}.ficha #bInicio{display:none}
+#vendo{flex:none;display:flex;align-items:center;justify-content:center;gap:16px;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:1px solid var(--alerta);padding:3px 16px;font-size:16px}#vendo .btn{min-height:40px}
 #aviso{flex:none;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:2px solid var(--alerta);padding:1px 16px;font-weight:700;font-size:15px;line-height:1.3;text-align:center}#aviso:empty{display:none}
 main{flex:1;overflow:auto;padding:6px 16px}
 /* Ficha: --r altura da linha. As classes c1 a c4 são as alturas possíveis. */
@@ -69,11 +70,12 @@ dialog{border:0;border-radius:16px;padding:16px;width:min(640px,calc(100vw - 24p
 </head>
 <body>
 <header><img src="logo.png" alt="Zoo São Paulo">
-<div id="esq"><div id="bots"><button id="bAnt">Anterior</button><button class="btn" id="bLista">Lista</button><button class="btn" id="bMenu">Menu</button></div><div id="linha"><span id="onde">Fichas de preparo</span><span id="conta"></span></div></div><div id="quem"></div><button id="bProx">Próxima</button></header>
+<div id="esq"><div id="bots"><button id="bAnt">Anterior</button><button class="btn" id="bLista">Lista</button><button class="btn hidden" id="bInicio">Início</button><button class="btn" id="bMenu">Menu</button></div><div id="linha"><span id="onde">Fichas de preparo</span><span id="conta"></span></div></div><div id="quem"></div><button id="bProx">Próxima</button></header>
 <div id="aviso" role="status"></div>
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
 <script src="base.js"></script>
+<script src="acesso.js"></script>
 <script src="motor.js"></script>
 <script src="ficha.js"></script>
 <script src="msal-browser.min.js"></script>
