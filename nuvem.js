@@ -1,11 +1,11 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json".
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", as pessoas e os perfis, em "Usuarios.json" (acesso.js), os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json".
 // Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
 // Os animais internados ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
-  const PASTA = "Nutri SP/Sistema formulação SP", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
+  const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
@@ -122,7 +122,15 @@ const Nuvem = (() => {
     for (const i of prontas.filter(i => i.name !== dia).slice(COPIAS - 1)) await apaga(i);
     return true;
   }
-  const raizDe = async tok => graph(tok, `/me/drive/root:/${cam(PASTA)}`);
+  // O dono tem a pasta na própria conta. As outras pessoas abrem pelo link de compartilhamento dela, colado uma vez neste aparelho.
+  const linkPasta = () => guarda.ler("pastaLink", "");
+  const raizDe = async tok => graph(tok, linkPasta() ? `/shares/${idLink(linkPasta())}/driveItem` : `/me/drive/root:/${cam(PASTA)}`);
+  function usaLink(l) { guarda.por("pastaLink", l.trim()); return sincronizar(); }
+  // Os nomes e os perfis, sem os e-mails, para o Estoque. A pasta dele está na conta do dono.
+  async function perfisNoEstoque(tok) {
+    const p = await graph(tok, `/me/drive/root:/${cam(PASTA_ESTOQUE)}`), corpo = app.acesso.paraEstoque();
+    await graph(tok, `/drives/${p.parentReference.driveId}/items/${p.id}:/${encodeURIComponent(app.acesso.ARQ_ESTOQUE)}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo }); app.acesso.estoqueEnviado(corpo);
+  }
   async function copias() { const tok = await token(), raiz = await raizDe(tok); return (await listaCopias(tok, raiz.parentReference.driveId, raiz)).prontas.map(i => ({ id: i.id, data: i.name })); }
   async function leCopia(id) {
     const tok = await token(), drive = (await raizDe(tok)).parentReference.driveId, i = (await filhos(tok, drive, id)).find(x => x.file && x.name === "Dietas.json");
@@ -174,9 +182,14 @@ const Nuvem = (() => {
       try { tok = (await pca.acquireTokenSilent({ scopes: ESCOPOS, account: conta })).accessToken; }
       catch { conta = null; return muda("Entre de novo", true); }
       let raiz;
-      try { raiz = await graph(tok, `/me/drive/root:/${cam(PASTA)}`); }
-      catch (e) { if (e.status === 404) return muda("Pasta não encontrada nesta conta", true); throw e; }
+      try { raiz = await raizDe(tok); if (!raiz.folder) { const e = new Error("não é pasta"); e.status = 400; throw e; } }
+      catch (e) { if (e.status === 404 || linkPasta() && [400, 403].includes(e.status)) return muda("Pasta não encontrada nesta conta", true); throw e; }
       const drive = raiz.parentReference.driveId, dentro = await filhos(tok, drive, raiz.id);
+
+      app.acesso.entrou(conta, !linkPasta());
+      await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === app.acesso.ARQUIVO), app.acesso, app.acesso.ARQUIVO, "Os perfis");
+      if (!app.acesso.real()) return muda("Conta sem perfil", true); // não está na lista: não baixa nem envia nada
+      if (app.acesso.estoquePend()) try { await perfisNoEstoque(tok); } catch (e) { console.warn("perfis no Estoque", e); app.aviso("Os perfis ainda não chegaram ao Estoque. O app tenta de novo na próxima vez."); }
 
       const banco = dentro.filter(i => i.file && /^banco.*\.xls[mx]$/i.test(i.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
       if (banco && banco.cTag !== app.bancoTag()) {
@@ -233,7 +246,7 @@ const Nuvem = (() => {
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
-      if (!denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
+      if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
     } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
@@ -246,5 +259,5 @@ const Nuvem = (() => {
     do await espera(); while ((rodando || denovo || conta && !estado.erro && app.lista().some(x => x.pend)) && Date.now() < ate);
     return !!conta && !rodando && !estado.erro && !app.lista().some(x => x.pend);
   }
-  return { iniciar, entrar, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
+  return { iniciar, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
 })();

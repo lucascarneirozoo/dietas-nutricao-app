@@ -352,7 +352,7 @@ const Painel = (() => {
   }
   const OUTRO = { Frutas: ["+ Outra fruta", "Incluir outra fruta"], Legumes: ["+ Outro legume", "Incluir outro legume"], Verduras: ["+ Outra folha", "Incluir outra folha"] };
   function telaMistura(c, v) {
-    if (!v) return null; const mix = (teste || Proporcao.atual())[c], t = soma(Object.values(mix)), muda = m => { const n = { ...(teste || Proporcao.atual()), [c]: m }; teste = Proporcao.igual(n, Proporcao.atual()) && soma(Object.values(m)) === 100 ? null : n; passo = null; tela(); }, sem = n => Object.fromEntries(Object.entries(mix).filter(x => x[0] !== n));
+    if (!v) return null; const mix = (teste || Proporcao.atual())[c], t = soma(Object.values(mix)), muda = m => { if (!Acesso.aprova()) { toast("Só o responsável técnico muda a proporção, porque ela muda as dietas."); return tela(); } const n = { ...(teste || Proporcao.atual()), [c]: m }; teste = Proporcao.igual(n, Proporcao.atual()) && soma(Object.values(m)) === 100 ? null : n; passo = null; tela(); }, sem = n => Object.fromEntries(Object.entries(mix).filter(x => x[0] !== n));
     const outras = [...new Set(Object.keys(ALIM).filter(n => cat(n) === c && deFeira(n)).map(naCompra))].filter(n => n !== VAR[c] && !(n in mix)).sort(alfabeto), k = Object.keys(mix).length;
     return el("div", { cls: "pMix" }, el("h4", {}, `${VAR[c]}: ${kg(v.g)}, ${c === "Legumes" ? "divididos" : "divididas"} em`),
       el("div", {}, Object.entries(mix).map(([n, p]) => el("span", {}, el("label", {}, n, el("input", { cls: "sel", inputmode: "numeric", value: p, "aria-label": `${n}: parte de ${VAR[c].toLowerCase()}, em %`, onchange: e => muda({ ...mix, [n]: Math.min(100, Math.max(0, Math.round(lerNum(e.target.value) || 0))) }) }), "%"), k > 1 ? el("button", { cls: "x", "aria-label": `Tirar ${n}`, title: `Tirar ${n}`, onclick: () => muda(cem(sem(n))) }, "×") : null)),
@@ -398,12 +398,14 @@ const Painel = (() => {
     return [["Ponto de distribuição em branco ou fora da lista", d => Recintos.semSetor(d) || Recintos.foraDaLista(d)], ["Sem hora de preparo", d => d.ficha.refeicoes.some(o => !o.prep)], ["Sem recinto", d => Recintos.falta(d)], [MUDOU, mudou]].map(([t, f]) => ({ t, l: ds.filter(f).sort((a, b) => alfabeto(a.nome, b.nome)) }));
   }
   const MUDOU = "Mudança salva e ainda não liberada", gr = g => !g ? "–" : g < 1000 ? nf(g, g < 100 ? 2 : 0) + " g" : nf(g / 1000, 2) + " kg";
-  function abrir(d) { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); abre(salvas().find(x => x.id === d.id)); scrollTo(0, 0); }
+  function abrir(d) { if (!Acesso.formula()) return toast("O seu perfil não abre as dietas."); if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); abre(salvas().find(x => x.id === d.id)); scrollTo(0, 0); }
   function telaConferir() {
     const onde = d => el("small", {}, [d.ficha.bancada && "Bancada " + d.ficha.bancada, d.setor].filter(Boolean).join(" · "));
-    return casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")),
+    const pd = Liberacao.pedidos().sort((a, b) => a.pedido.em < b.pedido.em ? -1 : 1), vePedido = d => { if (casosDe().find(x => x.t === MUDOU).l.some(x => x.id === d.id)) { conf.ab = MUDOU; mostraMuda(d.id); } else abrir(d); };
+    const espera = pd.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Esperando aprovação"), pd.map(d => el("button", { cls: "op", onclick: () => vePedido(d) }, d.nome, el("small", {}, Liberacao.pediu(d))))) : null;
+    return [espera].concat(casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")),
       t === MUDOU && conf.feitas ? el("p", { cls: "pFeitas" }, `${plural(conf.feitas, "dieta liberada", "dietas liberadas")} agora.`) : null,
-      l.map(d => t !== MUDOU ? el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, onde(d)) : [el("button", { cls: "op pEspera", "data-id": d.id, "aria-expanded": String(conf.id === d.id), onclick: () => { conf.ab = t; mostraMuda(conf.id === d.id ? null : d.id); } }, d.nome, onde(d)), conf.id === d.id ? cartaMuda(d, l) : null])));
+      l.map(d => t !== MUDOU ? el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, onde(d)) : [el("button", { cls: "op pEspera", "data-id": d.id, "aria-expanded": String(conf.id === d.id), onclick: () => { conf.ab = t; mostraMuda(conf.id === d.id ? null : d.id); } }, d.nome, onde(d)), conf.id === d.id ? cartaMuda(d, l) : null]))));
   }
   function mostraMuda(id) { conf.id = id; conf.desde = Date.now(); tela(); if (id) $(`#dlg .pEspera[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" }); }
   function cartaMuda(d, l) {
@@ -422,8 +424,9 @@ const Painel = (() => {
       r.gramas.length ? [el("h4", {}, "Quantidade na cozinha, em cada dia servido"), el("div", { cls: "pGr" }, ["Item", "Na bancada", "Como vai ficar"].map(t => el("small", {}, t)), r.gramas.map(x => [el("span", {}, x.nome), el("span", {}, gr(x.a)), el("b", {}, gr(x.b))]))] : null,
       r.trat.length ? [el("h4", {}, "Oferta do tratador"), el("div", { cls: "pGr pGrT" }, ["Item", "Hoje", "Como vai ficar"].map(t => el("small", {}, t)), r.trat.map(x => [el("span", {}, (x.r ? x.r + ": " : "") + x.nome), el("span", {}, x.a || "–", x.da ? el("small", {}, `${x.da} por animal na dieta`) : null), el("div", {}, el("b", {}, x.b || "–"), x.db ? el("small", {}, `${x.db} por animal na dieta`) : null)])), el("p", { cls: "muted" }, r.trat.some(x => x.a !== x.b) ? "Ao liberar, avise o tratador: a mudança fica em destaque na aba Tratador por 7 dias." : "Para o tratador nada muda: a quantidade em fardos e placas é a mesma.")] : null,
       so ? el("p", {}, "A cozinha vai pesar as mesmas quantidades. A ficha só foi recalculada com as medidas atuais.") : null,
-      r.impede ? el("p", { cls: "pAlerta" }, r.impede) : Historico.campoMotivo(d.id),
-      el("div", { cls: "botoes" }, r.impede ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
+      d.pedido ? el("p", {}, el("b", {}, Liberacao.pediu(d))) : null,
+      r.impede ? el("p", { cls: "pAlerta" }, r.impede) : !Acesso.aprova() ? el("p", { cls: "muted" }, "Espera o responsável técnico liberar.") : Historico.campoMotivo(d.id),
+      el("div", { cls: "botoes" }, r.impede || !Acesso.aprova() ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
   }
 
   /* ---------- papel ---------- */
