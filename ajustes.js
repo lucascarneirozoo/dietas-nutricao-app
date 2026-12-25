@@ -41,7 +41,7 @@ const Ajustes = (() => {
       poe(n.ficha, novo); if (f.recintos) n.ficha.recintos = Recintos.daFicha(n.ficha.recintos, n.ficha.setor); // na ordem de sempre dos campos, para comparar igual
       if (n.ref) poe(n.ref, novo);
       if (escrito(n.ficha) !== escrito(f)) {
-        mexeu = true; const g = n.ficha, mudou = [f.setor !== g.setor && `Setor: ${f.setor || "em branco"} para ${g.setor || "em branco"}`, ...(f.recintos ? Recintos.diferenca(f.recintos, g.recintos, f.setor, g.setor) : [])].filter(Boolean), s = f.recintos && { ...f.rec?.s };
+        mexeu = true; const g = n.ficha, mudou = [f.setor !== g.setor && `Ponto de distribuição: ${f.setor || "em branco"} para ${g.setor || "em branco"}`, ...(f.recintos ? Recintos.diferenca(f.recintos, g.recintos, f.setor, g.setor) : [])].filter(Boolean), s = f.recintos && { ...f.rec?.s };
         if (s) f.recintos.forEach(x => s[x.n] = { em, mudou });
         if (mudou.length) g.rec = { em, mudou, ...(s && { s }), setor: 1 }; // só maiúscula ou acento em um recinto: nada a avisar
         if (mudou.length) n.historico = [...(n.historico || []), { id: Date.now().toString(36), em, por: Nuvem.quem(), mudou, direto: "setor" }];
@@ -63,7 +63,7 @@ const Ajustes = (() => {
   function tela() {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
     const op = (t, s, vai) => el("button", { cls: "op", onclick: vai }, el("b", {}, t), el("small", {}, s));
-    janela("Configurações", null, corpo(op("Setores de entrega", `${setores().length} setores. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
+    janela("Configurações", null, corpo(op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
       op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
       op("Cópia de segurança", Copia.resumo(), () => Copia.tela()),
@@ -72,8 +72,8 @@ const Ajustes = (() => {
   let mudando = null; // o setor com o nome aberto para alterar
   function telaSetores(recado) {
     const l = setores(), emUso = salvas().filter(d => !d.fora), conta = s => emUso.filter(d => usa(d, s)).length, nome = v => v.trim().replace(/\s+/g, " ");
-    const aviso = el("div", { cls: "recado", role: "status" }, recado), novoIn = el("input", { cls: "sel", "aria-label": "Nome do novo setor", placeholder: "Novo setor", autocomplete: "off", maxlength: 40 });
-    const diz = t => aviso.replaceChildren(t), vale = (v, menos) => !v ? "Escreva o nome do setor." : l.some(x => x !== menos && igual(x, v)) ? `${v} já está na lista.` : "";
+    const aviso = el("div", { cls: "recado", role: "status" }, recado), novoIn = el("input", { cls: "sel", "aria-label": "Nome do novo ponto de distribuição", placeholder: "Novo ponto de distribuição", autocomplete: "off", maxlength: 40 });
+    const diz = t => aviso.replaceChildren(t), vale = (v, menos) => !v ? "Escreva o nome do ponto de distribuição." : l.some(x => x !== menos && igual(x, v)) ? `${v} já está na lista.` : "";
     const desfaz = (t, l0) => [t + " ", el("button", { cls: "lnk", onclick: () => { if (grava(l0)) telaSetores(); } }, "Desfazer")];
     const acrescenta = e => { e.preventDefault(); const v = nome(novoIn.value), p = vale(v); if (p) return diz(p); if (grava([...l, v])) telaSetores(desfaz(`${v}: na lista.`, l)); };
     function renomeia(s, v) {
@@ -84,7 +84,7 @@ const Ajustes = (() => {
     }
     function tira(s, n, lin) {
       const vai = () => { if (grava(l.filter(x => x !== s))) telaSetores(desfaz(`${s}: fora da lista.`, l)); }; if (!n) return vai();
-      const p = pergunta([el("b", {}, `Tirar ${s} da lista?`), ` ${nDietas(n)} ${n > 1 ? "usam" : "usa"} este setor. O nome continua escrito, e o app avisa para você escolher outro.`], "Tirar", vai, () => p.replaceWith(lin)); lin.replaceWith(p); focaPergunta(p);
+      const p = pergunta([el("b", {}, `Tirar ${s} da lista?`), ` ${nDietas(n)} ${n > 1 ? "usam" : "usa"} este ponto de distribuição. O nome continua escrito, e o app avisa para você escolher outro.`], "Tirar", vai, () => p.replaceWith(lin)); lin.replaceWith(p); focaPergunta(p);
     }
     function linha(s) {
       const n = conta(s);
@@ -96,7 +96,7 @@ const Ajustes = (() => {
       return lin;
     }
     const fora = emUso.filter(Recintos.foraDaLista).length;
-    janela("Setores de entrega", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes."), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com setor fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
+    janela("Pontos de distribuição", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes."), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com ponto de distribuição fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), el("div", { cls: "chips" }, el("button", { onclick: () => { mudando = null; tela(); } }, "Voltar"))));
   }
   return { ARQUIVO, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
