@@ -391,13 +391,15 @@ function escolheNuts() {
 }
 const renomeia = d => ({ ...d, itens: d.itens.map(i => ({ ...i, alimento: nomeAtual(i.alimento) })) }); // a ficha já liberada não muda
 const salvas = () => guarda.ler("lista", []);
+// As mesmas dietas, só para olhar, sem alterar nada (leitura, no base.js). É o que a tela usa a cada clique: montar centenas de dietas toda vez deixava o app lento.
+const olhaSalvas = leitura("lista", []), olhaSalva = id => olhaSalvas().find(x => x.id === id);
 // A versão guardada do que está aberto: uma dieta ou uma dieta padrão.
-const guardadaAgora = () => D.padrao ? Padroes.acha(D.id) : salvas().find(x => x.id === D.id);
+const guardadaAgora = () => D.padrao ? Padroes.acha(D.id) : olhaSalva(D.id);
 // O que é da dieta em si, para saber se ela mudou desde a última vez que foi salva.
 const arruma = d => Manejo.marcaPadroes(Manejo.normaliza({ ...nova(), ...structuredClone(d), especie: Especies.de(d), bancada: Especies.bancada(d) }));
 const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historico, ref, alt, herdado, saiuDe, origem, ...x } = arruma(d); return JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v); };
 // Data da elaboração: a última vez em que a dieta mudou. Salvar ou liberar sem mudar nada não a altera, nem mudar só a lista de recintos.
-const elaboradaEm = () => { const a = salvas().find(x => x.id === D.id); return a && essencia(D.recintos && a.recintos ? { ...a, recintos: D.recintos, plantel: D.plantel } : a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
+const elaboradaEm = () => { const a = olhaSalva(D.id); return a && essencia(D.recintos && a.recintos ? { ...a, recintos: D.recintos, plantel: D.plantel } : a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
 // historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
 function salvar(msg, historico) {
   if (D.padrao && D.nome) return Padroes.salva();
@@ -416,9 +418,10 @@ function abre(d) { D = semGuardados(arruma(d)); cientes = new Set(); aberta = nu
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
 const Especies = {
-  de: d => d.especie || guarda.ler("especies", {}).dietas?.[d.id] || "",
-  bancada: d => d.bancada || guarda.ler("especies", {}).bancadas?.[d.id] || "",
-  todas() { const m = guarda.ler("especies", {}).dietas || {}; return [...new Set(salvas().map(d => d.especie || m[d.id]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt")); },
+  le: leitura("especies", {}),
+  de: d => d.especie || Especies.le().dietas?.[d.id] || "",
+  bancada: d => d.bancada || Especies.le().bancadas?.[d.id] || "",
+  todas() { const m = Especies.le().dietas || {}; return [...new Set(olhaSalvas().map(d => d.especie || m[d.id]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt")); },
   tag() { const e = guarda.ler("especies", {}); return e.bancadas && e.tag; }, // guardado por uma versão antiga, sem as bancadas: lê de novo
   recebe(p, tag) { if (!p?.dietas || typeof p.dietas !== "object") throw new Error("formato"); guarda.por("especies", { dietas: p.dietas, bancadas: p.bancadas || {}, tag }); pedeDesenho(); }
 };
@@ -427,7 +430,7 @@ const Especies = {
 const palavras = s => limpa(s).split(/[^a-z0-9]+/).filter(Boolean);
 function achaDietas(l, busca) {
   const p = palavras(busca); if (!p.length) return l;
-  const m = guarda.ler("especies", {}).dietas || {};
+  const m = Especies.le().dietas || {};
   return l.filter(x => { const t = palavras([x.nome, x.especie || m[x.id] || "", Recintos.nomes(x) ? (x.individual ? "" : "recinto ") + Recintos.nomes(x) : "", Recintos.setores(x).join(" ").replace(/\d+/g, "")].join(" ")); return p.every(q => t.some(w => w.startsWith(q))); }).sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
 }
 // Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
@@ -452,7 +455,7 @@ const textoTirar = x => [el("b", {}, `Tirar ${x.nome} de uso?`), x.ficha ? " Ela
 // O mesmo botão, no fim da etapa 1 da dieta aberta. Vai para fora de uso a versão salva; o que não foi salvo continua na tela.
 let tirando = null; // a dieta em que a pergunta está aberta
 function tirarDaqui() {
-  const x = salvas().find(y => y.id === D.id); if (!x || D.fora) return null;
+  const x = olhaSalva(D.id); if (!x || D.fora) return null;
   if (tirando !== D.id) return el("button", { cls: "btn uso1", "data-f": "tira", onclick: () => { tirando = D.id; desenha(); focaPergunta($("#tela .pergunta")); } }, "Tirar de uso");
   return pergunta([...textoTirar(x), sujo ? el("div", { cls: "naoSalvo" }, "As mudanças que você ainda não salvou não vão junto. Elas continuam nesta tela.") : null], "Tirar de uso",
     () => { tirando = null; poeEmUso(x, false); scrollTo(0, 0); toast(`${x.nome}: fora de uso.`); },
@@ -503,7 +506,7 @@ function verLista(busca = "") {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = salvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); Copia.faixa(); if (!DB) desenha();

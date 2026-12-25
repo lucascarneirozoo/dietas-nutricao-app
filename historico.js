@@ -14,7 +14,7 @@ const Historico = (() => {
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
   const daFicha = id => /^f.{10,}$/.test(id); // ids das dietas que vieram das fichas antigas; as criadas no app começam pela hora
-  const antigos = () => guarda.ler("antigos", {});
+  const antigos = leitura("antigos", {});
 
   // Antes da primeira mudança em uma dieta que veio das fichas, guarda como ela era.
   const comBase = d => d.ref || !daFicha(d.id) ? d : { ...d, ref: antigos().bases?.[d.id] || resume(arruma(d)) };
@@ -165,7 +165,7 @@ const Historico = (() => {
       a ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(a.em)}. `, a.texto !== r.texto ? el("details", {}, el("summary", {}, "Ver o original"), linhas(r.texto || "Sem texto")) : null) : r.rt ? el("div", { cls: "muted" }, `Alterado pelo RT em ${Ficha.data(r.rt)}.`) : null);
   }
   function cartao() {
-    const salva = salvas().find(x => x.id === D.id), d = salva || D.saiuDe && { ...D, ...leva(null, D) }, l = d ? registros(d) : [], ab = aberto === D.id, n = l.length;
+    const salva = olhaSalva(D.id), d = salva || D.saiuDe && { ...D, ...leva(null, D) }, l = d ? registros(d) : [], ab = aberto === D.id, n = l.length;
     const quem = ab ? nomesNoFiltro(d, l) : { hoje: [], foram: [] }, a = filtro.d === D.id && [...quem.hoje, ...quem.foram].includes(filtro.a) ? filtro.a : "", f = a ? deUm(l, d, a, filtro.geral) : l, vistos = todos ? f : f.slice(0, 10);
     const op = x => el("option", { value: x, selected: x === a }, x), poe = x => { filtro = { d: D.id, a, geral: filtro.geral, ...x }; todos = false; editando = null; desenha(); };
     return el("section", { cls: "card historico" }, el("div", { cls: "topo", style: "margin:0" }, el("div", { style: "flex:1" }, el("h2", {}, "Histórico de atualizações"),

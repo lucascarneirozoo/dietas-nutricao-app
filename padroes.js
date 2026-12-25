@@ -8,7 +8,7 @@
 const Padroes = (() => {
   const ARQUIVO = "Dietas-padrao.json";
   const tudo = () => ({ dietas: [], apagadas: {}, ...guarda.ler("padroes", {}) }), porNome = l => [...l].sort((a, b) => a.nome.localeCompare(b.nome, "pt", { numeric: true }));
-  const lista = () => porNome(tudo().dietas.map(renomeia)), acha = id => lista().find(x => x.id === id);
+  const lista = leitura("padroes", {}, m => porNome((m.dietas || []).map(renomeia))), acha = id => lista().find(x => x.id === id);
 
   /* ---------- pasta de dados ---------- */
   const conteudo = () => { const { dietas, apagadas } = tudo(); return JSON.stringify({ versao: 1, dietas, apagadas }, null, 1); };
@@ -161,7 +161,7 @@ const Padroes = (() => {
   function faixa() {
     if (D.padrao) return el("div", { cls: "modelo" }, el("span", {}, el("b", {}, "Dieta padrão. "), "Não vai para a bancada."), acha(D.id) ? el("button", { cls: "btn", "data-f": "usaPadrao", onclick: () => { if (!perde()) usa(acha(D.id)); } }, "Usar em uma dieta nova") : null);
     if (!D.origem || D.saiuDe && !D.saiuDe.em) return null;
-    const x = salvas().find(x => x.id === D.id);
+    const x = olhaSalva(D.id);
     if (x) return mudancas(x) ? el("div", { cls: "modelo mudou" }, el("span", {}, el("b", {}, `A dieta padrão ${acha(x.origem.id).nome} mudou. `), "Esta dieta espera o seu Ciente."), el("button", { cls: "btn", "data-f": "verPadrao", onclick: () => telaMudou(x.origem.id) }, "Ver o que mudou")) : null;
     const falta = [!D.nome && "nome", !(+D.peso > 0) && "peso", ...pendencias(D)].filter(Boolean), kcal = D.origem.kcal && !(+D.kcalFixa > 0);
     return el("div", { cls: "modelo" }, el("div", {}, el("b", {}, `Dieta padrão: ${D.origem.nome}. `), falta.length ? "Falta: " + falta.join(", ") + "." : "Dados do animal preenchidos.",

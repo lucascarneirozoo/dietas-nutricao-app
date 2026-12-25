@@ -213,10 +213,12 @@ const Nuvem = (() => {
         la[d.id] = { ...i, fora }; app.enviada(d, fora, { id: i.id, tag: i.cTag });
       }
       // 3. o que mudou lá
+      let daqui = null; // as dietas deste aparelho, pelo id. Refeita só quando alguma pode ter mudado: ler a lista inteira para cada arquivo travava a tela
       for (const [id, i] of Object.entries(la)) {
-        const d = app.lista().find(x => x.id === id);
+        const d = (daqui ||= new Map(app.lista().map(x => [x.id, x]))).get(id);
         if (d?.pend) continue;
-        if (d && d.od?.tag === i.cTag) { if (!!d.fora !== i.fora) app.situacao(id, i.fora); continue; }
+        if (d && d.od?.tag === i.cTag) { if (!!d.fora !== i.fora) { app.situacao(id, i.fora); daqui = null; } continue; }
+        daqui = null;
         try { const { versao, ...x } = await (await baixa(tok, drive, i)).json(); if (x.id !== id || !Array.isArray(x.itens)) throw new Error("formato"); app.recebida({ ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); }
         catch (e) { if (e.status) throw e; console.warn("arquivo ignorado", i.name); }
       }

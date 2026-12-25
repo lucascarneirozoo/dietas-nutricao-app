@@ -3,8 +3,8 @@
 // Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], data }. Sem o arquivo, valem os de PADRAO; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
-  const ler = () => guarda.ler("config", {}), ordem = l => [...l].sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
-  const setores = () => ordem(ler().setores || PADRAO_SETORES);
+  const ler = () => guarda.ler("config", {}), alfabeto = new Intl.Collator("pt", { numeric: true }), ordem = l => [...l].sort(alfabeto.compare);
+  const emOrdem = leitura("config", {}, c => ordem(c.setores || PADRAO_SETORES)), setores = () => [...emOrdem()];
   const igual = (a, b) => limpa((a || "").trim()) === limpa((b || "").trim());
   // O nome como está na lista, mesmo que venha com outra maiúscula ou acento. Vazio: não está na lista.
   const oficial = s => s ? setores().find(x => igual(x, s)) || "" : "";
