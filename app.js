@@ -127,7 +127,7 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
   const m = $("#tela");
-  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB);
+  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB); $("#bPainel").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.padrao ? "Dieta padrão" + (D.nome ? ": " + D.nome : "") : D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
@@ -539,7 +539,7 @@ const ponte = {
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
-$("#bLista").onclick = () => verLista(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
+$("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
 
 /* ---------- início ---------- */
 (function () {
