@@ -191,17 +191,17 @@ const Painel = (() => {
   const caixas = (g, perda, tem, cx) => cx ? teto(falta(g, perda, tem) / cx) : 0;
 
   /* ---------- tela ---------- */
-  let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0;
+  let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = "geral"; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = "geral"; noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
-    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, ABAS.map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; tela(); } }, t)));
+    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, ABAS.map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; tela(); } }, t)));
     janela("Painel das dietas em uso", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda.")));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); d.addEventListener("close", () => { d.classList.remove("painel"); delete d.dataset.aba; }, { once: true }); }
     d.scrollTop = nova ? 0 : y;
@@ -284,13 +284,17 @@ const Painel = (() => {
   function totais(ss) { return grupo(ss.flatMap(x => x.l), x => x.nome).map(([nome, v]) => ({ ...v[0], nome, dia: soma(v, x => x.dia), qd: soma(v, x => x.qd), emKg: v.some(x => x.emKg), q: soma(v, x => x.q), qs: v[0].qs?.map((_, k) => soma(v, x => x.qs[k])), g: soma(v, x => x.un ? x.g : teto(x.g / 1000) * 1000) })).sort((a, b) => b.dia - a.dia); }
   const pesoF = g => nf(g / 1000, 2) + " kg", naDieta = x => `${kg(x.dia)} por dia${saco(x.nome) ? `, saco de ${pesoF(x.un)}` : x.un && !x.emKg ? `, ${nf(x.qd, 1)} na dieta` : ""}`, linhaLeva = x => el("p", {}, el("span", {}, x.nome, el("small", {}, naDieta(x))), el("b", {}, conta(x)));
   const dataDe = t => `${DIAS[semanaDe(t)]}, ${dm(t)}`, listaE = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
+  // O pedido da semana para a fazenda (pedido.js) usa as contas desta parte.
+  const PED = { DIAS, ENTREGAS, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
   function telaVolumosos() {
+    if (noPedido) return Pedido.tela(PED);
     const { dias, folga, outros } = ler(), [vol, resto] = separa(), es = entregas(), E = es[entrega], peso = E && pasta().entregas[E.id]?.peso, ds = E?.dias.map(semanaDe), f = E ? l => porDia(l, ds, peso) : l => levar(l, dias, folga), ss = setoresDe(vol, f), rs = setoresDe(resto, f);
     const feixes = [...new Set(vol.flatMap(x => x.itens.map(i => i.nome)))].filter(n => Medidas.pesoPadrao(n) && Medidas.nome(n) === "feixe").sort(alfabeto), padrao = [...new Set(feixes.map(n => pesoF(Medidas.pesoPadrao(n))))];
     const imprime = () => { Ficha.imprime([E ? folhaEntrega(E, ss, outros ? rs : [], feixes, peso) : folhaVolumosos(ss, outros ? rs : [], dias, folga)]); if (E && !entrega) anota(E.id, { ok: 1 }); };
     const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); } tela(); };
     const quadro = (t, l) => el("section", { cls: "pVol", style: `--n:${ds.length}` }, el("h4", { cls: "pH" }, t), E.dias.map(d => el("small", {}, DIAS[semanaDe(d)].slice(0, 3))), el("small", {}, "Total"), l.flatMap(x => [el("span", {}, x.nome, el("small", {}, " " + naDieta(x))), x.qs.map(q => el("i", {}, q ? nf(q) : "")), el("b", {}, conta(x))]));
-    return [escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
+    return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Toda sexta, o pedido da semana seguinte."), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido para a fazenda")),
+      escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
       el("div", { cls: "pAcao" }, E ? el("p", {}, "Esta entrega vai aos pontos de distribuição em ", el("b", {}, listaE(E.dias.map(d => DIAS[semanaDe(d)]))), ".") : el("div", { cls: "pCampos" }, campo(["Levar para", "dias"], dias, 31, v => { poe({ dias: Math.max(1, v) }); tela(); }), campo(["Folga de", "%"], folga, 100, v => { poe({ folga: v }); tela(); })), el("button", { cls: "btn" + (E ? " pri" : ""), onclick: imprime }, E ? "Imprimir ficha de entrega" : "Imprimir")),
       E && !entrega && feixes.length ? el("div", { cls: "pMix pPesos" }, el("h4", {}, "Peso médio do feixe nesta entrega"), el("div", {}, feixes.map(n => el("label", {}, n, el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${n}: peso médio do feixe, em kg`, placeholder: nf(Medidas.pesoPadrao(n) / 1000, 1), value: peso?.[n] ? nf(peso[n] / 1000, 2) : "", onchange: e => poePeso(n, e.target.value) }), "kg"))), peso ? el("p", { cls: "pFeitas", role: "status" }, `✓ Entrega de ${dataDe(E.t)}, registrada. Para corrigir, mude o peso acima.`) : null, el("p", { cls: "muted" }, feixes.every(n => peso?.[n]) ? null : `Em branco, a conta usa ${padrao.join(" ou ")}, de Configurações. `, !peso && E.id === iso(new Date()) ? [el("button", { cls: "lnk", onclick: () => { const id = E.id; anota(id, { nao: 1 }); tela(); toast("A entrega anterior vale até a próxima.", () => { anota(id, { nao: 0 }); if ($("#dlg").open) tela(); }); } }, "Não teve entrega hoje")] : null)) : null,
       dados.semConta.length ? el("div", { cls: "aviso" }, `Não consegui calcular: ${dados.semConta.join(", ")}.`) : null,
@@ -436,5 +440,5 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();
