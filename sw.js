@@ -1,7 +1,7 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v57';
-const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'base.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'historico.js', 'impressao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
+const VERSAO = 'dietas-v59';
+const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'base.js', 'app.js', 'ficha.js', 'ficha.css', 'liberacao.js', 'historico.js', 'impressao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'pedido.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png'];
 
 // Direto do servidor: o navegador guarda os arquivos por alguns minutos, e a versão nova podia ficar com os arquivos da anterior.
 const guardaTudo = c => c.addAll(ARQUIVOS.map(f => new Request(f, { cache: 'reload' })));
