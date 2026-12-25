@@ -16,7 +16,7 @@ const Liberacao = (() => {
     const n = arruma(d), f = comDieta(n, () => { const r = calcula(); return r && Ficha.monta(r); });
     const dia = x => { const m = new Map(); x && Painel.linhas(x, d.id).forEach(l => l.itens.forEach(i => { const q = m.get(i.nome) || { g: 0, ds: new Set() }; q.g += i.g * i.dias.length; i.dias.forEach(k => q.ds.add(k)); m.set(i.nome, q); })); return new Map([...m].map(([n, q]) => [n, q.ds.size ? q.g / q.ds.size : 0])); }, a = dia(d.ficha), b = dia(f);
     const antes = d.ref ? baixosDe(arruma({ ...structuredClone(d.ref), id: d.id, racaoVista: true, volumosoVisto: true }), n.nuts) : {};
-    return { d, f, mudou: (d.ref ? Historico.compara(d.ref, n) : []).filter(t => !t.startsWith("Observações: ")), obs: [d.ficha.obs || "", f?.obs || ""].map(t => t.trim()),
+    return { d, f, mudou: (d.ref ? Historico.compara(d.ref, n) : []).filter(t => !t.startsWith("Observações: ")), obs: [d.ficha, f].map(x => x ? Ficha.observacoes({ ...x, recintos: null }).join("\n").trim() : ""),
       gramas: [...new Set([...a.keys(), ...b.keys()])].map(nome => ({ nome, a: a.get(nome) || 0, b: b.get(nome) || 0 })).filter(x => Math.abs(x.a - x.b) >= .005),
       baixos: Object.entries(baixosDe(n)).filter(x => x[1].baixo).map(([c, x]) => ({ nome: x.n.nome, p: x.p, a: antes[c]?.p })), pontos: pontosFora(n),
       impede: !f ? "Não consegui calcular esta dieta." : !n.bancada ? "Falta escolher a bancada." : d.saiuDe && !d.saiuDe.em ? "É a dieta própria de um animal que ainda está no grupo." : D.id === d.id && sujo ? "Esta dieta está aberta com mudanças não salvas." : "" };
