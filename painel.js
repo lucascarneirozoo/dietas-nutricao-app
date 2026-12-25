@@ -60,7 +60,13 @@ const Painel = (() => {
     const o = Medidas.outra(i.nome); if (!o) return ""; const f = emFeno(i.nome, g), n = g / i.un; if (!f) return pesoT(g);
     return f.g > g + .5 && [o.g, Medidas.pesoPadrao(i.nome)].includes(i.un) && Math.abs(n * 4 - Math.round(n * 4)) < .01 ? `${Ficha.conta(n, Medidas.nome(i.nome, i.un), true)} (${pesoT(g)})` : `${f.t} (${pesoT(f.g)})`;
   }
-  const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", quantoT = (i, g) => emTabela(i, g) || (i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g));
+  // Ração em sacos (Lucas): inteiros e ¼, ⅓, ½, ⅔ ou ¾, a menor quantidade que não fica abaixo de g. Se passaria mais de 10%, vale o peso: um saco inteiro no lugar de 1 kg seria ração demais.
+  const PARTES = [[0, ""], [1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"], [1, ""]];
+  function emSaco(nome, g) {
+    const S = saco(nome); if (!S) return null; const n = Math.floor(g / S), [f, t] = PARTES.find(([f]) => (n + f) * S >= g - .5), q = n + f, p = q * S; if (!(g > 0) || p > g * 1.1) return null;
+    return { g: p, t: !t ? Ficha.conta(q, "saco") : n ? `${n}\u00a0${t} ${n > 1 ? "sacos" : "saco"}` : t === "½" ? "½ saco" : `${t} de saco` };
+  }
+  const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", comSaco = (i, g) => (s => s && `${s.t} (${pesoT(s.g)})`)(emSaco(i.nome, g)), quantoT = (i, g) => emTabela(i, g) || comSaco(i, g) || (i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g));
   const emDias = (i, f) => i.ps.map(p => `${f(p.g)}${p.ds.length === 7 ? " por dia" : ", " + Manejo.rotDias(p.ds)}`).join("; "), ofertaT = i => emDias(i, g => quantoT(i, g)), naDietaT = (i, a) => emDias(i, g => pesoT(g / a));
   // O que muda para o tratador, da dieta liberada d (com ref e ficha) para a dieta n, que tem a ficha f: [{ r: recinto, se for mais de um, nome, a e b: o que oferecer no recinto, antes e agora, da e db: a parte de cada animal na dieta, novo: o recinto ou animal acabou de entrar na dieta }]. Vazio, a ou b: não oferecia ou não oferece mais. Iguais, a e b: a dieta mudou, mas a unidade oferecida é a mesma.
   // Com outro número de animais, o arredondamento do total muda um pouco a parte de cada um: menos de 3% não conta.
@@ -383,5 +389,5 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();
