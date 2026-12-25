@@ -3,7 +3,7 @@
 //   Bancadas: vasilhas, quilos e itens porcionados, por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
-// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, data }.
+// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data }.
 // Só neste computador, em "painel": { dias, folga (%), outros, entregue: { dia: "2026-12-25", l: [chave da linha] } }.
 const Painel = (() => {
   const DIAS = Ficha.NOMEDIA, hoje = () => (new Date().getDay() + 6) % 7, soma = (l, f = x => x) => l.reduce((s, x) => s + f(x), 0), kg = g => nf(g / 1000, g < 10000 ? 1 : 0) + " kg";
@@ -13,17 +13,17 @@ const Painel = (() => {
 
   /* ---------- pasta de dados ---------- */
   const ARQUIVO = "Painel.json", pasta = () => ({ entregas: {}, perda: {}, caixa: {}, em: {}, ...guarda.ler("painelPasta", {}) });
-  const conteudo = () => { const { entregas, perda, caixa, em, mistura, data } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, data }, null, 1); };
+  const conteudo = () => { const { entregas, perda, caixa, em, mistura, misturas, data } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, misturas, data }, null, 1); };
   function grava(o) { if (!guarda.por("painelPasta", { ...pasta(), ...o, pend: true })) return toast("Não consegui guardar neste navegador."); Nuvem.sincronizar(); }
-  // De cada entrega, de cada perda e de cada peso de caixa vale a anotação mais nova: duas pessoas podem preencher itens diferentes ao mesmo tempo. Da divisão das frutas, a versão alterada por último.
+  // De cada entrega, de cada perda e de cada peso de caixa vale a anotação mais nova: duas pessoas podem preencher itens diferentes ao mesmo tempo. Da divisão das frutas, dos legumes e das folhas, a versão alterada por último.
   function junta(la, tag) {
-    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.caixa, la.em].some(x => x != null && !obj(x))) throw new Error("formato");
+    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.misturas, ...Object.values(obj(la.misturas) ? la.misturas : {}), la.caixa, la.em].some(x => x != null && !obj(x))) throw new Error("formato");
     const c = pasta(), entregas = { ...la.entregas }; Object.entries(c.entregas).forEach(([d, x]) => { if (!entregas[d] || (x.em || "") > (entregas[d].em || "")) entregas[d] = x; });
-    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, data: de.data, tag };
+    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, misturas: de.misturas, data: de.data, tag };
     ["perda", "caixa"].forEach(k => [...new Set([c, la].flatMap(o => [...Object.keys(o[k] || {}), ...Object.keys(o.em || {}).filter(x => x.startsWith(k + ":")).map(x => x.slice(k.length + 1))]))].sort().forEach(i => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
-    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
+    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
     alerta(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
   function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
@@ -123,18 +123,22 @@ const Painel = (() => {
   // O que vem na compra de hortifrúti: frutas, legumes, folhas e milho verde, menos o que sai do Estoque. Cru e cozido são a mesma compra.
   const SECOS = /^(grao de bico|ervilha|feijao (branco|preto)|lentilha|soja|amendoim|amendoa|farinha|tofu)|em conserva|, (seco|seca|desidratada|tostada)/; // grãos e secos não vêm no pedido de hortifrúti
   const deFeira = n => (["Frutas", "Legumes", "Verduras"].includes(cat(n)) || /^milho verde/.test(limpa(n))) && Marcas.produto(n) === n && !SECOS.test(limpa(n));
-  const naCompra = n => /^Mix Frutas/.test(n) ? "Frutas variadas" : n.split(",")[0].trim();
+  const VAR = { Frutas: "Frutas variadas", Legumes: "Legumes variados", Verduras: "Folhas variadas" };
+  const naCompra = n => /^Mix (Frutas|Legumes|Folhas)/.test(n) && VAR[cat(n)] || nomeServido(n);
   function feira({ l, trat }, dias) {
     const m = new Map(), poeN = (i, vezes) => { if (!vezes || !deFeira(i.nome)) return; const n = naCompra(i.nome), x = m.get(n) || { n, c: /^milho/i.test(n) ? "Legumes" : cat(i.nome), g: 0 }; x.g += i.g * vezes; m.set(n, x); };
     l.forEach(x => x.itens.forEach(i => poeN(i, dias.filter(d => i.dias.includes(i.ant ? (d + 1) % 7 : d)).length))); trat.forEach(x => x.itens.forEach(i => poeN(i, dias.filter(d => i.dias.includes(d)).length)));
     return [...m.values()].sort((a, b) => b.g - a.g);
   }
-  // Frutas variadas é uma média; na compra ela vira as frutas que a compõem (Lucas: banana, mamão, maçã e goiaba), cada uma com a sua parte, em %.
-  const VAR = "Frutas variadas", mistura = () => pasta().mistura || { "Banana": 25, "Mamão": 25, "Maçã": 25, "Goiaba": 25 };
-  function divide(l, mix) {
-    const v = l.find(x => x.n === VAR), t = soma(Object.values(mix)); if (!v || !t) return l;
+  // Frutas, legumes e folhas variados são médias; na compra cada uma vira os alimentos que a compõem, com a parte de cada um, em %. Começa em partes iguais dos SERVIDOS (app.js).
+  // Mudar a divisão aqui muda só o pedido, para o dia em que falta um item: a conta das dietas segue os SERVIDOS.
+  const mistura = c => (c === "Frutas" ? pasta().mistura : pasta().misturas?.[c]) || cem(Object.fromEntries(SERVIDOS[c].map(n => [naCompra(n), 1])));
+  const poeMistura = (c, m) => ajusta(c === "Frutas" ? { mistura: m } : { misturas: { ...pasta().misturas, [c]: m } });
+  const divideTodas = l => Object.keys(VAR).reduce((r, c) => divide(r, c, mistura(c)), l);
+  function divide(l, c, mix) {
+    const v = l.find(x => x.n === VAR[c]), t = soma(Object.values(mix)); if (!v || !t) return l;
     const r = l.filter(x => x !== v).map(x => ({ ...x }));
-    Object.entries(mix).forEach(([n, p]) => { if (!p) return; let x = r.find(y => y.n === n); if (!x) r.push(x = { n, c: "Frutas", g: 0 }); x.g += x.mix = v.g * p / t; });
+    Object.entries(mix).forEach(([n, p]) => { if (!p) return; let x = r.find(y => y.n === n); if (!x) r.push(x = { n, c, g: 0 }); x.g += x.mix = v.g * p / t; x.de = VAR[c].toLowerCase(); });
     return r.sort((a, b) => b.g - a.g);
   }
   // Leva as partes a somar 100, na mesma proporção e em números inteiros.
@@ -212,22 +216,23 @@ const Painel = (() => {
 
   const CATF = [["Frutas", "Frutas"], ["Legumes", "Legumes"], ["Verduras", "Folhas e verduras"]];
   function telaFeira() {
-    const p = PEDIDOS[pedido], todas = feira(dados, p.d), mix = mistura(), l = divide(todas, mix), { perda, caixa } = pasta(), q = x => pede(x.g, perda[x.n], tem[x.n]), cx = x => caixas(x.g, perda[x.n], tem[x.n], caixa[x.n]), pedir = CATF.map(([c, t]) => ({ t, l: l.filter(x => x.c === c) })).filter(x => x.l.length);
+    const p = PEDIDOS[pedido], todas = feira(dados, p.d), l = divideTodas(todas), { perda, caixa } = pasta(), q = x => pede(x.g, perda[x.n], tem[x.n]), cx = x => caixas(x.g, perda[x.n], tem[x.n], caixa[x.n]), pedir = CATF.map(([c, t]) => ({ t, l: l.filter(x => x.c === c) })).filter(x => x.l.length);
     const texto = () => `Hortifrúti, pedido de ${p.t.toLowerCase()}\n` + pedir.map(c => `\n${c.t}\n` + c.l.filter(q).map(x => `${x.n}: ${nf(q(x), 1)} kg${cx(x) ? ` ou ${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""}`).join("\n")).join("\n");
     const copia = async e => { try { await navigator.clipboard.writeText(texto()); e.target.textContent = "Copiado"; } catch { e.target.textContent = "Não consegui copiar"; } };
     const cp = (x, k, v, vai, vazio = "0") => el("input", { cls: "sel", inputmode: "decimal", "aria-label": `${x.n}: ${k}`, value: v ? nf(v, 1) : "", placeholder: vazio, onchange: e => { vai(Math.max(0, lerNum(e.target.value))); setTimeout(refaz); } });
     // O campo seguinte continua escolhido depois de a conta ser refeita.
     const refaz = () => { const a = document.activeElement?.closest?.(".pFeira") && document.activeElement.getAttribute("aria-label"); if (aba !== "feira" || !$("#dlg").open) return; tela(); if (a) { const c = $(`#dlg .pFeira [aria-label="${CSS.escape(a)}"]`); c?.focus({ preventScroll: true }); c?.select(); } };
     return [escolhe("Pedido", PEDIDOS.map(x => "Pedido de " + x.t.toLowerCase()), pedido, k => { pedido = k; tem = {}; tela(); }), el("div", { cls: "pAcao" }, el("p", {}, `O pedido de ${p.t.toLowerCase()} ${p.s}. `, el("b", {}, `Total: ${nf(soma(l, q))} kg.`)), el("button", { cls: "btn", onclick: copia }, "Copiar lista"), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaFeira(p, pedir, q, cx, caixa)]) }, "Imprimir")),
-      telaMistura(todas.find(x => x.n === VAR), mix), el("div", { cls: "pFeira" }, ["Item", "Vai usar", "Perda %", "Já tenho kg", "Caixa kg", "Pedir em kg", "Pedir em caixas"].map(t => el("small", {}, t)), pedir.flatMap(c => [el("h4", {}, c.t), ...c.l.flatMap(x => [el("span", {}, x.n, x.mix ? el("small", {}, ` ${kg(x.mix)} de frutas variadas`) : null), el("span", { cls: "g1" }, kg(x.g)), cp(x, "perda, em %", perda[x.n], v => poeItem("perda", x.n, Math.min(90, v))), cp(x, "já tenho, em kg", tem[x.n], v => { tem[x.n] = v; }), cp(x, "peso da caixa, em kg", caixa[x.n], v => poeItem("caixa", x.n, v), "–"), el("b", {}, nf(q(x), 1) + " kg"), el("b", {}, cx(x) ? plural(cx(x), "caixa", "caixas") : "–", cx(x) ? el("small", {}, nf(cx(x) * caixa[x.n], 1) + " kg") : null)])])),
-      el("p", { cls: "muted" }, "Perda é casca, talo e miolo. A perda e o peso da caixa ficam guardados no sistema para os próximos pedidos e podem ser corrigidos a qualquer momento. Legumes e folhas variados: você escolhe quais, na soma do peso.")];
+      CATF.map(([c]) => telaMistura(c, todas.find(x => x.n === VAR[c]))), el("div", { cls: "pFeira" }, ["Item", "Vai usar", "Perda %", "Já tenho kg", "Caixa kg", "Pedir em kg", "Pedir em caixas"].map(t => el("small", {}, t)), pedir.flatMap(c => [el("h4", {}, c.t), ...c.l.flatMap(x => [el("span", {}, x.n, x.mix ? el("small", {}, ` ${kg(x.mix)} de ${x.de}`) : null), el("span", { cls: "g1" }, kg(x.g)), cp(x, "perda, em %", perda[x.n], v => poeItem("perda", x.n, Math.min(90, v))), cp(x, "já tenho, em kg", tem[x.n], v => { tem[x.n] = v; }), cp(x, "peso da caixa, em kg", caixa[x.n], v => poeItem("caixa", x.n, v), "–"), el("b", {}, nf(q(x), 1) + " kg"), el("b", {}, cx(x) ? plural(cx(x), "caixa", "caixas") : "–", cx(x) ? el("small", {}, nf(cx(x) * caixa[x.n], 1) + " kg") : null)])])),
+      el("p", { cls: "muted" }, "Perda é casca, talo e miolo. A perda e o peso da caixa ficam guardados no sistema para os próximos pedidos e podem ser corrigidos a qualquer momento. Mudar a divisão dos variados muda só o pedido, não as dietas.")];
   }
-  function telaMistura(v, mix) {
-    if (!v) return null; const t = soma(Object.values(mix)), muda = m => { ajusta({ mistura: m }); tela(); }, sem = n => Object.fromEntries(Object.entries(mix).filter(x => x[0] !== n));
-    const outras = [...new Set(Object.keys(ALIM).filter(n => cat(n) === "Frutas" && deFeira(n)).map(naCompra))].filter(n => n !== VAR && !(n in mix)).sort(alfabeto), k = Object.keys(mix).length;
-    return el("div", { cls: "pMix" }, el("h4", {}, `Frutas variadas: ${kg(v.g)}, divididas em`),
-      el("div", {}, Object.entries(mix).map(([n, p]) => el("span", {}, el("label", {}, n, el("input", { cls: "sel", inputmode: "numeric", value: p, "aria-label": `${n}: parte das frutas variadas, em %`, onchange: e => muda({ ...mix, [n]: Math.min(100, Math.max(0, Math.round(lerNum(e.target.value) || 0))) }) }), "%"), el("button", { cls: "x", "aria-label": `Tirar ${n}`, title: `Tirar ${n}`, onclick: () => muda(k > 1 ? cem(sem(n)) : {}) }, "×"))),
-        el("select", { cls: "sel", "aria-label": "Incluir outra fruta", onchange: e => { if (e.target.value) muda(cem({ ...mix, [e.target.value]: k ? (t || 100) / k : 100 })); } }, el("option", { value: "" }, "+ Outra fruta"), outras.map(n => el("option", { value: n }, n)))),
+  const OUTRO = { Frutas: ["+ Outra fruta", "Incluir outra fruta"], Legumes: ["+ Outro legume", "Incluir outro legume"], Verduras: ["+ Outra folha", "Incluir outra folha"] };
+  function telaMistura(c, v) {
+    if (!v) return null; const mix = mistura(c), t = soma(Object.values(mix)), muda = m => { poeMistura(c, m); tela(); }, sem = n => Object.fromEntries(Object.entries(mix).filter(x => x[0] !== n));
+    const outras = [...new Set(Object.keys(ALIM).filter(n => cat(n) === c && deFeira(n)).map(naCompra))].filter(n => n !== VAR[c] && !(n in mix)).sort(alfabeto), k = Object.keys(mix).length;
+    return el("div", { cls: "pMix" }, el("h4", {}, `${VAR[c]}: ${kg(v.g)}, ${c === "Legumes" ? "divididos" : "divididas"} em`),
+      el("div", {}, Object.entries(mix).map(([n, p]) => el("span", {}, el("label", {}, n, el("input", { cls: "sel", inputmode: "numeric", value: p, "aria-label": `${n}: parte de ${VAR[c].toLowerCase()}, em %`, onchange: e => muda({ ...mix, [n]: Math.min(100, Math.max(0, Math.round(lerNum(e.target.value) || 0))) }) }), "%"), el("button", { cls: "x", "aria-label": `Tirar ${n}`, title: `Tirar ${n}`, onclick: () => muda(k > 1 ? cem(sem(n)) : {}) }, "×"))),
+        el("select", { cls: "sel", "aria-label": OUTRO[c][1], onchange: e => { if (e.target.value) muda(cem({ ...mix, [e.target.value]: k ? (t || 100) / k : 100 })); } }, el("option", { value: "" }, OUTRO[c][0]), outras.map(n => el("option", { value: n }, n)))),
       k && t !== 100 ? el("p", { cls: "pAlerta" }, `As partes somam ${t}%. `, el("button", { cls: "btn", onclick: () => muda(cem(mix)) }, "Ajustar para 100%")) : null);
   }
 
