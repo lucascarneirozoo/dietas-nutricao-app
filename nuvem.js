@@ -1,6 +1,6 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json".
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json".
 // Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
 // Os animais internados ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
@@ -226,7 +226,7 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
-      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
+      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
       app.internados.refaz();
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura

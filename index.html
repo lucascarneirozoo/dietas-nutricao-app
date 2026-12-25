@@ -9,6 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="ficha.css">
+<link rel="stylesheet" href="painel.css">
 <style>
 :root{--verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--erro:#B3261E;--ambar:#8A5A00;--ambar-cl:#FFF0C2;--alerta:#E39A00;--alerta-t:#4A3000}
 *{box-sizing:border-box;min-width:0}
@@ -187,7 +188,7 @@ label.c>:is(select,input).falta{border:2px solid var(--alerta);background:var(--
 </head>
 <body>
 <header><img src="logo.png" alt="Zoo São Paulo"><div class="tit">Dietas<br><small class="muted" id="sub">Formulação</small></div>
-<button class="btn hidden" id="bNuvem">Entrar</button><button class="btn hidden" id="bAjustes" aria-label="Configurações" title="Configurações"><i>⚙&#xFE0E;</i><span> Configurações</span></button><button class="btn" id="bLista">Minhas dietas</button><button class="btn pri" id="bSalvar">Salvar</button></header>
+<button class="btn hidden" id="bNuvem">Entrar</button><button class="btn hidden" id="bAjustes" aria-label="Configurações" title="Configurações"><i>⚙&#xFE0E;</i><span> Configurações</span></button><button class="btn hidden" id="bPainel">Painel</button><button class="btn" id="bLista">Minhas dietas</button><button class="btn pri" id="bSalvar">Salvar</button></header>
 <div id="sumico" class="hidden"></div>
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
@@ -211,6 +212,7 @@ label.c>:is(select,input).falta{border:2px solid var(--alerta);background:var(--
 <script src="historico.js"></script>
 <script src="padroes.js"></script>
 <script src="copia.js"></script>
+<script src="painel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

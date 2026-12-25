@@ -127,7 +127,7 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
   const m = $("#tela");
-  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB);
+  $("#bSalvar").classList.toggle("hidden", !DB); $("#bLista").classList.toggle("hidden", !DB); $("#bAjustes").classList.toggle("hidden", !DB); $("#bPainel").classList.toggle("hidden", !DB);
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   Manejo.marcaPadroes(D); // o rascunho e a dieta nova não passam por arruma
   m.className = "duas"; $("#sub").textContent = (D.padrao ? "Dieta padrão" + (D.nome ? ": " + D.nome : "") : D.nome || "Nova formulação") + (sujo ? " · não salva" : ""); $("#sub").classList.toggle("sujo", sujo);
@@ -508,7 +508,7 @@ function verLista(busca = "") {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Painel.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); Copia.faixa(); if (!DB) desenha();
@@ -529,7 +529,7 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes,
-  marcas: Marcas, ajustes: Ajustes, medidas: Medidas, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
+  marcas: Marcas, ajustes: Ajustes, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     const l = salvas(), novas = l.map(d => Liberacao.poeTratador(d, true) || d), n = novas.filter((d, k) => d !== l[k]).length; if (!n || !guarda.por("lista", novas)) return;
@@ -539,7 +539,7 @@ const ponte = {
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
-$("#bLista").onclick = () => verLista(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
+$("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
 
 /* ---------- início ---------- */
 (function () {
