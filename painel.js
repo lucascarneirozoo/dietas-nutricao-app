@@ -80,14 +80,16 @@ const Painel = (() => {
       return da === db || perto ? [] : [{ ...(y.f.recintos && { r: y.r }), nome, a, b, da, db, ...(!x && A.length && { novo: 1 }) }];
     }));
   }
+  // As fichas que estão nas bancadas, como as fichas de preparo as leem da pasta: [{ d: dieta, f }], com o desconto dos internados, e as dos internados, sem d.
+  function naBancada() {
+    const vet = guarda.ler("internados", {});
+    return [...salvas().flatMap(d => { if (d.fora || !d.ficha) return []; const s = vet.subs?.[d.id], f = s && s.b === Ficha.versao(d.ficha) ? s.ficha : d.ficha; return f ? [{ d, f }] : []; }), ...(vet.fichas || []).map(f => ({ f }))];
+  }
   function reune() {
-    const vet = guarda.ler("internados", {}), l = [], trat = [], semConta = [], usadas = [];
-    for (const d of salvas()) {
-      if (d.fora || !d.ficha) continue;
-      const s = vet.subs?.[d.id], f = s && s.b === Ficha.versao(d.ficha) ? s.ficha : d.ficha; if (!f) continue;
-      usadas.push({ d, f }); l.push(...linhas(f, d.id)); try { trat.push(...doTratador(d, f)); } catch (e) { console.warn("painel", d.nome, e); semConta.push(d.nome); }
+    const l = [], trat = [], semConta = [], usadas = naBancada();
+    for (const { d, f } of usadas) {
+      l.push(...linhas(f, d ? d.id : "vet" + f.de)); if (d) try { trat.push(...doTratador(d, f)); } catch (e) { console.warn("painel", d.nome, e); semConta.push(d.nome); }
     }
-    (vet.fichas || []).forEach(f => { usadas.push({ f }); l.push(...linhas(f, "vet" + f.de)); });
     return { l, trat, usadas, semConta };
   }
   const serveEm = (x, d) => x.itens.filter(i => i.dias.includes(d));
@@ -203,7 +205,7 @@ const Painel = (() => {
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
     const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, ABAS.map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; tela(); } }, t)));
     janela("Painel das dietas em uso", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda.")));
-    d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); d.addEventListener("close", () => { d.classList.remove("painel"); delete d.dataset.aba; }, { once: true }); }
+    d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     d.scrollTop = nova ? 0 : y;
   }
 
@@ -257,7 +259,8 @@ const Painel = (() => {
   function telaBancadas() {
     const l = porBancada(dados.l, dia), horas = [...new Set(l.flatMap(x => Object.keys(x.hora)))].sort((a, b) => a.localeCompare(b)), maior = Math.max(1, ...l.flatMap(x => [...Object.values(x.hora), x.adianta]));
     const cel = (x, n) => el("div", { cls: "pCel" + (n && n === Math.max(...Object.values(x.hora)) ? " pico" : "") }, n ? [el("i", { style: `width:${n / maior * 100}%` }), el("span", {}, nf(n))] : null);
-    return [semana(), el("div", { cls: "pNum" }, numero(nf(soma(l, x => x.vas)), "vasilhas preparadas"), numero(kg(soma(l, x => x.g)), "de alimento na cozinha"), numero(nf(dados.usadas.length), "dietas em uso"), numero(nf(soma(dados.usadas, x => x.f.animais)), "animais")),
+    return [semana(), el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Folha do dia, fichas da pasta ou só o que mudou, para uma bancada ou para todas."), el("button", { cls: "btn pri", onclick: Impressao.abre }, "Imprimir fichas")),
+      el("div", { cls: "pNum" }, numero(nf(soma(l, x => x.vas)), "vasilhas preparadas"), numero(kg(soma(l, x => x.g)), "de alimento na cozinha"), numero(nf(dados.usadas.length), "dietas em uso"), numero(nf(soma(dados.usadas, x => x.f.animais)), "animais")),
       el("h3", {}, "O trabalho de cada bancada"),
       el("div", { cls: "pTab", style: `--n:${l.length}` }, el("div"), l.map(x => el("b", {}, x.b)),
         [["Vasilhas", x => nf(x.vas)], ["Alimento", x => kg(x.g)], ["Ração, dentro do total", x => kg(x.racao), 1], ["Pesagens previstas", x => nf(x.itens)], ["Dietas", x => nf(x.dietas)]].flatMap(([t, f, sub]) => [el("div", { cls: "pRot" }, t), l.map(x => el("div", { cls: sub ? "pRot" : "pVal" }, f(x)))]),
@@ -445,5 +448,12 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
+  // Imprimir, na aba Bancadas: as mesmas opções e o mesmo registro das fichas de preparo.
+  Impressao.liga({
+    fichas: () => naBancada().map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })),
+    bancadas: () => [...new Set([...BANCADAS, ...naBancada().map(x => x.f.bancada)])].filter(Boolean),
+    situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
+    atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
+  });
   return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();

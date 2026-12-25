@@ -21,6 +21,8 @@ const leitura = (k, p, f = x => x) => {
 // Alimentos que mudaram de nome (é o mesmo produto). O Banco, as dietas e as marcas que ainda trazem o nome antigo são lidos com o novo.
 const RENOMEADOS = { "Mazuri® Girafa": "Mazuri Wild Herbivore" };
 const nomeAtual = a => RENOMEADOS[a] || a;
+const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const nDia = d => (d.getDay() + 6) % 7; // 0: segunda
 const limpa = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // Versão nova do app: é guardada enquanto esta tela segue aberta, e o aviso aparece quando ela está pronta. Nada muda até tocar em Atualizar.
 const Versao = {
