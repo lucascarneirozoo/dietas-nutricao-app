@@ -5,7 +5,7 @@
 const Perfis = (() => {
   const classe = r => (r || "").split(/[ ,]/)[0]; // Ave, Mamífero ou Réptil
   const cats = d => [...new Set(d.itens.filter(i => i.inc > 0).map(i => ALIM[i.alimento]?.["Grupo alimentar"]).filter(Boolean))];
-  const fichas = () => [...guarda.ler("perfis", { fichas: [] }).fichas, ...salvas().filter(d => d.id !== D.id && d.recom).map(d => ({ r: d.recom, m: d.modelo, c: cats(d) })).filter(f => f.c.length)];
+  const ler = leitura("perfis", { fichas: [] }), fichas = () => [...ler().fichas, ...olhaSalvas().filter(d => d.id !== D.id && d.recom).map(d => ({ r: d.recom, m: d.modelo, c: cats(d) })).filter(f => f.c.length)];
   const comuns = (l, parte) => { const n = {}; l.forEach(f => f.c.forEach(c => n[c] = (n[c] || 0) + 1)); return Object.keys(n).filter(c => n[c] / l.length >= parte); };
   // Conjunto de categorias, ou null quando ainda não há como sugerir.
   function sugeridas() {

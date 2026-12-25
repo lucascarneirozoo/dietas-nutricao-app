@@ -5,8 +5,8 @@
 // rende: kg na dieta para cada kg do Estoque. peso: kg de uma unidade do Estoque. falta: marca usada hoje que ainda não está no Banco.
 const Marcas = (() => {
   const VAZIO = { produtos: {} };
-  const tudo = () => { const m = guarda.ler("marcas", VAZIO); Object.values(m.produtos).forEach(p => { p.marcas = p.marcas.map(nomeAtual); p.uso = nomeAtual(p.uso); }); return m; };
-  const ligados = () => Object.entries(tudo().produtos).filter(([, p]) => p.marcas.length).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+  const nomeia = m => { Object.values(m.produtos).forEach(p => { p.marcas = p.marcas.map(nomeAtual); p.uso = nomeAtual(p.uso); }); return m; }, tudo = () => nomeia(guarda.ler("marcas", VAZIO));
+  const ligados = leitura("marcas", VAZIO, m => Object.entries(nomeia(m).produtos).filter(([, p]) => p.marcas.length).sort((a, b) => a[1].nome.localeCompare(b[1].nome))); // só para olhar
   const doAlimento = a => ligados().find(([, p]) => p.marcas.includes(a))?.[1];
   function grava(cod, muda) {
     const m = tudo(), p = m.produtos[cod] || { nome: cod, marcas: [], uso: null, trocas: [] };

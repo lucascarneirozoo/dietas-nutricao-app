@@ -19,7 +19,7 @@ const Medidas = (() => {
     pesos: { "Capim elefante roxo": 10000, "Feijão Guandú, ramos": 10000, "Hibiscus, ramos": 10000, "Alfafa, Fresca": 5000, "Alfafa, feno": 20000, "Tifton, feno": 15000, "Codorna inteira, 6 semanas": 120, "Pintainho, presa completa": 40, "Ovo de codorna, inteiro": 15, "Sardinha": 120, "Pimenta vermelha": 10 },
     suplemento: [2, .5]
   };
-  const ler = () => guarda.ler("medidas", {}), tudo = () => { const c = ler(); return { presas: c.presas || PADRAO.presas, pesos: c.pesos || PADRAO.pesos, suplemento: c.suplemento || PADRAO.suplemento, nomes: c.nomes || {}, medidas: c.medidas || {} }; };
+  const ler = () => guarda.ler("medidas", {}), le = leitura("medidas", {}), tudo = () => { const c = le(); return { presas: c.presas || PADRAO.presas, pesos: c.pesos || PADRAO.pesos, suplemento: c.suplemento || PADRAO.suplemento, nomes: c.nomes || {}, medidas: c.medidas || {} }; };
   const suplemento = () => [...tudo().suplemento].sort((a, b) => b - a), pesoPadrao = a => tudo().pesos[a] || 0;
   // Como se chama uma unidade: fardo para fenos, feixe para os outros volumosos, medida para suplementos e unidade para o resto, se Configurações não disser outro nome.
   const comum = a => { const g = ALIM[a]?.["Grupo alimentar"]; return g === "Suplementos" ? "medida" : g !== "Volumosos" || /silagem|moida/.test(limpa(a)) ? "unidade" : /feno/.test(limpa(a)) ? "fardo" : "feixe"; };

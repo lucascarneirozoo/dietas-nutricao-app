@@ -474,12 +474,15 @@ const Manejo = (() => {
         TODOS.map(d => [el("span", { cls: "dd" }, DIAS[d]), el("div", { cls: "trilho" }, el("div", { cls: "itens" }, barra(d)), el("div", { cls: "faixa" }, faixa(d))), el("b", { cls: "totDia" }, nf(total[d]) + "%"), tem ? el("span", { cls: "sepDia" + (muito && passa(sep[d]) ? " muito" : "") }, pc(sep[d])) : null])),
       el("div", { cls: "legenda" }, cats.map(({ c, l }) => el("div", { cls: "legCat" }, el("b", ligaCat(c), c.nome), l.map(o => el("span", { cls: "leg", ...liga(o) }, el("i", { style: tinta(o.cor) }), o.inteiro))))));
     // Mostra o nome e o valor só onde cabem inteiros.
-    new ResizeObserver(() => cx.querySelectorAll(".pedaco").forEach(p => { const cabe = () => p.firstChild.offsetWidth <= p.clientWidth; p.classList.remove("so", "mini", "nada"); for (const c of ["so", "mini", "nada"]) if (!cabe()) p.classList.add(c);
+    // Primeiro muda todos os pedaços, depois mede todos: alternar um a um faria o navegador refazer a página a cada pedaço.
+    new ResizeObserver(() => {
+      const ps = [...cx.querySelectorAll(".pedaco")], aperta = p => p.firstChild.offsetWidth > p.clientWidth; ps.forEach(p => p.classList.remove("so", "mini", "nada"));
+      let l = ps.filter(aperta); for (const c of ["so", "mini", "nada"]) { l.forEach(p => p.classList.add(c)); l = l.filter(aperta); }
       // O texto sai de baixo da linha dos 100%, quando há espaço no pedaço.
-      const cem = cx.querySelector(".marca100").getBoundingClientRect(), x = cem.left + cem.width * x100 / 100, cruza = () => { const q = p.firstChild.getBoundingClientRect(); return q.left - 2 < x && q.right + 2 > x; };
-      const desvia = () => ["", "flex-start", "flex-end"].some(lado => { p.style.justifyContent = lado; return !cruza(); });
-      if (!desvia()) { p.classList.add("so"); if (!desvia()) p.style.justifyContent = ""; }
-    })).observe(cx);
+      const cem = cx.querySelector(".marca100").getBoundingClientRect(), x = cem.left + cem.width * x100 / 100, cruza = p => { const q = p.firstChild.getBoundingClientRect(); return q.left - 2 < x && q.right + 2 > x; };
+      const desvia = l => ["", "flex-start", "flex-end"].reduce((r, lado) => { r.forEach(p => p.style.justifyContent = lado); return r.filter(cruza); }, l); // devolve os que continuam embaixo da linha
+      const ficam = desvia(ps); ficam.forEach(p => p.classList.add("so")); desvia(ficam).forEach(p => p.style.justifyContent = "");
+    }).observe(cx);
     return cx;
   }
   // Itens da mesma categoria: a cor dela e tons cada vez mais distantes, um mais escuro e um mais claro por vez. A letra é a que contrasta mais.
