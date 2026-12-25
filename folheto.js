@@ -1,14 +1,14 @@
 "use strict";
 // A imagem de um pedido, para o WhatsApp, com os botões de copiar, salvar e enviar. Usada no pedido de capins (pedido.js) e no de hortifrúti (pedido-feira.js).
 // O app não envia nada sozinho: a pessoa cola a imagem na conversa ou escolhe a conversa no celular.
-// modelo: { titulo, sub, blocos: [{ t, uso, vazio: o que dizer sem itens, l: [{ nome, nota, q, sub, cx: [caixas, peso da caixa] }] }], total: { t, l: [[nome, quantidade]] }, obs, pe, baixa: linhas mais baixas, para listas compridas }. Se algum item tem cx, as caixas ganham uma coluna, e a quantidade fica ao lado.
+// modelo: { titulo, sub, blocos: [{ t, uso, vazio: o que dizer sem itens, l: [{ nome, nota, q, sub }] }], total: { t, l: [[nome, quantidade]] }, obs, pe, baixa: linhas mais baixas, para listas compridas }.
 const Folheto = (() => {
   const LARG = 1080, M = 56, VERDE = "#30582F", OLIVA = "#767E45", CLARO = "#EEF0E1", CINZA = "#55604F", ESCURO = "#1E2A1D";
   function desenha(cv, m) {
     const c = cv.getContext("2d"), F = (t, n = 400) => { c.font = `${n} ${t}px "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif`; };
     const quebra = (t, w) => t.split("\n").flatMap(par => { const r = [""]; par.split(/\s+/).forEach(s => { const v = r.at(-1) ? r.at(-1) + " " + s : s; if (c.measureText(v).width > w && r.at(-1)) r.push(s); else r[r.length - 1] = v; }); return r; });
     // Na lista comprida, só a linha com nota precisa da altura toda.
-    const temCx = m.blocos.some(b => b.l.some(x => x.cx)), dirQ = LARG - M - 28 - (temCx ? 270 : 0), alta = x => !m.baixa || x.nota || x.sub, alto = x => alta(x) ? 104 : x.cx ? 88 : 66;
+    const alta = x => !m.baixa || x.nota, alto = x => alta(x) ? 104 : x.sub ? 88 : 66;
     // Duas passadas: a primeira só mede a altura.
     const passa = pinta => {
       let y = 0; const caixa = (x, y, w, h, cor, r = 0) => { if (!pinta) return; c.fillStyle = cor; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }, diz = (t, x, y, cor, al = "left") => { if (!pinta) return; c.fillStyle = cor; c.textAlign = al; c.fillText(t, x, y); };
@@ -19,10 +19,10 @@ const Folheto = (() => {
         F(38, 800); diz(b.t, M + 28, y + 53, "#fff"); if (b.uso) { F(27); diz(b.uso, LARG - M - 28, y + 51, "#fff", "right"); } y += 80;
         if (!b.l.length) { F(32, 600); diz(b.vazio, M + 28, y + 49, CINZA); y += 76; }
         b.l.forEach((x, k) => {
-          if (k) caixa(M + 28, y, LARG - 2 * M - 56, 2, "#C9CEBB"); F(36, 600); const tt = quebra(x.nome, temCx ? 420 : 560), a = alta(x), meio = y + alto(x) / 2;
-          tt.slice(0, x.nota || !a ? 1 : 2).forEach((t, n, v) => diz(t, M + 28, y + (x.nota ? 48 : !a ? alto(x) / 2 + 13 : v.length > 1 ? 46 + n * 38 : 64), ESCURO));
-          if (x.nota) { F(26, 600); const v = quebra(x.nota, temCx ? 660 : 600); diz(v[0] + (v.length > 1 ? "…" : ""), M + 28, y + 86, OLIVA); }
-          F(m.baixa ? 40 : 46, 800); diz(x.q, dirQ, y + (a ? m.baixa ? 48 : 54 : alto(x) / 2 + 14), VERDE, "right"); if (x.cx) { F(40, 800); diz(x.cx[0], LARG - M - 28, meio + 2, VERDE, "right"); F(25); diz(x.cx[1], LARG - M - 28, meio + 32, CINZA, "right"); } else if (temCx) { F(30); diz("–", LARG - M - 28, meio + 11, CINZA, "right"); } if (x.sub) { F(27); diz(x.sub, dirQ, y + 88, CINZA, "right"); } y += alto(x);
+          if (k) caixa(M + 28, y, LARG - 2 * M - 56, 2, "#C9CEBB"); F(36, 600); const tt = quebra(x.nome, 560), a = alta(x), meio = alto(x) / 2;
+          tt.slice(0, x.nota || !a ? 1 : 2).forEach((t, n, v) => diz(t, M + 28, y + (x.nota ? 48 : !a ? meio + 13 : v.length > 1 ? 46 + n * 38 : 64), ESCURO));
+          if (x.nota) { F(26, 600); const v = quebra(x.nota, 600); diz(v[0] + (v.length > 1 ? "…" : ""), M + 28, y + 86, OLIVA); }
+          F(m.baixa ? 40 : 46, 800); diz(x.q, LARG - M - 28, y + (!m.baixa ? 54 : x.sub ? meio + 2 : meio + 14), VERDE, "right"); if (x.sub) { F(27); diz(x.sub, LARG - M - 28, y + (m.baixa ? meio + 34 : 88), CINZA, "right"); } y += alto(x);
         });
         y += 22;
       });
