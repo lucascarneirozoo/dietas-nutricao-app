@@ -376,7 +376,7 @@ function resultado(r, pontos) {
   return [cab, el("div", { cls: "ener" },
       el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 || D.recintos ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(rb && Manejo.media(rb.porAnimal), pesoDia)), planejado(Manejo.media(plano.porAnimal), pesoDia)),
       el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), antes(rb && nf(rb.energia * 100) + "%", nf(at) + "%")), planejado(nf(plano.energia * 100) + "%", nf(at) + "%")),
-      at < 99.5 ? !jaViu("energia falta") && el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : at > 110 ? !jaViu("energia passa") && el("span", { cls: "selo" }, "Passa", el("br"), `${nf(at - 100)}% da`, el("br"), "necessidade", el("br"), bCiente("energia passa")) : null,
+      at < 99.5 && !jaViu("energia falta") ? el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : null, // o excesso não tem caixa: a cor do número já diz (Lucas)
       el("span", { cls: "muted resto" }, [an > 1 && `${Manejo.media(real.porAnimal * an)} para os ${an}`, `${nf(real.kcal)} de ${nf(real.kcal / real.energia)} kcal`, `Matéria seca: ${nf(real.ms / (+D.peso * 1000) * 100, 2)}% do peso`].filter(Boolean).join(" · "))),
     quadroAjustes({ plano, real }),
     el("div", { cls: "nuts" + (col ? " comAntes" : "") },
