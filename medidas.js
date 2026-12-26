@@ -32,8 +32,10 @@ const Medidas = (() => {
   const comum = a => { const g = ALIM[a]?.["Grupo alimentar"]; return g === "Suplementos" ? "medida" : g !== "Volumosos" || /silagem|moida/.test(limpa(a)) ? "unidade" : /feno/.test(limpa(a)) ? "fardo" : "feixe"; };
   // A unidade menor e se o peso g é dela: o mais perto dos dois, em proporção, porque a dieta guardada pode ter um peso antigo.
   const outra = a => tudo().outras[a], ehOutra = (a, g) => { const o = outra(a); return !!o && g > 0 && g * g < o.g * (pesoPadrao(a) || o.g * 4); };
-  // Em quantas partes uma unidade pode ser dividida: a medida de suplemento e o fardo, em quatro; a placa vai inteira; o resto, ao meio.
-  const divide = (a, g) => ALIM[a]?.["Grupo alimentar"] === "Suplementos" ? 4 : !outra(a) ? 2 : ehOutra(a, g) ? 1 : 4;
+  // Lucas (26/12/2026): rato, camundongo e pintinho são sempre em unidade, nunca em gramas nem pela metade; rato e camundongo, com o código do tamanho.
+  const soInteira = a => /^(ratos?|camundongos?|pintainhos?|pintinhos?)\b/.test(limpa(a || "")) && !/cozid|figado|rim/.test(limpa(a));
+  // Em quantas partes uma unidade pode ser dividida: a medida de suplemento e o fardo, em quatro; a placa e o pintinho vão inteiros; o resto, ao meio.
+  const divide = (a, g) => ALIM[a]?.["Grupo alimentar"] === "Suplementos" ? 4 : soInteira(a) ? 1 : !outra(a) ? 2 : ehOutra(a, g) ? 1 : 4;
   const nome = (a, g) => { const t = tudo(); return ehOutra(a, g) ? outra(a).n : ALIM[a]?.["Grupo alimentar"] === "Suplementos" ? t.medidas[g] || "medida" : t.nomes[a] || comum(a); };
   const ehFeixe = a => ALIM[a]?.["Grupo alimentar"] === "Volumosos" && nome(a) === "feixe";
   // Passa os itens em unidade da dieta d ao peso registrado. As medidas de suplemento são escolhidas na dieta. soFeixe: só o que vem do Painel.
@@ -138,5 +140,5 @@ const Medidas = (() => {
     janela(a, null, corpo(rec, el("form", { cls: "marca setor", onsubmit: ev => { ev.preventDefault(); const p = lerNum(v.value) * (m.value === "kg" ? 1000 : 1); if (!(p > 0)) return rec.replaceChildren("Escreva o peso de 1 unidade."); faz(n => n.pesos[a] = p, `${a}: ${g(p)}.`, telaPesos); } }, "Peso de 1 unidade", v, m, el("button", { cls: "btn pri" }, "Acrescentar")), el("div", { cls: "chips" }, el("button", { onclick: () => telaPesos() }, "Voltar"))));
     v.focus();
   }
-  return { ARQUIVO, racao, telaRacao: () => { novaRacao = ""; telaRacao(); }, resumoRacao: () => { const n = Object.keys(tudo().racao).length; return (n ? n > 1 ? n + " rações. " : "1 ração. " : "") + "Quantos gramas cabem em cada medidor"; }, escala, faixas, suplemento, pesoPadrao, nome, outra, ehOutra, ehFeixe, divide, acerta, segue, fonte, telaPresas: () => telaPresas(), telaPesos: () => telaPesos(), resumoPresas: () => tudo().presas.map(p => p.t).join(", "), conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, racao, telaRacao: () => { novaRacao = ""; telaRacao(); }, resumoRacao: () => { const n = Object.keys(tudo().racao).length; return (n ? n > 1 ? n + " rações. " : "1 ração. " : "") + "Quantos gramas cabem em cada medidor"; }, escala, faixas, suplemento, pesoPadrao, nome, outra, ehOutra, ehFeixe, soInteira, divide, acerta, segue, fonte, telaPresas: () => telaPresas(), telaPesos: () => telaPesos(), resumoPresas: () => tudo().presas.map(p => p.t).join(", "), conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
