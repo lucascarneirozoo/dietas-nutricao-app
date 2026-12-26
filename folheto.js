@@ -38,9 +38,9 @@ const Folheto = (() => {
     const logo = Instituicao.naTela(); if (logo && !logo.complete) logo.addEventListener("load", redesenha, { once: true });
     const png = () => new Promise((ok, erro) => cv.toBlob(b => b ? ok(b) : erro(new Error("imagem")), "image/png"));
     const salva = async () => { const a = el("a", { href: URL.createObjectURL(await png()), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); };
-    const copia = async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]); toast("Imagem copiada. No WhatsApp, abra a conversa e cole com Ctrl + V."); } catch { await salva(); toast("Não consegui copiar. A imagem foi salva em Downloads."); } };
+    const copia = async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]); toast("Imagem copiada. Abra a conversa e cole com Ctrl + V."); } catch { await salva(); toast("Não consegui copiar. A imagem foi salva em Downloads."); } };
     const envia = async () => { try { await navigator.share({ files: [new File([await png()], nome, { type: "image/png" })] }); } catch (e) { if (e.name !== "AbortError") { await salva(); toast("Não consegui abrir o WhatsApp. A imagem foi salva em Downloads."); } } };
-    const copiaTexto = async () => { try { await navigator.clipboard.writeText(texto()); toast("Texto copiado. No WhatsApp, abra a conversa e cole."); } catch { toast("Não consegui copiar o texto."); } };
+    const copiaTexto = async () => { try { await navigator.clipboard.writeText(texto()); toast("Texto copiado. Abra a conversa e cole."); } catch { toast("Não consegui copiar o texto."); } };
     const celular = matchMedia("(pointer:coarse)").matches && !!navigator.canShare?.({ files: [new File([""], nome, { type: "image/png" })] });
     return { redesenha, no: el("div", { cls: "pdV" }, el("div", { cls: "pdB" }, el("button", { cls: "btn pri", onclick: celular ? envia : copia }, celular ? "Enviar pelo WhatsApp" : "Copiar imagem"), el("button", { cls: "btn", onclick: salva }, "Salvar imagem"), el("button", { cls: "btn", onclick: copiaTexto }, "Copiar texto")), cv) };
   }
