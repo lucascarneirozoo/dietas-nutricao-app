@@ -178,11 +178,11 @@ const emColunas = (r, tab) => {
 };
 const itensDo = t => {
   if (t.l[0].gel) {
-    const tab = f => l => Blocos.tabelaGeladeira(f, P.amanha ? "Dia seguinte" : "Para amanhã", l);
+    const tab = f => l => Blocos.tabelaGeladeira(f, l);
     return t.l.length < 2 ? emColunas(t.l[0].linhas, tab(t.l[0])) : rola(" blCaixas", [1, 2, 3].map(n => no => { no.style.columnCount = n; no.replaceChildren(...t.l.map(f => el("section", {}, el("h3", {}, f.nome), tab(f)(f.linhas)))); }));
   }
-  if (t.l[0].racao) return emColunas(Blocos.totais(t.l), l => el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, ["Ração", P.amanha ? "Dia seguinte" : "Para amanhã"].map(x => el("th", {}, x)))), el("tbody", {}, l.map(([n, g]) => el("tr", {}, el("td", {}, el("b", {}, n)), el("td", { cls: "am" }, Blocos.inteiro(g)))))));
-  const d = nDia(dia()); return emColunas(Blocos.itens(t.l, d), l => Blocos.tabela(t.l, d, P.amanha ? ["No dia", "Dia seguinte"] : ["Hoje", "Para amanhã"], l));
+  if (t.l[0].racao) return emColunas(Blocos.totais(t.l), l => el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, ["Ração", "Quantidade"].map(x => el("th", {}, x)))), el("tbody", {}, l.map(([n, g]) => el("tr", {}, el("td", {}, el("b", {}, n)), el("td", { cls: "hoje" }, Blocos.inteiro(g)))))));
+  const d = nDia(dia()); return emColunas(Blocos.itens(t.l, d), l => Blocos.tabela(t.l, d, l));
 };
 // Fazer bloco: a sequência passa para ele e segue até a última ficha dele.
 function fazBloco(t) {
@@ -219,11 +219,11 @@ function desenha() {
   }
   const novoB = blocoNovo(f);
   if (novoB) {
-    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, novoB.t, el("small", {}, nBloco(novoB))), el("div", { cls: "dados" }, novoB.l[0].racao ? "As vasilhas de cada grupo saem completas, separadas por ponto de distribuição." : novoB.so ? "Só para adiantar. Separe estes itens para o bloco inteiro." : "Separe estes itens para o bloco inteiro.")));
+    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, novoB.t, el("small", {}, nBloco(novoB))), el("div", { cls: "dados" }, novoB.l[0].racao ? "As vasilhas de cada grupo saem completas, separadas por ponto de distribuição." : "Separe estes itens para o bloco inteiro.")));
     m.replaceChildren(itensDo(novoB)); px.replaceChildren("Fazer bloco ›", el("small", {}, nome(f))); m.scrollTop = 0; return enche(); // por último: o botão muda a altura do cabeçalho
   }
   if (f.racao) {
-    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, f.gel ? f.nome : f.rs.map((x, n) => [n ? " + " : "", x.nome, el("small", { style: "white-space:nowrap" }, Blocos.inteiro(x.total))])), el("div", { cls: "dados" }, f.gel ? [el("span", {}, "Tudo junto em uma caixa, na geladeira. Porcione só no dia do preparo."), trechoDe(f)?.l.length > 1 ? el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Ver as caixas") : null] : [el("span", {}, "Ração ", el("b", {}, AMANHA())), el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Bloco " + f.bloco)])));
+    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, f.gel ? f.nome : f.rs.map((x, n) => [n ? " + " : "", x.nome, el("small", { style: "white-space:nowrap" }, Blocos.inteiro(x.total))])), el("div", { cls: "dados" }, f.gel ? [el("span", {}, el("b", {}, AMANHA().replace(/^./, x => x.toUpperCase())), ": tudo junto em uma caixa, na geladeira. Porcione só no dia do preparo."), trechoDe(f)?.l.length > 1 ? el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Ver as caixas") : null] : [el("span", {}, "Ração ", el("b", {}, AMANHA())), el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Bloco " + f.bloco)])));
     m.replaceChildren(f.gel ? itensDo({ l: [f] }) : emColunas(f.linhas, l => Blocos.tabelaRacao(f, l))); m.scrollTop = 0; if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
   } else {
   paginas = encaixa(f); const tb = trechoDe(f); if (tb) $("#quem .dados")?.append(el("button", { cls: "bBloco", onclick: () => verItens(tb) }, "Bloco " + tb.t)); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));

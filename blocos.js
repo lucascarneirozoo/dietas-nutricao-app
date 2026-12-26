@@ -71,17 +71,17 @@ const Blocos = (() => {
     const nomes = racoes(todas); l.forEach(f => { if (!f.vet && f.bloco === RACOES) f.refeicoes.forEach(o => o.itens.forEach(i => { if (i.ant) nomes.add(i.nome); })); }); const x = serve(l.map(f => semRacao(f, nomes))), com = f => f.vet || Ficha.trabalho(f, d).linhas.length > 0;
     return { lista: x.filter(com), resto: x.filter(f => !com(f)), racoes: deRacao(Ficha.ordena(l, d), d, nomes), gel: daGeladeira(l, d) };
   }
-  // O que se deixa picado na geladeira para o dia seguinte: uma ficha para cada caixa, como as das rações: [{ id, racao: 1, gel: 1, nome, linhas: [{ nome, forma, am }] }]. As dietas com caixa própria (cx 2) vêm depois da caixa comum.
+  // O que se deixa picado na geladeira para o dia seguinte: uma ficha para cada caixa, como as das rações: [{ id, racao: 1, gel: 1, nome, linhas: as de itens }]. As dietas com caixa própria (cx 2) vêm depois da caixa comum.
   function daGeladeira(l, d) {
     const m = new Map([["", []]]), id = f => f.dieta || f.id, so = (f, vale) => ({ ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(i => vale(i, o)) })) });
     Ficha.ordena(l, d).forEach(f => { if (f.vet) return; m.get("").push(so(f, i => i.cx === 1)); const p = so(f, i => i.cx === 2); if (p.refeicoes.some(o => o.itens.length)) m.set(id(f), [...(m.get(id(f)) || []), p]); });
     return [...m].map(([k, v]) => {
-      const linhas = itens(v, d, true).map(({ nome, forma, am, partes }) => ({ nome, forma, am, partes })), premio = v.every(f => f.refeicoes.every(o => o.tipo || !o.itens.length));
+      const linhas = itens(v, d, true), premio = v.every(f => f.refeicoes.every(o => o.tipo || !o.itens.length));
       return linhas.length && { id: "geladeira" + (k && "|" + k), racao: 1, gel: 1, nome: !k ? m.size > 1 ? "Legumes das demais dietas" : "Legumes" : `${premio ? "Recompensas" : "Legumes"}: ${v[0].nome}`, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: GELADEIRA, linhas, dietas: [], liberada: JSON.stringify(linhas.map(({ partes, ...x }) => x)) };
     }).filter(Boolean);
   }
   // A tabela de uma caixa.
-  const tabelaGeladeira = (f, t, r = f.linhas) => tabela(null, 0, ["", t], r);
+  const tabelaGeladeira = (f, r = f.linhas) => tabela(null, 0, r);
   // A tabela de uma combinação de rações, com uma faixa para cada ponto de distribuição. Quando o formulador escolheu algum medidor, ele vem em destaque, e os gramas são a referência para conferir na balança. r: as linhas, quando a tela divide em colunas.
   function tabelaRacao(f, r = f.linhas) {
     const uma = f.cols.length === 1, med = f.linhas.some(x => Object.values(x.q).some(y => y.med)), vas = p => f.linhas.reduce((s, x) => s + (x.p === p ? x.n : 0), 0), chip = t => t ? el("small", { cls: "forma" }, t) : null;
@@ -94,26 +94,25 @@ const Blocos = (() => {
         el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", ")].filter(Boolean).join(" · ")), uma ? chip(x.q[f.cols[0]].forma) : null), el("td", {}, String(x.n)), cels(x))])));
   }
   const tem = l => l.some(f => f.bloco && !f.vet);
-  /* O que separar para um grupo de fichas no dia d: uma linha para cada alimento e forma de preparo, [{ nome, forma, hoje, am, partes: [{ nome, hoje, am }], só nas misturas }], com hoje e am (o que se adianta para o dia seguinte) já escritos, ou nada.
+  /* O que separar para um grupo de fichas no dia d: uma linha para cada alimento e forma de preparo, [{ nome, forma, q, partes: [{ nome, q }], só nas misturas }], com q já escrito. É tudo o que se separa no dia, com o que se adianta para o dia seguinte: em todas as telas de separar, o que é para amanhã não é indicado, só na ficha, na hora de fazer (Lucas, 26/12/2026, 17h19).
      Soma o que vai em todas as vasilhas, depois do arredondamento de cada uma, para bater com o que a pessoa pesa. O mesmo alimento fica junto, e o de maior peso vem antes. */
-  // gel: só o que se pica hoje para a geladeira, na coluna am. No dia, esses itens aparecem como já picados.
+  // gel: só o que se pica hoje para a geladeira. No dia, esses itens aparecem como já picados.
   function itens(l, d, gel) {
     const m = new Map(), total = new Map();
     l.forEach(f => (f.recintos ? Ficha.grupos(f) : [null]).forEach(g => f.refeicoes.forEach(o => o.itens.forEach(i => {
-      const q = i.ant || gel ? "am" : "hoje", forma = [i.forma, i.cx && !gel && "já na geladeira"].filter(Boolean).join(", "); if (gel && !i.cx || i.ant && i.rl || !i.dias.includes(q === "am" ? (d + 1) % 7 : d)) return;
+      const forma = [i.forma, i.cx && !gel && "já na geladeira"].filter(Boolean).join(", "); if (gel && !i.cx || i.ant && i.rl || !i.dias.includes(i.ant || gel ? (d + 1) % 7 : d)) return;
       const x = g ? Ficha.serve(i, i, o, g) : i, n = !g ? o.vasilhas : g.recs.reduce((s, r) => s + (o.porAnimal ? r.n : o.vasilhas), 0), tam = i.pr ? Ficha.presa(x).c : "", un = i.med || i.pr ? 0 : i.un, k = [i.nome, forma, i.pr ? "presa" : un ? un + "|" + (i.nu || "") : "", tam].join("|");
-      let y = m.get(k); if (!y) m.set(k, y = { nome: i.nome, forma, un, nu: i.nu, tam, pr: i.pr, partes: i.cx && !gel ? [] : partes(i.nome), s: {} }); const z = y.s[q] ||= { g: 0, n: 0 }; z.g += x.g * n; z.n += (x.pr?.n || 0) * n; total.set(i.nome, (total.get(i.nome) || 0) + x.g * n);
+      let y = m.get(k); if (!y) m.set(k, y = { nome: i.nome, forma, un, nu: i.nu, tam, pr: i.pr, partes: i.cx && !gel ? [] : partes(i.nome), g: 0, n: 0 }); y.g += x.g * n; y.n += (x.pr?.n || 0) * n; total.set(i.nome, (total.get(i.nome) || 0) + x.g * n);
     }))));
-    const escreve = (y, z) => !z ? "" : y.pr ? Ficha.quanto({ g: z.g, pr: { t: y.pr.t, n: z.n, c: y.tam } }) : y.un ? `${Ficha.quanto({ g: +z.g.toFixed(3), un: y.un, nu: y.nu })} (${inteiro(z.g)})` : inteiro(z.g);
-    const peso = y => (y.s.hoje?.g || 0) + (y.s.am?.g || 0);
-    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || peso(b) - peso(a)).map(y => ({ nome: y.nome, forma: y.forma, hoje: escreve(y, y.s.hoje), am: escreve(y, y.s.am), partes: y.partes.map(([nome, p]) => ({ nome, hoje: y.s.hoje ? inteiro(y.s.hoje.g * p) : "", am: y.s.am ? inteiro(y.s.am.g * p) : "" })) }));
+    const escreve = y => y.pr ? Ficha.quanto({ g: y.g, pr: { t: y.pr.t, n: y.n, c: y.tam } }) : y.un ? `${Ficha.quanto({ g: +y.g.toFixed(3), un: y.un, nu: y.nu })} (${inteiro(y.g)})` : inteiro(y.g);
+    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(y => ({ nome: y.nome, forma: y.forma, q: escreve(y), partes: y.partes.map(([nome, p]) => ({ nome, q: inteiro(y.g * p) })) }));
   }
   const inteiro = g => Ficha.pesa(g < 1000 ? Math.ceil(+g.toFixed(4)) : g); // no total, a grama inteira basta
-  // A mesma tabela na tela e no papel. t: os nomes das duas colunas; sem eles, os dias da semana. r: as linhas, quando a tela divide a tabela em duas.
-  function tabela(l, d, t = [Ficha.NOMEDIA[d].replace(/^./, x => x.toUpperCase()), "Para " + Ficha.NOMEDIA[(d + 1) % 7]], r = itens(l, d)) {
-    const cols = [["hoje", t[0]], ["am", t[1]]].filter(([k]) => r.some(x => x[k])), escrito = q => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(q) || []; return g ? [n, el("span", { cls: "eq" }, g)] : q; }, valores = x => cols.map(([k]) => el("td", { cls: x[k] ? k : "" }, escrito(x[k])));
-    return el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), cols.map(([, t]) => el("th", {}, t)))),
-      el("tbody", {}, r.flatMap((x, n) => [el("tr", { cls: r[n - 1]?.nome === x.nome ? "mesmo" : "" }, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), valores(x)), ...x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), valores(p)))])));
+  // A mesma tabela na tela e no papel. r: as linhas, quando a tela divide a tabela em colunas.
+  function tabela(l, d, r = itens(l, d)) {
+    const valor = x => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(x.q) || []; return el("td", { cls: "hoje" }, g ? [n, el("span", { cls: "eq" }, g)] : x.q); };
+    return el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Quantidade"))),
+      el("tbody", {}, r.flatMap((x, n) => [el("tr", { cls: r[n - 1]?.nome === x.nome ? "mesmo" : "" }, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), valor(x)), ...x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), valor(p)))])));
   }
   // Quantas linhas a tabela ocupa, com as partes das misturas, que são mais baixas.
   const altura = r => r.reduce((s, x) => s + 1 + .8 * (x.partes?.length || 0), 0);
