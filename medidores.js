@@ -1,7 +1,7 @@
 "use strict";
 // Medidores de ração (Lucas, 26/12/2026): a dieta é formulada em gramas e, no fim da etapa 3, o formulador escolhe os medidores (PP, P, M, G) que aparecem para o preparador no bloco das rações, ao lado dos gramas.
 // Os pesos de cada medidor cheio ficam em Configurações (medidas.js). A escolha fica no item da dieta (medidor: ["P", "PP"]) e chega à bancada ao liberar, com os pesos, em medR, porque o tablet só lê as fichas.
-// O medidor vem em destaque, e os gramas da dieta, ao lado, para a pessoa conferir na balança (Lucas, 26/12/2026, 14h11). Quando o medidor passa mais de 10% da dieta, a diferença aparece destacada, ou o formulador manda essa quantidade para a balança: medidorAte é o maior excesso que ele aceita no item.
+// O medidor vem em destaque, e os gramas da dieta, ao lado, para a pessoa conferir na balança (Lucas, 26/12/2026, 14h11). Quando o medidor passa mais de 10% da dieta, só o formulador vê a diferença, na etapa 3, e pode mandar essa quantidade para a balança: medidorAte é o maior excesso que ele aceita no item. Na bancada não há aviso (Lucas, 26/12/2026, 14h39).
 const Medidores = (() => {
   const BANCADAS = ["Aves"]; // só nas aves, por enquanto (Lucas)
   const FOLGA = .1, MAX = 12;
@@ -38,10 +38,10 @@ const Medidores = (() => {
     D.itens.forEach(i => { const m = escolhidos(i), l = m ? porcoes(f, i.alimento).map(p => conta(p.g, m)).filter(c => cabe(i, c)) : []; if (l.length) medR[i.alimento] = { m, x: +Math.max(FOLGA, ...l.map(c => c.x)).toFixed(4) }; });
     return Object.keys(medR).length ? { ...f, medR } : f;
   }
-  // Para o preparador: os medidores de g gramas do item i da ficha f: { med: "1½ P + 2 PP", medG: quanto dá, só quando passa muito da dieta }. Vazio: na balança.
-  function naBancada(f, i, g) { const r = f.medR?.[i.nome], c = r && !i.un && conta(g, r.m); return !c || c.x > r.x + 1e-3 ? {} : { med: c.t, ...(c.x > FOLGA + 1e-9 && { medG: c.g }) }; }
+  // Para o preparador: os medidores de g gramas do item i da ficha f: { med: "1½ P + 2 PP" }. Vazio: na balança.
+  function naBancada(f, i, g) { const r = f.medR?.[i.nome], c = r && !i.un && conta(g, r.m); return !c || c.x > r.x + 1e-3 ? {} : { med: c.t }; }
   // Quanto vai de verdade em uma vasilha da dieta aberta, com os medidores escolhidos no item i. g: o que a ficha pede nessa vasilha, já arredondado e somado para o grupo. Sem escolha, é o próprio g.
-  const real = (i, g) => { const m = vale(D) && !(i.gUn > 0) && escolhidos(i); const c = m && conta(g, m); return cabe(i, c) ? c.g : g; };
+  const real = (i, g) => { const m = vale(D) && !(i.gUn > 0) && escolhidos(i); const c = m && conta(g, m); return cabe(i, c) ? g * (1 + c.x) : g; };
   // Os tamanhos que servem todas as porções com até 10% a mais, com poucos tamanhos na mão e poucos medidores em cada vasilha. Nada: melhor na balança.
   function sugestao(t, ps) {
     const ks = Object.keys(t); let r = null;

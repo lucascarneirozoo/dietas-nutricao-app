@@ -45,7 +45,7 @@ const Blocos = (() => {
       if (!m.has(i.nome)) m.set(i.nome, { total: 0, linhas: [], dietas: new Set() }); const y = m.get(i.nome), k = [f.id, onde, g && g.n, q, forma].join("|"), z = y.linhas.find(v => v.k === k);
       y.total += x.g * n; y.dietas.add(f.id); if (z) { z.n += n; z.r.push(Ficha.curto(o)); } else y.linhas.push({ k, t: g?.n && !g.t && !f.parte ? `${t} · ${Ficha.rotGrupo(g)}` : t, o: f.parte?.t ? "" : onde, forma, n, q, ...Medidores.naBancada(f, i, x.g), r: [Ficha.curto(o)] });
     }))); });
-    return [...m].sort((a, b) => b[1].total - a[1].total).map(([nome, y]) => { const linhas = y.linhas.map(({ k, ...z }) => z); return { id: "racao|" + nome, racao: 1, nome, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: RACOES, total: y.total, linhas, dietas: [...y.dietas], liberada: JSON.stringify(linhas.map(({ med, medG, ...z }) => z)) }; });
+    return [...m].sort((a, b) => b[1].total - a[1].total).map(([nome, y]) => { const linhas = y.linhas.map(({ k, ...z }) => z); return { id: "racao|" + nome, racao: 1, nome, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: RACOES, total: y.total, linhas, dietas: [...y.dietas], liberada: JSON.stringify(linhas.map(({ med, ...z }) => z)) }; });
   }
   // O dia d de uma bancada. l: as fichas dela; todas: as de onde sai a lista de rações. lista: o que preparar, na ordem; resto: as que não têm o que preparar, só o que já ficou pronto ontem.
   // Sem blocos na bancada, é a lista de sempre.
@@ -66,9 +66,9 @@ const Blocos = (() => {
   }
   // A tabela de uma caixa.
   const tabelaGeladeira = (f, t, r = f.linhas) => tabela(null, 0, ["", t], r);
-  // A tabela de uma ração. Quando o formulador escolheu algum medidor, ele vem em destaque, e os gramas, ao lado, são a referência para conferir na balança. dá: quando o medidor passa muito da dieta. r: as linhas, quando a tela divide em duas.
+  // A tabela de uma ração. Quando o formulador escolheu algum medidor, ele vem em destaque, e os gramas, ao lado, são a referência para conferir na balança. r: as linhas, quando a tela divide em duas.
   const tabelaRacao = (f, r = f.linhas, med = f.linhas.some(x => x.med)) => el("table", { cls: "blItens blRacao" }, el("thead", {}, el("tr", {}, (med ? ["Dieta", "Vasilhas", "Medida em cada", "Peso"] : ["Dieta", "Vasilhas", "Em cada"]).map(t => el("th", {}, t)))),
-    el("tbody", {}, r.map(x => el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", "), x.forma].filter(Boolean).join(" · "))), el("td", {}, String(x.n)), med ? el("td", { cls: x.med ? "med" : "bal" }, x.med || "na balança", x.medG ? el("em", { cls: "passa" }, `dá ${Ficha.pesa(x.medG)}`) : null) : null, el("td", { cls: x.med ? "blPeso" : "hoje" }, x.q)))));
+    el("tbody", {}, r.map(x => el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", "), x.forma].filter(Boolean).join(" · "))), el("td", {}, String(x.n)), med ? el("td", { cls: x.med ? "med" : "bal" }, x.med || "na balança") : null, el("td", { cls: x.med ? "blPeso" : "hoje" }, x.q)))));
   const tem = l => l.some(f => f.bloco && !f.vet);
   /* O que separar para um grupo de fichas no dia d: uma linha para cada alimento e forma de preparo, [{ nome, forma, hoje, am, partes: [{ nome, hoje, am }], só nas misturas }], com hoje e am (o que se adianta para o dia seguinte) já escritos, ou nada.
      Soma o que vai em todas as vasilhas, depois do arredondamento de cada uma, para bater com o que a pessoa pesa. O mesmo alimento fica junto, e o de maior peso vem antes. */
