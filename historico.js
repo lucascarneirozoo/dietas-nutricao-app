@@ -10,14 +10,17 @@
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
   const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "bloco", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes", "ordem"];
-  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "presas", "corte", "grade", "vespera", "tratador", "parte"];
+  const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "presas", "corte", "grade", "vespera", "tratador", "parte", "medidor", "medidorAte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
   const daFicha = id => /^f.{10,}$/.test(id); // ids das dietas que vieram das fichas antigas; as criadas no app começam pela hora
   const antigos = leitura("antigos", {});
 
+  // A dieta d como foi liberada. Até a v73, ref não guardava os medidores: eles vêm da ficha liberada, para não aparecerem de novo como mudança.
+  const base = d => { const m = d.ficha?.medR; return !d.ref || !m ? d.ref : { ...d.ref, itens: d.ref.itens.map(i => i.medidor || !m[i.alimento] ? i : { ...i, medidor: Object.keys(m[i.alimento].m) }) }; };
+
   // Antes da primeira mudança em uma dieta que veio das fichas, guarda como ela era.
-  const comBase = d => d.ref || !daFicha(d.id) ? d : { ...d, ref: antigos().bases?.[d.id] || resume(arruma(d)) };
+  const comBase = d => d.ref ? { ...d, ref: base(d) } : !daFicha(d.id) ? d : { ...d, ref: antigos().bases?.[d.id] || resume(arruma(d)) };
   // O que a dieta guardada tem de histórico, para acompanhar a nova versão dela.
   const leva = (antes, d) => { const { historico, ref, alt, herdado } = antes ? comBase(antes) : {}; return { historico, ref, alt, ...(herdado && { herdado }), ...(d?.saiuDe && !d.saiuDe.em && Propria.herda(d)) }; };
 
@@ -35,6 +38,7 @@ const Historico = (() => {
   // Como a dieta é vista por quem lê: nomes, dias e quantidades já resolvidos.
   const olha = d => comDieta(d, () => { const r = calcula(), an = +d.animais || 1; return { d, seq: Manejo.sequencia(), kcal: energia(), dia: r && Manejo.media(r.pesado / an),
     rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })), dir: d.refeicoes.map((_, k) => Manejo.fixos(k).filter(i => i.direto.g > 0).map(i => ({ i, nome: Manejo.nomeItem(i), q: Manejo.textoDireto(i.direto), dias: Manejo.rotDias(i.direto.dias), forma: Manejo.forma(i) }))) }; });
+  const tams = i => ["PP", "P", "M", "G"].filter(k => i.medidor?.includes(k)).join(" e "); // sempre na mesma ordem, para a ordem dos toques não virar mudança
   function compara(ref, agora) {
     const cheia = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) });
     const a = olha(cheia(ref)), b = olha(cheia(agora)), l = [], diz = (rot, x, y, vazio = "em branco") => { if (x !== y) l.push(`${rot}: ${x || vazio} para ${y || vazio}`); };
@@ -69,7 +73,7 @@ const Historico = (() => {
       if (!x.i.tratador !== !y.i.tratador) l.push(`${y.nome}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`);
       const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
       diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
-      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, medidor para o preparador`, (x.i.medidor || []).join(" e "), (y.i.medidor || []).join(" e "), "só em gramas"); const ate = i => i.medidor && i.medidorAte != null ? `mais de ${nf(i.medidorAte * 100)}% além da dieta` : ""; if (x.i.medidor && y.i.medidor) diz(`${y.nome}, na balança`, ate(x.i), ate(y.i), "nenhuma"); diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
+      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, medidor para o preparador`, tams(x.i), tams(y.i), "só em gramas"); const ate = i => i.medidor && i.medidorAte != null ? `mais de ${nf(i.medidorAte * 100)}% além da dieta` : ""; if (x.i.medidor && y.i.medidor) diz(`${y.nome}, na balança`, ate(x.i), ate(y.i), "nenhuma"); diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
       const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
@@ -180,6 +184,6 @@ const Historico = (() => {
         a && !f.length ? el("p", {}, `Nenhuma mudança só de ${a}.`) : null, vistos.map(r => linha(r, !!salva)),
         f.length > vistos.length ? el("button", { cls: "btn", "data-f": "regTodos", onclick: () => { todos = true; desenha(); } }, `Mostrar todos (${f.length})`) : null) : null);
   }
-  return { doAnimal, cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, compara, pares, resume,
+  return { doAnimal, cartao, campoMotivo, libera, liberou, poeTratador, leva, comBase, base, compara, pares, resume,
     tag: () => antigos().tag, recebe(p, tag) { if (!p?.registros || typeof p.registros !== "object") throw new Error("formato"); if (!guarda.por("antigos", { registros: p.registros, bases: p.bases || {}, tag })) throw new Error("sem espaço"); pedeDesenho(); } };
 })();
