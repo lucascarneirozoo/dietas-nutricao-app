@@ -4,7 +4,8 @@
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
 //   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
-// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data }.
+// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em } }.
+// agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. Sem ela, valem os de AGENDA0.
 // Só neste computador, em "painel": { dias, folga (%), outros, entregue: { dia: "2026-12-25", l: [chave da linha] } }.
 const Painel = (() => {
   const DIAS = Ficha.NOMEDIA, hoje = () => (new Date().getDay() + 6) % 7, soma = (l, f = x => x) => l.reduce((s, x) => s + f(x), 0), kg = g => nf(g / 1000, g < 10000 ? 1 : 0) + " kg";
@@ -14,17 +15,17 @@ const Painel = (() => {
 
   /* ---------- pasta de dados ---------- */
   const ARQUIVO = "Painel.json", pasta = () => ({ entregas: {}, perda: {}, caixa: {}, em: {}, ...guarda.ler("painelPasta", {}) });
-  const conteudo = () => { const { entregas, perda, caixa, em, mistura, misturas, data } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, misturas, data }, null, 1); };
+  const conteudo = () => { const { entregas, perda, caixa, em, mistura, misturas, data, agenda } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, misturas, data, agenda }, null, 1); };
   function grava(o) { if (!guarda.por("painelPasta", { ...pasta(), ...o, pend: true })) return toast("Não consegui guardar neste navegador."); Nuvem.sincronizar(); }
   // De cada entrega, de cada perda e de cada peso de caixa vale a anotação mais nova: duas pessoas podem preencher itens diferentes ao mesmo tempo. Da divisão das frutas, dos legumes e das folhas, a versão alterada por último.
   function junta(la, tag) {
-    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.misturas, ...Object.values(obj(la.misturas) ? la.misturas : {}), la.caixa, la.em].some(x => x != null && !obj(x))) throw new Error("formato");
+    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.misturas, ...Object.values(obj(la.misturas) ? la.misturas : {}), la.caixa, la.em].some(x => x != null && !obj(x)) || la.agenda != null && !valeAgenda(la.agenda)) throw new Error("formato");
     const c = pasta(), entregas = { ...la.entregas }; Object.entries(c.entregas).forEach(([d, x]) => { if (!entregas[d] || (x.em || "") > (entregas[d].em || "")) entregas[d] = x; });
-    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, misturas: de.misturas, data: de.data, tag };
+    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, misturas: de.misturas, data: de.data, agenda: (c.agenda?.em || "") > (la.agenda?.em || "") ? c.agenda : la.agenda, tag };
     ["perda", "caixa"].forEach(k => [...new Set([c, la].flatMap(o => [...Object.keys(o[k] || {}), ...Object.keys(o.em || {}).filter(x => x.startsWith(k + ":")).map(x => x.slice(k.length + 1))]))].sort().forEach(i => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
-    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
+    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
     refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
   function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
@@ -157,10 +158,19 @@ const Painel = (() => {
       return { ...linhaDe(nome, v, un), qs, q: foi, g: foi * 1000 };
     }).filter(x => x.q).sort((a, b) => b.dia - a.dia);
   }
-  // As entregas de volumosos (Lucas): segunda, quarta e sexta. O que chega vai aos setores no mesmo dia e nos seguintes, até a véspera da próxima. A que não veio deixa a anterior valendo por mais tempo.
-  const ENTREGAS = [0, 2, 4], semanaDe = t => (t.getDay() + 6) % 7, iso = t => t.toLocaleDateString("sv"), mais = (t, n) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + n), dm = t => t.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  // As entregas de volumosos: cada instituição escolhe os dias da semana, na aba Volumosos. No começo valem segunda, quarta e sexta (Lucas).
+  // O que chega vai aos setores no mesmo dia e nos seguintes, até a véspera da próxima. A que não veio deixa a anterior valendo por mais tempo.
+  const AGENDA0 = { l: [{ desde: "", dias: [0, 2, 4] }] }, agenda = () => pasta().agenda || AGENDA0, diaOk = d => Number.isInteger(d) && d >= 0 && d < 7;
+  const valeAgenda = a => Array.isArray(a.l) && a.l.length > 0 && a.l[0].desde === "" && a.l.every(x => typeof x?.desde === "string" && Array.isArray(x.dias) && x.dias.length > 0 && x.dias.every(diaOk));
+  const semanaDe = t => (t.getDay() + 6) % 7, iso = t => t.toLocaleDateString("sv"), mais = (t, n) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + n), dm = t => t.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const diasEm = id => agenda().l.filter(x => x.desde <= id).at(-1).dias, ehEntrega = t => diasEm(iso(t)).includes(semanaDe(t));
+  // Os dias novos valem a partir da data desde; o que estava marcado dali em diante sai.
+  function poeAgenda(dias, desde) {
+    const l = agenda().l.filter(x => !x.desde || x.desde < desde); if (l.at(-1).dias.join() !== dias.join()) l.push({ desde, dias });
+    grava({ agenda: { l, em: new Date().toISOString() } }); refaz(); alerta();
+  }
   function entregas(t = new Date()) {
-    const e = pasta().entregas, busca = (x, passo) => { for (let k = 0; k < 30 && !(ENTREGAS.includes(semanaDe(x)) && !e[iso(x)]?.nao); k++) x = mais(x, passo); return x; };
+    const e = pasta().entregas, busca = (x, passo) => { for (let k = 0; k < 30 && !(ehEntrega(x) && !e[iso(x)]?.nao); k++) x = mais(x, passo); return x; };
     const l = [busca(mais(t, 0), -1)]; for (let k = 0; k < 3; k++) l.push(busca(mais(k ? l[k] : t, 1), 1));
     return l.slice(0, 3).map((x, k) => ({ t: x, id: iso(x), dias: Array.from({ length: Math.round((l[k + 1] - x) / 864e5) }, (_, n) => mais(x, n)) }));
   }
@@ -168,7 +178,7 @@ const Painel = (() => {
   // Depois das 16h do dia de entrega, um lembrete no cabeçalho até a pessoa informar o peso, imprimir a ficha ou dizer que não teve entrega.
   // É discreto e não cobre nada (Lucas): na tela estreita, só um ponto no botão Painel. O mesmo ponto marca a aba Volumosos.
   function alerta() {
-    const t = new Date(), e = pasta().entregas[iso(t)] || {}, ver = !!DB && ENTREGAS.includes(semanaDe(t)) && t.getHours() >= 16 && !e.peso && !e.ok && !e.nao && salvas().some(d => !d.fora && d.ficha);
+    const t = new Date(), e = pasta().entregas[iso(t)] || {}, ver = !!DB && ehEntrega(t) && t.getHours() >= 16 && !e.peso && !e.ok && !e.nao && salvas().some(d => !d.fora && d.ficha);
     document.body.classList.toggle("pEntrega", ver); const b = $("#bEntrega");
     if (ver && !b) Nuvem.sincronizar(); // o peso pode já ter sido informado em outro computador
     if (!ver) b?.remove(); else if (!b) $("header .tit").after(el("button", { id: "bEntrega", onclick: () => { mostra(); aba = "volumosos"; tela(); $("#dlg .pPesos input")?.focus(); } }, "Informar o peso do feixe de hoje"));
@@ -206,7 +216,7 @@ const Painel = (() => {
   const caixas = (g, perda, tem, cx) => cx ? teto(falta(g, perda, tem) / cx) : 0;
 
   /* ---------- tela ---------- */
-  let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false;
+  let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
@@ -214,11 +224,11 @@ const Painel = (() => {
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
-    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, abas().map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; tela(); } }, t)));
+    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, abas().map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); } }, t)));
     janela("Painel das dietas em uso", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda.")));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     d.scrollTop = nova ? 0 : y;
@@ -311,8 +321,27 @@ const Painel = (() => {
   function totais(ss) { return grupo(ss.flatMap(x => x.l), x => x.nome).map(([nome, v]) => ({ ...v[0], nome, dia: soma(v, x => x.dia), qd: soma(v, x => x.qd), emKg: v.some(x => x.emKg), q: soma(v, x => x.q), qs: v[0].qs?.map((_, k) => soma(v, x => x.qs[k])), g: soma(v, x => x.un ? x.g : teto(x.g / 1000) * 1000) })).sort((a, b) => b.dia - a.dia); }
   const pesoF = g => nf(g / 1000, 2) + " kg", naDieta = x => `${kg(x.dia)} por dia${saco(x.nome) ? `, saco de ${pesoF(x.un)}` : x.un && !x.emKg ? `, ${nf(x.qd, 1)} na dieta` : ""}`, linhaLeva = x => el("p", {}, el("span", {}, x.nome, el("small", {}, naDieta(x))), el("b", {}, conta(x)));
   const dataDe = t => `${DIAS[semanaDe(t)]}, ${dm(t)}`, listaE = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
-  // O pedido da semana para a fazenda (pedido.js) usa as contas desta parte. O de hortifrúti (pedido-feira.js) usa daqui as datas e a volta.
-  const PED = { DIAS, ENTREGAS, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
+  // O pedido de capim da semana (pedido.js) usa as contas desta parte. O de hortifrúti (pedido-feira.js) usa daqui as datas e a volta.
+  const PED = { DIAS, ehEntrega, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
+  // Os dias de entrega: uma linha para todos e, para o responsável técnico, o quadro que muda. novaAg: o que está sendo escolhido e ainda não foi salvo.
+  const nosDias = l => listaE(l.map((d, k) => k ? DIAS[d] : (d > 4 ? "no " : "na ") + DIAS[d]));
+  const quando = l => l.length === 7 ? "todos os dias" : nosDias(l);
+  function linhaAgenda() {
+    const hj = iso(new Date()), vem = agenda().l.find(x => x.desde > hj);
+    return el("p", { cls: "muted" }, `Entrega ${quando(diasEm(hj))}. `, vem ? `A partir de ${dm(new Date(vem.desde + "T12:00"))}, ${quando(vem.dias)}. ` : "",
+      Acesso.aprova() && !novaAg ? el("button", { cls: "lnk", onclick: () => { novaAg = { dias: [...agenda().l.at(-1).dias], hoje: false }; tela(); } }, "Mudar os dias") : null);
+  }
+  function quadroAgenda() {
+    const a = novaAg, hj = new Date(), seg = mais(hj, 7 - semanaDe(hj)), poeA = o => { Object.assign(a, o); tela(); }, mudou = a.dias.join() !== agenda().l.at(-1).dias.join();
+    const dura = (d, k) => { const n = (a.dias[(k + 1) % a.dias.length] - d + 6) % 7 + 1; return Array.from({ length: n }, (_, x) => DIAS[(d + x) % 7]); };
+    const salva = () => { const antes = pasta().agenda || AGENDA0; poeAgenda(a.dias, iso(a.hoje ? hj : seg)); novaAg = null; entrega = 0; tela(); toast("Dias de entrega salvos.", () => { grava({ agenda: { ...antes, em: new Date().toISOString() } }); refaz(); alerta(); if ($("#dlg").open) tela(); }); };
+    return el("div", { cls: "pMix pAg" }, el("h4", {}, "Em que dias os volumosos chegam?"),
+      el("div", { cls: "chips", role: "group", "aria-label": "Dias de entrega" }, DIAS.map((t, d) => el("button", { "aria-pressed": String(a.dias.includes(d)), onclick: () => poeA({ dias: a.dias.includes(d) ? a.dias.filter(x => x !== d) : [...a.dias, d].sort() }) }, t[0].toUpperCase() + t.slice(1)))),
+      a.dias.length ? el("ul", {}, a.dias.map((d, k) => { const l = dura(d, k); return el("li", {}, el("b", {}, DIAS[d][0].toUpperCase() + DIAS[d].slice(1)), l.length === 7 ? ": dura a semana toda" : l.length === 1 ? ": dura só esse dia" : `: dura ${l.length} dias, ${listaE(l)}`); })) : el("p", { cls: "pAlerta" }, "Escolha pelo menos um dia."),
+      mudou ? [el("h4", {}, "A partir de quando?"), el("div", { cls: "chips", role: "group", "aria-label": "A partir de quando" }, [[false, `Segunda, ${dm(seg)}`], [true, `Hoje, ${dm(hj)}`]].map(([h, t]) => el("button", { "aria-pressed": String(a.hoje === h), onclick: () => poeA({ hoje: h }) }, t))),
+        el("p", { cls: "muted" }, "As entregas já registradas não mudam. Se o pedido da próxima semana já foi enviado, avise quem fornece.")] : null,
+      el("div", { cls: "botoes" }, el("button", { cls: "btn pri", disabled: !a.dias.length || !mudou, onclick: salva }, "Salvar"), el("button", { cls: "btn", onclick: () => { novaAg = null; tela(); } }, "Cancelar")));
+  }
   function telaVolumosos() {
     if (noPedido) return Pedido.tela(PED);
     const { dias, folga, outros } = ler(), [vol, resto] = separa(), es = entregas(), E = es[entrega], peso = E && pasta().entregas[E.id]?.peso, ds = E?.dias.map(semanaDe), f = E ? l => porDia(l, ds, peso) : l => levar(l, dias, folga), ss = setoresDe(vol, f), rs = setoresDe(resto, f);
@@ -320,7 +349,7 @@ const Painel = (() => {
     const imprime = () => { Ficha.imprime([E ? folhaEntrega(E, ss, outros ? rs : [], feixes, peso) : folhaVolumosos(ss, outros ? rs : [], dias, folga)]); if (E && !entrega) anota(E.id, { ok: 1 }); };
     const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); } tela(); };
     const quadro = (t, l) => el("section", { cls: "pVol", style: `--n:${ds.length}` }, el("h4", { cls: "pH" }, t), E.dias.map(d => el("small", {}, DIAS[semanaDe(d)].slice(0, 3))), el("small", {}, "Total"), l.flatMap(x => [el("span", {}, x.nome, el("small", {}, " " + naDieta(x))), x.qs.map(q => el("i", {}, q ? nf(q) : "")), el("b", {}, conta(x))]));
-    return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Toda sexta, o pedido da semana seguinte."), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido para a fazenda")),
+    return [el("div", { cls: "pAcao" }, linhaAgenda(), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido de capim")), novaAg ? quadroAgenda() : null,
       escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
       el("div", { cls: "pAcao" }, E ? el("p", {}, "Esta entrega vai aos pontos de distribuição em ", el("b", {}, listaE(E.dias.map(d => DIAS[semanaDe(d)]))), ".") : el("div", { cls: "pCampos" }, campo(["Levar para", "dias"], dias, 31, v => { poe({ dias: Math.max(1, v) }); tela(); }), campo(["Folga de", "%"], folga, 100, v => { poe({ folga: v }); tela(); })), el("button", { cls: "btn" + (E ? " pri" : ""), onclick: imprime }, E ? "Imprimir ficha de entrega" : "Imprimir")),
       E && !entrega && feixes.length ? el("div", { cls: "pMix pPesos" }, el("h4", {}, "Peso médio do feixe nesta entrega"), el("div", {}, feixes.map(n => el("label", {}, n, el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${n}: peso médio do feixe, em kg`, placeholder: nf(Medidas.pesoPadrao(n) / 1000, 1), value: peso?.[n] ? nf(peso[n] / 1000, 2) : "", onchange: e => poePeso(n, e.target.value) }), "kg"))), peso ? el("p", { cls: "pFeitas", role: "status" }, `✓ Entrega de ${dataDe(E.t)}, registrada. Para corrigir, mude o peso acima.`) : null, el("p", { cls: "muted" }, feixes.every(n => peso?.[n]) ? null : `Em branco, a conta usa o último peso registrado: ${padrao.join(" ou ")}. `, !peso && E.id === iso(new Date()) ? [el("button", { cls: "lnk", onclick: () => { const id = E.id; anota(id, { nao: 1 }); tela(); toast("A entrega anterior vale até a próxima.", () => { anota(id, { nao: 0 }); if ($("#dlg").open) tela(); }); } }, "Não teve entrega hoje")] : null)) : null,
@@ -502,5 +531,5 @@ const Painel = (() => {
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
   });
-  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, alerta, feira, divide, cem, pede, caixas };
 })();
