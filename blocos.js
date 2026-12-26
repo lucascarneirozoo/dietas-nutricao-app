@@ -4,7 +4,7 @@
 // Na ficha vão `bloco` e `blocoN`, a posição dele na lista, porque o tablet só lê as fichas. A ordem é a da lista, qualquer que seja a hora de preparo (Lucas, 26/12/2026, 13h02); a hora ordena as dietas dentro do bloco. É feita por Ficha.ordena.
 // As rações, que são todas da véspera, não entram nos blocos (Lucas): vão em um último bloco da bancada, uma tela para cada uma, com o que pôr em cada vasilha de cada dieta. As da Veterinária ficam na ficha dela.
 // "Rações" também pode ser o bloco de uma dieta, a que só tem ração e suplementos: tudo o que ela adianta vai para esse bloco, e os mesmos itens das outras dietas da bancada também (sal, linhaça, óleo).
-// Geladeira (Lucas): nas bancadas marcadas em Configurações, os legumes, e as recompensas das dietas do bloco Rações, são picados no fim do dia, juntos em uma caixa, e só porcionados no dia do preparo. Na ficha, são os itens com cx (Ajustes.comCaixa), nunca com ant. O total vai em um bloco antes de Rações.
+// Geladeira (Lucas): nas bancadas marcadas em Configurações, os legumes, e as recompensas das dietas do bloco Rações, são picados no fim do dia e só porcionados no dia do preparo. Na ficha, são os itens com cx (Ajustes.comCaixa), nunca com ant: 1 na caixa comum, 2 na caixa só da dieta (as escolhidas em Configurações: rinocerontes, elefante e veado-catingueiro, Lucas, 13h17). Cada caixa é uma tela, em um bloco antes de Rações.
 // A Veterinária continua na frente, fora dos blocos. Sem blocos, tudo segue como antes.
 const Blocos = (() => {
   const RACOES = "Rações", GELADEIRA = "Legumes e recompensas para a geladeira", JUNTO = /^(agua|farinha de mosca)$/; // JUNTO: o que se mistura à ração quando também é da véspera (tamanduás)
@@ -36,16 +36,20 @@ const Blocos = (() => {
   // O dia d de uma bancada. l: as fichas dela; todas: as de onde sai a lista de rações. lista: o que preparar, na ordem; resto: as que não têm o que preparar, só o que já ficou pronto ontem.
   // Sem blocos na bancada, é a lista de sempre.
   function doDia(l, d, todas = l) {
-    const serve = x => Ficha.ordena(x.filter(f => Ficha.temTrabalho(f, d)), d); if (!tem(l)) return { lista: serve(l), resto: [], racoes: [], gel: null };
+    const serve = x => Ficha.ordena(x.filter(f => Ficha.temTrabalho(f, d)), d); if (!tem(l)) return { lista: serve(l), resto: [], racoes: [], gel: [] };
     const nomes = racoes(todas); l.forEach(f => { if (!f.vet && f.bloco === RACOES) f.refeicoes.forEach(o => o.itens.forEach(i => { if (i.ant) nomes.add(i.nome); })); }); const x = serve(l.map(f => semRacao(f, nomes))), com = f => f.vet || Ficha.trabalho(f, d).linhas.length > 0;
     return { lista: x.filter(com), resto: x.filter(f => !com(f)), racoes: deRacao(Ficha.ordena(l, d), d, nomes), gel: daGeladeira(l, d) };
   }
-  // O que se deixa picado na geladeira para o dia seguinte, em uma ficha só, como as das rações: { id, racao: 1, gel: 1, linhas: [{ nome, forma, am }] }. Nada, se não há.
+  // O que se deixa picado na geladeira para o dia seguinte: uma ficha para cada caixa, como as das rações: [{ id, racao: 1, gel: 1, nome, linhas: [{ nome, forma, am }] }]. As dietas com caixa própria (cx 2) vêm depois da caixa comum.
   function daGeladeira(l, d) {
-    const v = l.filter(f => !f.vet), linhas = itens(v, d, true).map(({ nome, forma, am }) => ({ nome, forma, am })); if (!linhas.length) return null;
-    return { id: "geladeira", racao: 1, gel: 1, nome: GELADEIRA, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: GELADEIRA, linhas, dietas: [], liberada: JSON.stringify(linhas) };
+    const m = new Map([["", []]]), id = f => f.dieta || f.id, so = (f, vale) => ({ ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(i => vale(i, o)) })) });
+    Ficha.ordena(l, d).forEach(f => { if (f.vet) return; m.get("").push(so(f, i => i.cx === 1)); const p = so(f, i => i.cx === 2); if (p.refeicoes.some(o => o.itens.length)) m.set(id(f), [...(m.get(id(f)) || []), p]); });
+    return [...m].map(([k, v]) => {
+      const linhas = itens(v, d, true).map(({ nome, forma, am }) => ({ nome, forma, am })), premio = v.every(f => f.refeicoes.every(o => o.tipo || !o.itens.length));
+      return linhas.length && { id: "geladeira" + (k && "|" + k), racao: 1, gel: 1, nome: !k ? m.size > 1 ? "Legumes das demais dietas" : "Legumes" : `${premio ? "Recompensas" : "Legumes"}: ${v[0].nome}`, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: GELADEIRA, linhas, dietas: [], liberada: JSON.stringify(linhas) };
+    }).filter(Boolean);
   }
-  // A tabela dela.
+  // A tabela de uma caixa.
   const tabelaGeladeira = (f, t, r = f.linhas) => tabela(null, 0, ["", t], r);
   // A tabela de uma ração, com a coluna dos medidores quando o formulador escolheu algum. r: as linhas, quando a tela divide em duas.
   const tabelaRacao = (f, r = f.linhas, med = f.linhas.some(x => x.med)) => el("table", { cls: "blItens blRacao" }, el("thead", {}, el("tr", {}, ["Dieta", "Vasilhas", "Em cada", med && "Medidor"].filter(Boolean).map(t => el("th", {}, t)))),

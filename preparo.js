@@ -16,7 +16,7 @@ const dia = () => { const d = new Date(); if (P.amanha) d.setDate(d.getDate() + 
 const bancadas = () => [...new Set([...BANCADAS, ...todas().map(f => f.bancada)])].filter(Boolean);
 // Com blocos, as rações vão em um último bloco, e quem só tinha ração sai da sequência (resto), mas continua em "Prontas de ontem".
 let resto = [];
-const doDia = b => { const l = valendo(), x = Blocos.doDia(l.filter(f => f.bancada === b), nDia(dia()), l); if (b === P.bancada) resto = x.resto; return [...x.lista, ...(x.gel ? [x.gel] : []), ...x.racoes]; };
+const doDia = b => { const l = valendo(), x = Blocos.doDia(l.filter(f => f.bancada === b), nDia(dia()), l); if (b === P.bancada) resto = x.resto; return [...x.lista, ...x.gel, ...x.racoes]; };
 /* Regra do Lucas: a mudança que chega depois de a dieta ser marcada como pronta vale a partir do dia seguinte. A ficha pronta fica como foi feita até o fim do dia, e "muda" avisa que há outra.
    Se só parte das fichas da dieta estava pronta, as outras seguem a nova, sem os recintos já feitos. No dia seguinte, o que foi adiantado continua valendo (Ficha.emenda). */
 function valendo() {
@@ -147,11 +147,14 @@ const segue = () => { const u = urgentes()[0]; pag = 0; poe({ agora: u ? u.id : 
    Antes da primeira ficha de cada bloco, aparece uma tela com o que separar para ele, uma vez por dia. Próxima começa o bloco. Depois, a tabela abre pelo botão na ficha ou pela Lista. */
 const trechos = () => Blocos.tem(lista) ? Blocos.trechos(lista, nDia(dia())) : [], trechoDe = f => trechos().find(t => t.bloco && t.l.includes(f));
 const blocoNovo = f => { if (!f || pronta(f) || P.fora || pag || urgentes().length) return null; const t = trechoDe(f); return t && !f.gel && !S.vb?.[qual()]?.includes(t.k) ? t : null; };
-const nBloco = t => { if (t.l[0].gel) return pronta(t.l[0]) ? "pronta" : "para " + (P.amanha ? "o dia seguinte" : "amanhã"); const n = t.l.length, q = t.l.filter(pronta).length; return (t.l[0].racao ? n > 1 ? n + " rações" : "1 ração" : quantas(n)) + (q ? `, ${q} ${q > 1 ? "prontas" : "pronta"}` : ""); };
+const nBloco = t => { const n = t.l.length, q = t.l.filter(pronta).length; return (t.l[0].gel ? n > 1 ? n + " caixas" : "1 caixa" : t.l[0].racao ? n > 1 ? n + " rações" : "1 ração" : quantas(n)) + (q ? `, ${q} ${q > 1 ? "prontas" : "pronta"}` : ""); };
 // Tabela longa vai em duas colunas, com a linha mais baixa se precisar, para a pessoa não ter de rolar a tela.
 const emDuas = (r, tab) => { const m = innerWidth >= 900 && r.length > 14 ? Math.ceil(r.length / 2) : r.length; return el("div", { cls: "blRola" + (m < r.length ? " duas" : "") + (m > 17 ? " baixa" : "") }, tab(r.slice(0, m)), m < r.length ? tab(r.slice(m)) : null); };
 const itensDo = t => {
-  if (t.l[0].gel) return emDuas(t.l[0].linhas, l => Blocos.tabelaGeladeira(t.l[0], P.amanha ? "Dia seguinte" : "Para amanhã", l));
+  if (t.l[0].gel) {
+    const tab = f => l => Blocos.tabelaGeladeira(f, P.amanha ? "Dia seguinte" : "Para amanhã", l);
+    return t.l.length < 2 ? emDuas(t.l[0].linhas, tab(t.l[0])) : el("div", { cls: "blRola blCaixas" }, t.l.map(f => el("section", {}, el("h3", {}, f.nome), tab(f)(f.linhas))));
+  }
   if (t.l[0].racao) return emDuas(t.l, l => el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, ["Ração", P.amanha ? "Dia seguinte" : "Para amanhã"].map(x => el("th", {}, x)))), el("tbody", {}, l.map(f => el("tr", {}, el("td", {}, el("b", {}, f.nome)), el("td", { cls: "am" }, Blocos.inteiro(f.total)))))));
   const d = nDia(dia()); return emDuas(Blocos.itens(t.l, d), l => Blocos.tabela(t.l, d, P.amanha ? ["No dia", "Dia seguinte"] : ["Hoje", "Para amanhã"], l));
 };
@@ -194,7 +197,7 @@ function desenha() {
     m.replaceChildren(itensDo(novoB)); m.scrollTop = 0; return px.replaceChildren("Fazer bloco ›", el("small", {}, nome(f)));
   }
   if (f.racao) {
-    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, f.nome, f.gel ? null : el("small", {}, Blocos.inteiro(f.total) + " no total")), el("div", { cls: "dados" }, f.gel ? el("span", {}, "Pique e guarde junto em uma caixa. Porcione só no dia do preparo.") : [el("span", {}, "Ração ", el("b", {}, AMANHA())), el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Bloco " + f.bloco)])));
+    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, f.nome, f.gel ? null : el("small", {}, Blocos.inteiro(f.total) + " no total")), el("div", { cls: "dados" }, f.gel ? [el("span", {}, "Tudo junto em uma caixa, na geladeira. Porcione só no dia do preparo."), trechoDe(f)?.l.length > 1 ? el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Ver as caixas") : null] : [el("span", {}, "Ração ", el("b", {}, AMANHA())), el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Bloco " + f.bloco)])));
     m.replaceChildren(f.gel ? itensDo({ l: [f] }) : emDuas(f.linhas, l => Blocos.tabelaRacao(f, l))); m.scrollTop = 0; if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
   } else {
   paginas = encaixa(f); const tb = trechoDe(f); if (tb) $("#quem .dados")?.append(el("button", { cls: "bBloco", onclick: () => verItens(tb) }, "Bloco " + tb.t)); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));
