@@ -27,7 +27,7 @@ const Impressao = (() => {
   }
 
   /* ---------- folhas ---------- */
-  const cabecalho = (t, b, c) => el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img").src, alt: "Zoo São Paulo" }), el("div", {}, el("small", {}, t), el("b", {}, "Bancada " + b), c ? el("strong", {}, c) : null), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })));
+  const cabecalho = (t, b, c) => el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, t), el("b", {}, "Bancada " + b), c ? el("strong", {}, c) : null), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })));
   const nomeia = f => { const { t } = Ficha.titulo(f); return [el("b", {}, t), f.vet ? el("em", { cls: "vt" }, "Veterinária") : null]; };
   // "1ª, 2ª (07:00), 3ª (14:30)": a hora aparece uma vez para as refeições seguidas da mesma hora.
   const comHora = l => l.map((o, k) => Ficha.curto(o) + (o.prep && o.prep !== l[k + 1]?.prep ? ` (${o.prep})` : "")).join(", ");

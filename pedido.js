@@ -39,7 +39,7 @@ const Pedido = (() => {
 
   function texto(P, seg, p, obs) {
     return ["*Pedido de capins*", titulo(P, seg), ...p.es.flatMap(e => ["", `*${diaDe(P, e)}*`, ...(e.nao ? ["Sem entrega"] : e.l.filter(x => x.q).map(x => `${x.nome}: *${quanto(x)}*${x.un ? ` (${emKg(x)})` : ""}${x.extra ? `. ${notaEx(x)}` : ""}`))]),
-      "", "*Total da semana*", ...p.itens.map(i => [i, totalDe(p, i)]).filter(x => x[1]).map(([i, q]) => `${i.nome}: ${quanto(i, q)}${i.un ? ` (${emKg(i, q)})` : ""}`), ...(obs ? ["", `Observação: ${obs}`] : []), "", "Nutrição Animal, Zoo de São Paulo"].join("\n");
+      "", "*Total da semana*", ...p.itens.map(i => [i, totalDe(p, i)]).filter(x => x[1]).map(([i, q]) => `${i.nome}: ${quanto(i, q)}${i.un ? ` (${emKg(i, q)})` : ""}`), ...(obs ? ["", `Observação: ${obs}`] : []), "", Instituicao.assina()].join("\n");
   }
 
   // O que vai na imagem (folheto.js).

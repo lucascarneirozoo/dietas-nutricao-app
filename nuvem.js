@@ -2,7 +2,7 @@
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
 // O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", as pessoas e os perfis, em "Usuarios.json" (acesso.js), os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json".
 // Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
-// Os animais internados ficam na pasta das dietas, porque a bancada só lê essa pasta.
+// Os animais internados e a instituição (instituicao.js) ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
   const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
@@ -158,7 +158,9 @@ const Nuvem = (() => {
       let dir; try { dir = await pastaDietas(tok, app.fichas.link()); }
       catch (e) { if ([400, 403, 404].includes(e.status)) return muda("Pasta não encontrada", true); throw e; }
       const drive = dir.parentReference.driveId, tinha = app.fichas.guardadas(), novas = {}, baixar = [];
-      for (const i of await filhos(tok, drive, dir.id)) { const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag && (id !== "internados" || tinha[id].vet)) novas[id] = tinha[id]; else baixar.push([id, i]); }
+      for (const i of await filhos(tok, drive, dir.id)) {
+        if (i.name === app.instituicao.ARQUIVO && i.cTag !== app.instituicao.tag()) try { app.instituicao.junta(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn("instituição", e); } // sem ela, as fichas seguem
+        const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag && (id !== "internados" || tinha[id].vet)) novas[id] = tinha[id]; else baixar.push([id, i]); }
       while (baixar.length) await Promise.all(baixar.splice(0, 6).map(async ([id, i]) => {
         const r = await baixa(tok, drive, i); let ficha = null, vet;
         try { const j = await r.json(); if (id === "internados") vet = { fichas: j.fichas || [], subs: j.subs || {} }; else ficha = j.ficha || null; } catch { console.warn("arquivo ignorado", i.name); if (tinha[id]) { novas[id] = tinha[id]; return; } }
@@ -199,8 +201,8 @@ const Nuvem = (() => {
 
       const pastas = {}, achaPasta = fora => dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)); // a pasta diz se a dieta está em uso
       const pasta = async fora => pastas[fora] ||= achaPasta(fora) || await novaPasta(tok, drive, raiz.id, fora ? SUBFORA : SUBPASTA);
-      const la = {};
-      for (const fora of [true, false]) if (achaPasta(fora)) (await filhos(tok, drive, achaPasta(fora).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; }); // nas duas pastas, vale a em uso
+      const la = {}; let inst;
+      for (const fora of [true, false]) if (achaPasta(fora)) (await filhos(tok, drive, achaPasta(fora).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; else if (!fora && i.name === app.instituicao.ARQUIVO) inst = i; }); // nas duas pastas, vale a em uso
       const inter = la[app.internados.ID]; delete la[app.internados.ID]; // não é uma dieta
 
       sumico = await procuraSumico(tok, drive, dentro, la);
@@ -240,6 +242,7 @@ const Nuvem = (() => {
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
       for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
+      await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição");
       app.internados.refaz();
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura

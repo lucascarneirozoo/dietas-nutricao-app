@@ -1,8 +1,8 @@
 {
   "id": "inicio",
-  "name": "Nutrição Animal",
-  "short_name": "Nutrição",
-  "description": "Página inicial dos apps da Nutrição Animal: Formulação, Preparo e Estoque. Funciona sem internet.",
+  "name": "Bradypus 2.0",
+  "short_name": "Bradypus 2.0",
+  "description": "Bradypus 2.0, manejo nutricional e alimentar: Formulação, Preparo e Estoque. Funciona sem internet.",
   "lang": "pt-BR",
   "start_url": "./inicio.html",
   "scope": "./",

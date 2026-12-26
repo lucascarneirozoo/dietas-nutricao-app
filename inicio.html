@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Nutrição Animal</title>
+<title>Bradypus 2.0</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#30582F">
 <link rel="manifest" href="inicio.webmanifest">
@@ -15,8 +15,9 @@ html,body{margin:0}
 body{background:var(--fundo);color:var(--tinta);font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 :focus-visible{outline:4px solid var(--oliva);outline-offset:3px}
 header{background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:12px}
-header img{height:40px}
-header div{font-weight:700;color:var(--verde);line-height:1.15}
+header .inst{height:46px;max-width:170px;object-fit:contain}
+.sis{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:14px;color:var(--cinza);white-space:nowrap}.sis img{height:26px}
+header div{font-weight:700;font-size:20px;color:var(--verde);line-height:1.15}
 header small{display:block;font-weight:400;font-size:15px;color:var(--cinza)}
 main{max-width:1080px;margin:0 auto;padding:clamp(20px,6vh,64px) 16px 32px}
 h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
@@ -27,7 +28,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 .app b{font-size:25px;line-height:1.15;color:var(--verde)}
 .app span{grid-column:1/-1;margin-top:6px}
 .app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:16px;margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:10px;padding:6px 12px}
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 #config{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:16px;text-decoration:none;color:inherit}
 #config:hover{border-color:var(--verde)}#config i{font-style:normal;font-size:26px;line-height:1;color:var(--verde)}#config b{color:var(--verde);font-size:20px}#config span{color:var(--cinza);font-size:16px}
 #perfil{margin:22px 0 0;color:var(--cinza);font-size:16px}
@@ -39,15 +40,16 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="Zoo São Paulo"><div>Nutrição Animal<small>Página inicial</small></div></header>
+<header><img class="inst" src="logo.png" alt="Logo da instituição"><div><span class="instN sempre"></span><small>Nutrição Animal</small></div><span class="sis"><img src="bradypus-simbolo.png" alt=""><span>Bradypus 2.0</span></span></header>
 <main>
 <h1>O que você vai fazer?</h1>
 <div id="apps"></div>
-<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Pessoas e perfis, pontos de distribuição, rações em uso e cópia de segurança</span></a>
+<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Pessoas e perfis, instituição, pontos de distribuição, rações em uso e cópia de segurança</span></a>
 <p id="perfil"></p>
 </main>
 <script src="base.js"></script>
 <script src="acesso.js"></script>
+<script src="instituicao.js"></script>
 <script src="inicio.js"></script>
 </body>
 </html>
