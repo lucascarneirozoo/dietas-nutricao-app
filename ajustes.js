@@ -86,7 +86,7 @@ const Ajustes = (() => {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
     const op = (t, s, vai) => el("button", { cls: "op", onclick: vai }, el("b", {}, t), el("small", {}, s));
     janela("Configurações", null, corpo(op("Pessoas e perfis", Acesso.resumo(), () => Acesso.tela()), op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Blocos de preparo", `${resumoBlocos()} Dietas parecidas, feitas em sequência na bancada`, () => telaBlocos()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
-      op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()),
+      op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()), op("Medidores de ração", Medidas.resumoRacao(), () => Medidas.telaRacao()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
       op("Cópia de segurança", Copia.resumo(), () => Copia.tela()),
       op("Banco de alimentos", `Trocar o arquivo. Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp));
