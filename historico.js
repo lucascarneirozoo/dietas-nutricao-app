@@ -40,7 +40,8 @@ const Historico = (() => {
     rot: d.refeicoes.map((_, k) => Manejo.rot(k) + (d.refeicoes[k].tipo ? "" : " refeição")), its: d.itens.filter(i => i.inc > 0).map(i => ({ i, nome: Manejo.nomeItem(i), cat: ALIM[i.alimento]?.["Grupo alimentar"], pct: pctTela(+i.inc), forma: Manejo.forma(i), grade: Manejo.grade(i), parte: Manejo.partes(i) })), dir: d.refeicoes.map((_, k) => Manejo.fixos(k).filter(i => i.direto.g > 0).map(i => ({ i, nome: Manejo.nomeItem(i), q: Manejo.textoDireto(i.direto), dias: Manejo.rotDias(i.direto.dias), forma: Manejo.forma(i) }))) }; });
   const tams = i => ["PP", "P", "M", "G"].filter(k => i.medidor?.includes(k)).join(" e "); // sempre na mesma ordem, para a ordem dos toques não virar mudança
   function compara(ref, agora) {
-    const cheia = d => Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) });
+    // O peso do feixe muda com a entrega: não é uma mudança da dieta.
+    const cheia = d => Medidas.acerta(Manejo.normaliza({ ...nova(), ...structuredClone(d), itens: d.itens.map(i => ({ ...structuredClone(i), alimento: nomeAtual(i.alimento) })) }), true);
     const a = olha(cheia(ref)), b = olha(cheia(agora)), l = [], diz = (rot, x, y, vazio = "em branco") => { if (x !== y) l.push(`${rot}: ${x || vazio} para ${y || vazio}`); };
     // Alimentos
     const falta = a.its.filter(x => !b.its.some(y => y.i.alimento === x.i.alimento)), entra = b.its.filter(y => !a.its.some(x => x.i.alimento === y.i.alimento));

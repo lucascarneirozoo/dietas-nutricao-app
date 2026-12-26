@@ -100,7 +100,8 @@ const Ajustes = (() => {
   const usa = (d, s) => Recintos.setores(d).some(x => igual(x, s));
   function tela() {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
-    const op = (t, s, vai) => el("button", { cls: "op", onclick: vai }, el("b", {}, t), el("small", {}, s));
+    deAjustes = false; mudando = mudandoB = null;
+    const op = (t, s, vai) => el("button", { cls: "op", onclick: () => { deAjustes = true; vai(); } }, el("b", {}, t), el("small", {}, s));
     janela("Configurações", null, corpo(op("Pessoas e perfis", Acesso.resumo(), () => Acesso.tela()), op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Blocos de preparo", `${resumoBlocos()} Dietas parecidas, feitas em sequência na bancada`, () => telaBlocos()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
       op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()), op("Medidores de ração", Medidas.resumoRacao(), () => Medidas.telaRacao()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
@@ -135,7 +136,7 @@ const Ajustes = (() => {
     }
     const fora = emUso.filter(Recintos.foraDaLista).length;
     janela("Pontos de distribuição", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes."), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com ponto de distribuição fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
-      el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), el("div", { cls: "chips" }, el("button", { onclick: () => { mudando = null; tela(); } }, "Voltar"))));
+      el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha)));
   }
   const resumoBlocos = () => { const n = BANCADAS.reduce((s, b) => s + blocos(b).length, 0); return n ? n === 1 ? "1 bloco." : n + " blocos." : ""; };
   let bancadaB = null, mudandoB = null; // a bancada à vista e o bloco com o nome aberto para alterar
@@ -176,7 +177,7 @@ const Ajustes = (() => {
       el("div", { cls: "chips", role: "group", "aria-label": "Bancada" }, BANCADAS.map(x => el("button", { "aria-pressed": String(x === b), onclick: () => { bancadaB = x; mudandoB = null; telaBlocos(); } }, x))),
       sem ? el("div", { cls: "aviso" }, `${nDietas(sem)} sem bloco, em todas as bancadas. `, el("button", { onclick: () => { naLista.filtro = "semBloco"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), l.length ? [el("label", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, "Legumes na geladeira"), el("small", {}, "Picados no fim do dia e porcionados só no dia")), el("input", { type: "checkbox", style: "width:24px;height:24px;accent-color:var(--verde)", checked: geladeira(b), onchange: e => telaBlocos(gravaGeladeira(b, e.target.checked ? [] : null) ? `Legumes na geladeira: ${e.target.checked ? "ligado" : "desligado"} em ${b}.` : erro) })), geladeira(b) ? asCaixas() : null,
-        el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, Blocos.RACOES), el("small", {}, "Sempre o último. Reúne as rações da bancada" + (dele(Blocos.RACOES).length ? ` e ${nDietas(dele(Blocos.RACOES).length)} que só ${dele(Blocos.RACOES).length > 1 ? "têm" : "tem"} ração` : ""))))] : null, el("div", { cls: "chips" }, el("button", { onclick: () => { mudandoB = null; tela(); } }, "Voltar"))));
+        el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, Blocos.RACOES), el("small", {}, "Sempre o último. Reúne as rações da bancada" + (dele(Blocos.RACOES).length ? ` e ${nDietas(dele(Blocos.RACOES).length)} que só ${dele(Blocos.RACOES).length > 1 ? "têm" : "tem"} ração` : ""))))] : null));
   }
   return { ARQUIVO, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

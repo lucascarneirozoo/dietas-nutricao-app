@@ -22,6 +22,12 @@
   // Arredonda para cima no múltiplo da precisão, sem erro de ponto flutuante.
   function arredondaCima(v, p) { return p > 0 ? +(Math.ceil(+(v / p).toFixed(9)) * p).toFixed(9) : v; }
 
+  // Item contado em feixes, que variam de peso a cada entrega: vai o múltiplo mais perto, para cima ou para baixo, desde que não fique mais do que a folga abaixo do ideal (folga 0,1: até 10%). Se ficaria, vai o de cima.
+  function arredonda(v, p, folga) {
+    var c = arredondaCima(v, p), b = +(c - p).toFixed(9);
+    return folga > 0 && p > 0 && b > 0 && v - b < c - v && b >= v * (1 - folga) - 1e-9 ? b : c;
+  }
+
   // d: { itens:[{alimento, inclusao, ingestao, unidade, gPorUn, vezes, dias}], modeloEM, kcal, pesoKg, animais, vasilhas, precisao:{g,kg,Un} }
   function calcular(d, banco) {
     var itens = d.itens.map(function (i) {
@@ -51,19 +57,19 @@
       }
     };
   }
-  // O que será pesado: sempre para cima, igual à planilha. Em nutrição, o erro é para mais, nunca para menos.
-  function pesavel(v, p) { return v > 0 ? arredondaCima(v, p) : 0; }
+  // O que será pesado: sempre para cima, igual à planilha. Em nutrição, o erro é para mais, nunca para menos. A exceção é o feixe, com a folga.
+  function pesavel(v, p, folga) { return v > 0 ? arredonda(v, p, folga) : 0; }
 
   // g: média por dia para o grupo. Divide a semana igual entre as vezes em que o item é servido e arredonda a vasilha.
   // partes (opcional): quanto do total da semana vai em cada refeição, como [1/3, 2/3], no lugar da divisão igual.
-  function porcoes(g, vezes, vasilhas, passo, partes) {
+  function porcoes(g, vezes, vasilhas, passo, partes, folga) {
     var n = vezes.reduce(function (s, v) { return s + v; }, 0);
-    var l = vasilhas.map(function (v, k) { return vezes[k] ? pesavel(partes ? g * 7 * partes[k] / vezes[k] / v : g * 7 / n / v, passo) : 0; });
+    var l = vasilhas.map(function (v, k) { return vezes[k] ? pesavel(partes ? g * 7 * partes[k] / vezes[k] / v : g * 7 / n / v, passo, folga) : 0; });
     return { porcoes: l, media: l.reduce(function (s, p, k) { return s + p * vasilhas[k] * vezes[k]; }, 0) / 7 };
   }
 
   // Formulação: calcula o ideal, arredonda cada porção que sai da cozinha e recalcula a dieta com o que foi pesado.
-  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, vezes, vasilhas, partes }] }
+  // d: { pesoKg, animais, kcal, modeloEM, precisao (g), itens:[{ alimento, inclusao, ingestao, precisao, vezes, vasilhas, partes, folga }] }
   // vezes: dias por semana em cada refeição, como [7, 3]. vasilhas: quantas em cada refeição, como [2, 1]. precisao do item: o passo dele, no lugar do geral.
   // fixos (opcional): [{ alimento, g (média por dia para o grupo), porcoes }], o que entra em quantidade digitada. Soma na energia e nos nutrientes, sem mudar os itens.
   // idealG e pesadoG são a média por dia para o grupo; porcoes é o que vai em cada vasilha, refeição por refeição.
@@ -76,7 +82,7 @@
     var animais = d.animais || 1, r = { ideal: ideal, soma: soma, pesado: 0, comido: 0, ms: 0, kcal: 0 };
     r.itens = ideal.itens.map(function (i, k) {
       var it = d.itens[k], g = i.ofertado * animais;
-      var q = porcoes(g, it.vezes || [7], it.vasilhas || [1], it.precisao || d.precisao, it.partes), p = q.media;
+      var q = porcoes(g, it.vezes || [7], it.vasilhas || [1], it.precisao || d.precisao, it.partes, it.folga), p = q.media;
       var c = p / animais * (it.ingestao || 1);
       r.pesado += p; r.comido += c; r.ms += c * i.ms; r.kcal += c * i.em;
       return { a: i.a, em: i.em, ms: i.ms, idealG: g, pesadoG: p, porcoes: q.porcoes, comidoG: c, msG: c * i.ms };
@@ -97,6 +103,6 @@
     };
     return r;
   }
-  var api = { requerimento: requerimento, calcular: calcular, arredondaCima: arredondaCima, pesavel: pesavel, porcoes: porcoes, formular: formular, COLUNA_EM: COLUNA_EM };
+  var api = { requerimento: requerimento, calcular: calcular, arredondaCima: arredondaCima, arredonda: arredonda, pesavel: pesavel, porcoes: porcoes, formular: formular, COLUNA_EM: COLUNA_EM };
   if (typeof module !== "undefined") module.exports = api; else raiz.Motor = api;
 })(this);

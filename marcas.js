@@ -77,7 +77,7 @@ const Marcas = (() => {
       falta.length ? [el("h3", {}, "Falta cadastrar no Banco"), falta.map(linha), el("h3", {}, "Rações e suplementos")] : null,
       l.filter(([c, p]) => deMarca(p) && !ids.includes(c)).map(linha), !l.length && el("p", {}, "Nenhum produto ligado ainda."),
       outros.length ? todos === true ? [el("h3", {}, "Outros alimentos"), outros.map(linha)] : el("button", { cls: "lnk", onclick: () => tela(true) }, `Mostrar os outros ${outros.length} alimentos ligados`) : null,
-      el("div", {}, el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque")), el("div", { cls: "chips" }, el("button", { onclick: () => Ajustes.tela() }, "Voltar"))));
+      el("div", {}, el("button", { cls: "btn", style: "margin-top:14px", onclick: ligar }, "+ Ligar um produto do Estoque"))));
   }
   async function ligar() {
     const l = await estoque(), ja = ligados().map(x => x[0]);

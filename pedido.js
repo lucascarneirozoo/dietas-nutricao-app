@@ -28,7 +28,7 @@ const Pedido = (() => {
     const ex = g.ex.filter(x => x.nome && x.q > 0), sai = es.map(e => {
       if (e.nao) return { ...e, l: [] };
       const l = itens.map(i => { const conta = e.l.find(x => x.nome === i.nome)?.q || 0, base = g.aj[`${e.id}|${i.nome}`] ?? conta; return { ...i, conta, base, q: base, extra: 0, motivo: "" }; });
-      ex.filter(x => x.id === e.id).forEach(x => { let i = l.find(y => limpa(y.nome) === limpa(x.nome)); if (!i) l.push(i = { nome: x.nome, un: ALIM[x.nome] ? Painel.pesoFeixe(x.nome) : 0, conta: 0, base: 0, q: 0, extra: 0, motivo: "", so: true }); i.q += x.q; i.extra += x.q; if (x.m && !i.motivo.split(", ").includes(x.m)) i.motivo += (i.motivo && ", ") + x.m; });
+      ex.filter(x => x.id === e.id).forEach(x => { let i = l.find(y => limpa(y.nome) === limpa(x.nome)); if (!i) l.push(i = { nome: x.nome, un: ALIM[x.nome] ? Medidas.pesoPadrao(x.nome) : 0, conta: 0, base: 0, q: 0, extra: 0, motivo: "", so: true }); i.q += x.q; i.extra += x.q; if (x.m && !i.motivo.split(", ").includes(x.m)) i.motivo += (i.motivo && ", ") + x.m; });
       return { ...e, l };
     });
     return { es: sai, itens: [...new Map(sai.flatMap(e => e.l).map(x => [limpa(x.nome), { nome: x.nome, un: x.un, so: x.so }])).values()] };
