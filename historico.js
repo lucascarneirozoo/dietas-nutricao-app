@@ -9,7 +9,7 @@
 //   { versao: 1, registros: { id da dieta: [[data, texto]] }, bases: { id da dieta: como ela veio da ficha } }
 // O id de um registro antigo é "a" e a posição dele na lista: nunca mude a ordem nesse arquivo.
 const Historico = (() => {
-  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes", "ordem"];
+  const DA_DIETA = ["nome", "especie", "setor", "recinto", "recintos", "individual", "bancada", "bloco", "vet", "peso", "animais", "taxa", "tmb", "ajuste", "kcalFixa", "modelo", "recom", "precisao", "obs", "refeicoes", "ordem"];
   const DO_ITEM = ["alimento", "inc", "come", "precisao", "gUn", "presas", "corte", "grade", "vespera", "tratador", "parte"];
   const so = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !== "").map(k => [k, structuredClone(o[k])]));
   const resume = d => ({ ...so(d, DA_DIETA), itens: d.itens.map(i => so(i, DO_ITEM)) });
@@ -69,11 +69,11 @@ const Historico = (() => {
       if (!x.i.tratador !== !y.i.tratador) l.push(`${y.nome}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`);
       const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
       diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
-      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
+      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, medidor para o preparador`, (x.i.medidor || []).join(" e "), (y.i.medidor || []).join(" e "), "só em gramas"); diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
       const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
-    [["Nome", "nome"], ["Espécie", "especie"], ["Ponto de distribuição", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"]].forEach(([r, k]) => { if (k !== "recinto" || !A.recintos && !B.recintos) diz(r, txt(A[k]), txt(B[k])); });
+    [["Nome", "nome"], ["Espécie", "especie"], ["Ponto de distribuição", "setor"], ["Recinto", "recinto"], ["Bancada", "bancada"], ["Bloco", "bloco"]].forEach(([r, k]) => { if (k !== "recinto" || !A.recintos && !B.recintos) diz(r, txt(A[k]), txt(B[k])); });
     const comuns = (v, w) => v.seq.filter(n => w.seq.includes(n)).join("|"); if ((A.ordem || B.ordem) && comuns(a, b) !== comuns(b, a)) l.push(`Ordem dos itens na ficha: ${B.ordem ? "alterada" : "voltou à automática"}`);
     if (!!A.vet !== !!B.vet) l.push(B.vet ? "Está na Veterinária" : "Saiu da Veterinária");
     if (A.recintos && B.recintos) { const p = Recintos.par(A.recintos, B.recintos); B.recintos.forEach(x => { const y = p.de(x); if (y) diz(`Observação de ${Recintos.rotulo(x)}`, txt(y.obs), txt(x.obs), "nenhuma"); }); }

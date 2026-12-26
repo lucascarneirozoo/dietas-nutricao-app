@@ -31,7 +31,7 @@ const Padroes = (() => {
 
   /* ---------- da dieta para a padrão, e da padrão para a dieta ---------- */
   // O que é do animal, e não da dieta.
-  const DO_ANIMAL = ["recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe"];
+  const DO_ANIMAL = ["bloco", "recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe"];
   const semAnimal = d => { semGuardados(d); DO_ANIMAL.forEach(k => delete d[k]); return Object.assign(d, { id: Date.now().toString(36), animais: 1, setor: "", recinto: "", vet: false }); };
   function deDieta(x) {
     const d = arruma(x), n = +d.animais || 1, sps = (d.especie || "").split(/\),\s*/);
