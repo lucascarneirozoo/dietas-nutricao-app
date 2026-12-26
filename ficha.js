@@ -2,7 +2,7 @@
 // Ficha de preparo: o que a bancada precisa saber para montar as refeições de um animal ou grupo.
 // Ao liberar uma dieta, o app guarda nela esta ficha pronta, com as quantidades já calculadas. A bancada só vê a ficha liberada:
 // mudanças na dieta, no Banco ou na marca em uso só chegam lá quando o formulador libera de novo.
-// Formato: { v: 1, nome, comum, setor, recinto, bancada, animais, vet, obs, elaborada, liberada,
+// Formato: { v: 1, nome, comum, setor, recinto, bancada, bloco e blocoN (o bloco de preparo e a posição dele na bancada, em blocos.js), animais, vet, obs, elaborada, liberada,
 //   refeicoes: [{ nome, tipo, prep, oferta, vasilhas, vesp (preparada inteira um dia antes), itens: [{ nome, g (em cada vasilha), un (peso de uma unidade, se for contado), med (é uma medida de suplemento), nu (o nome da unidade, como "feixe" ou "colher"; sem ele, é "unidade" ou, no suplemento, "medida"),
 //     pr (presa inteira: { n: quantas, t: "Rato", c: o tamanho }; nome é o da presa e g segue sendo o peso total. Em vários recintos, no lugar de c vem l: [[tamanho, a partir de quantos g]] e ate, porque o peso muda com o recinto),
 //     forma, dias em que é servido (segunda é 0), ant (o item é preparado um dia antes) }] }],
@@ -80,7 +80,7 @@ const Ficha = (() => {
     const nome = i => { if (i.presas) return Medidas.escala(i.alimento).t; const c = CAT[ALIM[i.alimento]["Grupo alimentar"]]; return c.media === i.alimento && VARIADOS[c.id] || i.alimento; };
     // Só vai na ficha o nome diferente do comum: assim, as fichas de antes continuam iguais.
     const outroNome = i => { const n = i.gUn > 0 && Medidas.nome(i.alimento, i.gUn); return n && n !== nomeUn({ med: ALIM[i.alimento]["Grupo alimentar"] === "Suplementos" }) ? { nu: n } : {}; };
-    return comOrdem(comMix({ v: 1, nome: D.nome, comum: (D.especie || "").replace(/\s*\([^)]*\)/g, "").trim(), setor: D.setor || "", recinto: D.recinto || "", bancada: D.bancada || "", animais: rs ? Recintos.total(rs) : +D.animais || 1, ...(rs && { recintos: rs }), ...(rs && D.individual && { individual: pesoBase() }), vet: !!D.vet, obs: (D.obs || "").trim(),
+    return comOrdem(comMix({ v: 1, nome: D.nome, comum: (D.especie || "").replace(/\s*\([^)]*\)/g, "").trim(), setor: D.setor || "", recinto: D.recinto || "", bancada: D.bancada || "", ...Ajustes.naFicha(D.bancada, D.bloco), animais: rs ? Recintos.total(rs) : +D.animais || 1, ...(rs && { recintos: rs }), ...(rs && D.individual && { individual: pesoBase() }), vet: !!D.vet, obs: (D.obs || "").trim(),
       // O que o tratador oferece direto no recinto não passa pela cozinha.
       refeicoes: D.refeicoes.map((o, k) => ({ nome: Manejo.rot(k) + (o.tipo ? "" : " refeição"), tipo: o.tipo || "", prep: o.prep || "", oferta: o.oferta || "", vasilhas: rs ? +o.vasilhas || 1 : v[k], ...(rs && o.porAnimal && { porAnimal: 1 }), ...(Manejo.todaVespera(k) && { vesp: 1 }),
         itens: l.flatMap(x => { const dias = Manejo.grade(x.item)[k]; return dias.length && !x.item.tratador ? [{ nome: nome(x.item), ...(rs ? porAnimal(x, k) : { g: +x.porcoes[k].toFixed(3) }), un: x.item.gUn > 0 ? x.item.gUn : 0, ...(x.item.presas && { pr: Manejo.presaDe(x.item, x.porcoes[k], !!rs) }), ...(x.item.gUn > 0 && ALIM[x.item.alimento]["Grupo alimentar"] === "Suplementos" && { med: 1 }), ...outroNome(x.item), forma: Manejo.forma(x.item), dias, ...(Manejo.naVespera(x.item, k) && { ant: 1 }) }] : []; }) })).filter(o => o.itens.length) }), l, nome);
@@ -93,7 +93,7 @@ const Ficha = (() => {
   const observacoes = f => { const l = f.obs ? f.obs.split("\n") : [], ditas = l.map(limpa).filter(t => /\bmix\b|\bvariad[oa]s\b/.test(t)); return [...l, ...Object.entries(f.mix || {}).filter(([n]) => !ditas.some(t => DESCREVE[n]?.test(t))).map(([n, t]) => `${n}: ${t}`), ...obsRecintos(f)]; };
   // Com vários recintos, a medida de suplemento é comparada pelo que se serve: a conta e o passo por trás dela não aparecem na bancada.
   const servido = f => f.recintos ? { ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.map(i => i.med ? { ...i, a: grupos(f).map(g => porcao(i, o, g)), s: 0 } : i) })) } : f;
-  const igual = (a, b) => { const s = f => { const { elaborada, liberada, rec, mix, secos, ...x } = servido(f); return JSON.stringify(x); }; return s(a) === s(b); };
+  const igual = (a, b) => { const s = f => { const { elaborada, liberada, rec, mix, secos, bloco, blocoN, ...x } = servido(f); return JSON.stringify([x, bloco]); }; return s(a) === s(b); };
   // A última vez em que algo da ficha mudou para a bancada: a liberação ou, depois dela, a lista de recintos.
   const versao = f => f.rec?.em || f.liberada;
   // Na ficha de um animal só, o nome já está no título, e aqui vai o setor.
@@ -283,11 +283,14 @@ const Ficha = (() => {
   // A primeira hora do que se prepara no próprio dia; sem dia, na semana. O que fica pronto na véspera não conta. "99": sem hora. Nada: a dieta só tem o que adiantar para o dia seguinte.
   const cedo = l => l.map(o => o.prep || "99").sort()[0] || "";
   const horaDoDia = (f, d) => cedo(soCom(f, i => !i.ant && (d == null || i.dias.includes(d))));
-  // Primeiro as que têm preparo no dia, com as da Veterinária na frente; por último, as que são só para adiantar. Em cada grupo: hora, setor e recinto.
+  // Primeiro as que têm preparo no dia, com as da Veterinária na frente; por último, as que são só para adiantar. Em cada grupo: bloco, hora, setor e recinto.
+  // O bloco inteiro vai na hora da dieta dele que começa mais cedo, para nenhuma atrasar. Os que têm a mesma hora seguem a posição em Configurações, e a dieta sem bloco vai na hora dela, depois deles.
   function ordena(l, d) {
     const h = f => horaDoDia(f, d), v = f => h(f) || cedo(d == null ? f.refeicoes : adianta(f, d)), c = (a, b) => a.localeCompare(b, "pt", { numeric: true });
+    const bl = f => f.vet ? "" : f.bloco || "", m = new Map(), chaveB = f => `${!h(f)}|${f.bancada}|${bl(f)}`, x = f => bl(f) ? m.get(chaveB(f)) : { h: v(f), n: 1e3 };
+    l.forEach(f => { if (!bl(f)) return; const k = chaveB(f), y = m.get(k), n = f.blocoN ?? 999; if (!y) m.set(k, { h: v(f), n }); else { if (v(f) < y.h) y.h = v(f); y.n = Math.min(y.n, n); } });
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
-    return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
+    return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(x(a).h, x(b).h) || x(a).n - x(b).n || c(bl(a), bl(b)) || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
   return { monta, sequencia, SECO, servidas, igual, versao, onde, soNomes, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, junta, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();

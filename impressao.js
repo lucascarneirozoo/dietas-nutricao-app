@@ -40,14 +40,17 @@ const Impressao = (() => {
     const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: Ficha.trabalho(f, (d + 1) % 7).feito })).filter(x => x.h || x.am.length);
     const linha = x => el("tr", {}, el("td", { cls: "c" }, x.h ? quadrinho("") : null), el("td", { cls: "c" }, x.h && x.h !== "99" ? x.h : ""), el("td", {}, nomeia(x.f), Ficha.onde(x.f) ? el("small", {}, " " + Ficha.onde(x.f)) : null),
       el("td", {}, comHora(x.hoje)), el("td", {}, x.ontem.length ? el("span", { cls: "vsp" }, el("span", {}, daVespera(x.ontem), conf(x.f)), quadrinho("Não achei")) : null), el("td", { cls: "am" }, x.am.length ? [quadrinho(""), daVespera(x.am)] : null));
-    const so = linhas.filter(x => !x.h);
-    return el("section", { cls: "folha dia" }, cabecalho("Folha do dia", b, porExtenso(data)),
+    // Com blocos, cada um tem o seu título na sequência, e a folha seguinte diz o que separar para ele.
+    const tr = Blocos.tem(l) ? Blocos.trechos(l, d) : null, vai = new Map(linhas.map(x => [x.f, x])), seq = so => tr ? tr.filter(t => t.so === so).flatMap(t => { const v = t.l.map(f => vai.get(f)).filter(Boolean); return v.length ? [el("tr", { cls: "bl" }, el("td", { colspan: 6 }, t.t)), ...v.map(linha)] : []; }) : linhas.filter(x => !x.h === so).map(linha);
+    const so = linhas.filter(x => !x.h), itens = tr?.map(t => t.bloco && Blocos.itens(t.l, d).length ? el("section", { cls: Blocos.itens(t.l, d).length > 20 ? "longo" : "" }, el("h3", {}, t.t, el("small", {}, `${conta(new Set(t.l.map(f => f.id)).size, "dieta", "dietas")}${t.so ? ", só para adiantar" : ""}`)), Blocos.tabela(t.l, d)) : null).filter(Boolean);
+    const folha = el("section", { cls: "folha dia" }, cabecalho("Folha do dia", b, porExtenso(data)),
       prontas ? el("div", { cls: "pront" }, el("h2", {}, "Prontas de ontem, separar para expedição"), el("div", { cls: "tn" }, turnos.map((g, k) => g.length ? el("div", { cls: k === 2 ? "semh" : "" }, el("h3", {}, Ficha.TURNOS[k]), g.map(x => el("p", {}, el("span", {}, nomeia(x.f), conf(x.f), el("small", {}, [Ficha.quais(x.l), Ficha.onde(x.f)].filter(Boolean).map(t => " " + t).join(" ·")), x.f.recintos?.length > 1 ? el("span", { cls: "falt" }, "Faltou em: ", x.f.recintos.map(r => quadrinho(r.r))) : null), quadrinho("Achei"), quadrinho("Não achei")))) : null))) : null,
       prontas || linhas.some(x => x.ontem.length) ? el("p", { cls: "nota" }, el("b", {}, "Não achou? "), "Prepare na hora, pela coluna de ", el("b", {}, Ficha.NOMEDIA[d]), " da ficha", l.some(f => f.recintos) ? ". Ficha sem os dias da semana: a quantidade é a mesma todos os dias." : ".", linhas.concat(turnos.flat()).some(x => conf(x.f)) ? " * Dieta ou recintos mudaram no próprio dia: confira antes de separar." : "") : null,
       linhas.length ? el("table", { cls: "seq" }, el("colgroup", {}, [13, 14, 88, 62, 56, 48].map(w => el("col", { style: `width:${w}mm` }))),
         el("thead", {}, el("tr", { cls: "rep" }, el("td", { colspan: 6 }, `Bancada ${b}, ${porExtenso(data)}`)), el("tr", {}, ["Feito", "Hora", "Dieta", "Preparar hoje", "Já pronto de ontem", `Adiantar para ${seg}`].map(t => el("th", {}, t)))),
-        el("tbody", {}, linhas.filter(x => x.h).map(linha), so.length ? el("tr", { cls: "sub" }, el("td", { colspan: 6 }, `Só para adiantar para ${seg}`)) : null, so.map(linha))) : null,
+        el("tbody", {}, seq(false), so.length ? el("tr", { cls: "sub" }, el("td", { colspan: 6 }, `Só para adiantar para ${seg}`)) : null, so.length ? seq(true) : null)) : null,
       linhas.some(x => x.am.length) ? el("p", { cls: "nota" }, "Para adiantar, use a coluna de ", el("b", {}, seg), " da ficha. ", el("i", { cls: "fv" }, "V"), " Só os itens com V na ficha.") : null);
+    return itens?.length ? [folha, el("section", { cls: "folha dia" }, cabecalho("O que separar para cada bloco", b, porExtenso(data)), el("div", { cls: "bls" }, itens), el("p", { cls: "nota" }, "Total de todas as dietas do bloco, sem casca nem perda da limpeza. A Veterinária e as dietas sem bloco não entram."))] : folha;
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),
     el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga de"].map(t => el("th", {}, t)))),
@@ -85,7 +88,7 @@ const Impressao = (() => {
       el("p", { cls: "lida" }, fonte.situacao()));
     if (!d.open) d.showModal();
   }
-  function doDiaImprime(dia) { const l = dia.map(x => x()).filter(Boolean); if (!l.length) return encerra(); if (fonte.volta) addEventListener("afterprint", encerra, { once: true }); Ficha.imprime(l); }
+  function doDiaImprime(dia) { const l = dia.flatMap(x => x()).filter(Boolean); if (!l.length) return encerra(); if (fonte.volta) addEventListener("afterprint", encerra, { once: true }); Ficha.imprime(l); }
   // Busca as dietas antes, para não imprimir ficha velha. A tela se refaz quando elas chegam.
   function abre() { quais = fonte.bancada?.() || null; tela(); fonte.atualiza(); }
   const refaz = () => { const d = $("#dlg"); if (d.open && d.classList.contains("impr") && $(".opc")) tela(); };

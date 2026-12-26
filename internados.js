@@ -110,7 +110,7 @@ const Internados = (() => {
     const d = aprovada(dieta), n = +d.animais || 1, varios = !!d.recintos;
     if (!varios) Manejo.diretosPorAnimal(d, n);
     d.refeicoes.forEach(o => { const v = +o.vasilhas || 1; if (!varios && n > 1) { if (v >= n) o.porAnimal = true; o.vasilhas = 1; } });
-    Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual;
+    Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual; delete d.bloco; // a Veterinária é feita antes, fora dos blocos
     const f = conta(d, r => Ficha.monta(r));
     if (f && f.comum.includes(",")) f.comum = ""; // a dieta é de várias espécies, e o nome já diz qual está internada
     return f;
@@ -147,7 +147,7 @@ const Internados = (() => {
     const saem = {}; animais.forEach(a => { if (a.o) (saem[a.o.d] ||= []).push({ r: a.o.r, n: a.n }); });
     for (const id in saem) {
       const d = por(id); if (!d?.ficha || subs[id]) continue; const velha = antes.subs?.[id], s = JSON.stringify(saem[id]);
-      subs[id] = velha && velha.b === versao(d) && velha.s === s ? velha : { b: versao(d), s, ficha: semInternados(d, saem[id], em) };
+      subs[id] = velha && velha.b === versao(d) && velha.s === s ? { ...velha, ficha: Blocos.acerta(velha.ficha, d.ficha) } : { b: versao(d), s, ficha: semInternados(d, saem[id], em) };
     }
     return { fichas, subs };
   }

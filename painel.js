@@ -258,6 +258,13 @@ const Painel = (() => {
       el("p", { cls: "muted" }, "Quantidades previstas nas dietas em uso, já liberadas para as bancadas. Não é a medição do que os animais consumiram.")];
   }
 
+  // O que separar para cada bloco no dia escolhido. Só aparece depois que as dietas têm bloco.
+  function blocosDoDia() {
+    const fs = dados.usadas.map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })).filter(f => Ficha.temTrabalho(f, dia)); if (!Blocos.tem(fs)) return null;
+    return [el("h3", {}, "O que separar para cada bloco"), el("p", { cls: "muted" }, "Total do bloco no dia, sem casca nem perda da limpeza. Toque no bloco para ver. A Veterinária e as dietas sem bloco não entram."),
+      grupo(fs, f => f.bancada).sort((a, b) => alfabeto(a[0], b[0])).map(([b, l]) => { const t = grupo(Blocos.trechos(Ficha.ordena(l, dia), dia).filter(x => x.bloco), x => x.bloco); return t.length ? [el("h4", { cls: "pH" }, b), t.map(([n, v]) => { const l = v.flatMap(x => x.l); return el("details", { cls: "pAlim" }, el("summary", {}, el("b", {}, n), el("small", {}, plural(l.length, "dieta", "dietas"))), Blocos.tabela(l, dia)); })] : null; })];
+  }
+
   function telaBancadas() {
     const l = porBancada(dados.l, dia), horas = [...new Set(l.flatMap(x => Object.keys(x.hora)))].sort((a, b) => a.localeCompare(b)), maior = Math.max(1, ...l.flatMap(x => [...Object.values(x.hora), x.adianta]));
     const cel = (x, n) => el("div", { cls: "pCel" + (n && n === Math.max(...Object.values(x.hora)) ? " pico" : "") }, n ? [el("i", { style: `width:${n / maior * 100}%` }), el("span", {}, nf(n))] : null);
@@ -268,7 +275,8 @@ const Painel = (() => {
         [["Vasilhas", x => nf(x.vas)], ["Alimento", x => kg(x.g)], ["Ração, dentro do total", x => kg(x.racao), 1], ["Pesagens previstas", x => nf(x.itens)], ["Dietas", x => nf(x.dietas)]].flatMap(([t, f, sub]) => [el("div", { cls: "pRot" }, t), l.map(x => el("div", { cls: sub ? "pRot" : "pVal" }, f(x)))]),
         el("div", { cls: "pSec" }, "Vasilhas por horário de preparo"), horas.flatMap(h => [el("div", { cls: "pRot" }, h), l.map(x => cel(x, x.hora[h]))]),
         el("div", { cls: "pRot" }, "Adiantar para " + DIAS[(dia + 1) % 7]), l.map(x => el("div", { cls: "pCel am" }, x.adianta ? [el("i", { style: `width:${x.adianta / maior * 100}%` }), el("span", {}, nf(x.adianta))] : null))),
-      el("p", { cls: "muted" }, "Alimento: só o que a bancada pesa, com a ração adiantada para o dia seguinte. Capim, feno e outros itens do tratador ficam em Volumosos. Pesagens previstas: uma para cada item da dieta em cada vasilha, contando os servidos por unidade. Frutas, legumes e folhas variados contam como um item cada.")];
+      el("p", { cls: "muted" }, "Alimento: só o que a bancada pesa, com a ração adiantada para o dia seguinte. Capim, feno e outros itens do tratador ficam em Volumosos. Pesagens previstas: uma para cada item da dieta em cada vasilha, contando os servidos por unidade. Frutas, legumes e folhas variados contam como um item cada."),
+      blocosDoDia()];
   }
 
   const chaveDe = x => [x.s, x.id, x.r, x.o.nome].join("|"), hojeTxt = () => new Date().toLocaleDateString("sv"), entregues = () => { const e = ler().entregue; return new Set(e?.dia === hojeTxt() + dia ? e.l : []); };
