@@ -28,7 +28,7 @@ const Pedido = (() => {
     const ex = g.ex.filter(x => x.nome && x.q > 0), sai = es.map(e => {
       if (e.nao) return { ...e, l: [] };
       const l = itens.map(i => { const conta = e.l.find(x => x.nome === i.nome)?.q || 0, base = g.aj[`${e.id}|${i.nome}`] ?? conta; return { ...i, conta, base, q: base, extra: 0, motivo: "" }; });
-      ex.filter(x => x.id === e.id).forEach(x => { let i = l.find(y => limpa(y.nome) === limpa(x.nome)); if (!i) l.push(i = { nome: x.nome, un: ALIM[x.nome] ? Medidas.pesoPadrao(x.nome) : 0, conta: 0, base: 0, q: 0, extra: 0, motivo: "", so: true }); i.q += x.q; i.extra += x.q; if (x.m && !i.motivo.split(", ").includes(x.m)) i.motivo += (i.motivo && ", ") + x.m; });
+      ex.filter(x => x.id === e.id).forEach(x => { let i = l.find(y => limpa(y.nome) === limpa(x.nome)); if (!i) l.push(i = { nome: x.nome, un: ALIM[x.nome] ? Painel.pesoFeixe(x.nome) : 0, conta: 0, base: 0, q: 0, extra: 0, motivo: "", so: true }); i.q += x.q; i.extra += x.q; if (x.m && !i.motivo.split(", ").includes(x.m)) i.motivo += (i.motivo && ", ") + x.m; });
       return { ...e, l };
     });
     return { es: sai, itens: [...new Map(sai.flatMap(e => e.l).map(x => [limpa(x.nome), { nome: x.nome, un: x.un, so: x.so }])).values()] };
@@ -69,7 +69,7 @@ const Pedido = (() => {
           semSeg ? el("div", { cls: "aviso" }, `Sem entrega na segunda, a anterior precisa durar até ${lista([P.DIAS[P.semanaDe(P.mais((p.es.find(e => !e.nao) || { t: P.mais(seg, 7) }).t, -1))]])}. Essa parte não está neste pedido.`) : null,
           mudou ? el("button", { cls: "lnk", onclick: () => { poe({ aj: {} }); P.tela(); } }, "Voltar às quantidades das dietas") : null,
           el("label", { cls: "pdO" }, "Observação para a fazenda", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); folheto.redesenha(); } }, g.obs)),
-          el("p", { cls: "muted" }, pesos(p) + " O peso do feixe fica em Configurações.")),
+          el("p", { cls: "muted" }, pesos(p) + " É o último peso registrado em Volumosos.")),
         folheto.no)];
   }
   return { tela, monta, entregasDe, texto, abre: () => { proxima = true; } };
