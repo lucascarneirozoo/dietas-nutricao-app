@@ -34,10 +34,11 @@ const Impressao = (() => {
   // Refeição inteira pelo nome; em parte, com o V que marca os itens dela na ficha.
   const daVespera = l => { const n = t => l.filter(x => x.tudo === t).map(x => Ficha.curto(x.o)), i = n(true), p = n(false); return [i.length ? i.join(", ") + (i.length > 1 ? " inteiras" : " inteira") : "", i.length && p.length ? " · " : "", p.length ? [el("i", { cls: "fv" }, "V"), " " + p.join(", ")] : ""]; };
   function folhaDoDia(b, data) {
-    const d = nDia(data), l = Ficha.ordena(fonte.fichas().filter(f => f.bancada === b && Ficha.temTrabalho(f, d)), d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
-    if (!l.length) return null;
+    const d = nDia(data), todas = fonte.fichas(), dd = Blocos.doDia(todas.filter(f => f.bancada === b), d, todas), l = Ficha.ordena([...dd.lista, ...dd.resto], d), seg = Ficha.NOMEDIA[(d + 1) % 7], conf = f => diaTxt(new Date(Ficha.versao(f))) === diaTxt(data) ? "*" : "";
+    if (!l.length && !dd.racoes.length) return null;
+    const semRl = v => v.flatMap(x => { const itens = x.itens.filter(i => !i.rl); return itens.length ? [{ ...x, itens, tudo: x.tudo && itens.length === x.itens.length }] : []; }); // a ração vai na folha dela
     const turnos = Ficha.expede(l, d), prontas = turnos.some(x => x.length);
-    const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: Ficha.trabalho(f, (d + 1) % 7).feito })).filter(x => x.h || x.am.length);
+    const linhas = l.map(f => ({ f, h: Ficha.horaDoDia(f, d), hoje: Ficha.trabalho(f, d).cols.filter(o => o.itens.some(i => !i.ant && i.dias.includes(d))), ontem: Ficha.trabalho(f, d).feito.filter(x => !x.tudo), am: semRl(Ficha.trabalho(f, (d + 1) % 7).feito) })).filter(x => x.h || x.am.length);
     const linha = x => el("tr", {}, el("td", { cls: "c" }, x.h ? quadrinho("") : null), el("td", { cls: "c" }, x.h && x.h !== "99" ? x.h : ""), el("td", {}, nomeia(x.f), Ficha.onde(x.f) ? el("small", {}, " " + Ficha.onde(x.f)) : null),
       el("td", {}, comHora(x.hoje)), el("td", {}, x.ontem.length ? el("span", { cls: "vsp" }, el("span", {}, daVespera(x.ontem), conf(x.f)), quadrinho("Não achei")) : null), el("td", { cls: "am" }, x.am.length ? [quadrinho(""), daVespera(x.am)] : null));
     // Com blocos, cada um tem o seu título na sequência, e a folha seguinte diz o que separar para ele.
@@ -50,7 +51,9 @@ const Impressao = (() => {
         el("thead", {}, el("tr", { cls: "rep" }, el("td", { colspan: 6 }, `Bancada ${b}, ${porExtenso(data)}`)), el("tr", {}, ["Feito", "Hora", "Dieta", "Preparar hoje", "Já pronto de ontem", `Adiantar para ${seg}`].map(t => el("th", {}, t)))),
         el("tbody", {}, seq(false), so.length ? el("tr", { cls: "sub" }, el("td", { colspan: 6 }, `Só para adiantar para ${seg}`)) : null, so.length ? seq(true) : null)) : null,
       linhas.some(x => x.am.length) ? el("p", { cls: "nota" }, "Para adiantar, use a coluna de ", el("b", {}, seg), " da ficha. ", el("i", { cls: "fv" }, "V"), " Só os itens com V na ficha.") : null);
-    return itens?.length ? [folha, el("section", { cls: "folha dia" }, cabecalho("O que separar para cada bloco", b, porExtenso(data)), el("div", { cls: "bls" }, itens), el("p", { cls: "nota" }, "Total de todas as dietas do bloco, sem casca nem perda da limpeza. A Veterinária e as dietas sem bloco não entram."))] : folha;
+    const rac = dd.racoes.length ? el("section", { cls: "folha dia" }, cabecalho(`Rações para ${seg}`, b, porExtenso(data)), el("div", { cls: "bls" }, dd.racoes.map(f => el("section", { cls: f.linhas.length > 20 ? "longo" : "" }, el("h3", {}, f.nome, el("small", {}, Blocos.inteiro(f.total) + " no total")), Blocos.tabelaRacao(f)))),
+      el("p", { cls: "nota" }, "O último bloco do dia. As rações da Veterinária estão nas fichas dela.")) : null;
+    return itens?.length || rac ? [folha, itens?.length && el("section", { cls: "folha dia" }, cabecalho("O que separar para cada bloco", b, porExtenso(data)), el("div", { cls: "bls" }, itens), el("p", { cls: "nota" }, "Total de todas as dietas do bloco, sem casca nem perda da limpeza. A Veterinária e as dietas sem bloco não entram. As rações vão em outra folha.")), rac] : folha;
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),
     el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga de"].map(t => el("th", {}, t)))),

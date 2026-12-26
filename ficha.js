@@ -140,7 +140,8 @@ const Ficha = (() => {
   // O que se serve no dia e o que se adianta nele para o dia seguinte: as refeições que têm algum item.
   const soCom = (f, vale) => f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vale) })).filter(o => o.itens.length);
   const doDia = (f, d) => soCom(f, i => i.dias.includes(d));
-  const adianta = (f, d) => soCom(f, i => i.ant && i.dias.includes((d + 1) % 7));
+  const adianta = (f, d) => soCom(f, i => i.ant && !i.rl && i.dias.includes((d + 1) % 7));
+  // rl, no item: ração que se adianta no bloco das rações (blocos.js), e não na ficha da dieta. Só existe na tela e no papel, nunca na ficha guardada.
   const temTrabalho = (f, d) => doDia(f, d).length + adianta(f, d).length > 0;
 
   /* O que a bancada pesa no dia: uma linha por alimento, uma coluna por refeição, na ordem do preparo.
@@ -160,7 +161,7 @@ const Ficha = (() => {
   }
   function trabalho(f, d) {
     const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, k: f.refeicoes.indexOf(o), itens: p, tudo: p.length === l.length }] : []; });
-    return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && i.dias.includes((d + 1) % 7)), feito };
+    return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && !i.rl && i.dias.includes((d + 1) % 7)), feito };
   }
   // O que devia estar pronto da véspera nas refeições ks e não foi achado: a porção do próprio dia, para preparar na hora.
   const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]).map(o => o.refaz ? { ...o, itens: o.refaz } : o) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
@@ -292,5 +293,5 @@ const Ficha = (() => {
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
     return l.slice().sort((a, b) => !h(a) - !h(b) || b.vet - a.vet || c(x(a).h, x(b).h) || x(a).n - x(b).n || c(bl(a), bl(b)) || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { monta, sequencia, SECO, servidas, igual, versao, onde, soNomes, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, junta, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
+  return { monta, sequencia, SECO, SEMENTE, vasNo, servidas, igual, versao, onde, soNomes, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, junta, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();

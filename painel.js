@@ -260,9 +260,10 @@ const Painel = (() => {
 
   // O que separar para cada bloco no dia escolhido. Só aparece depois que as dietas têm bloco.
   function blocosDoDia() {
-    const fs = dados.usadas.map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })).filter(f => Ficha.temTrabalho(f, dia)); if (!Blocos.tem(fs)) return null;
-    return [el("h3", {}, "O que separar para cada bloco"), el("p", { cls: "muted" }, "Total do bloco no dia, sem casca nem perda da limpeza. Toque no bloco para ver. A Veterinária e as dietas sem bloco não entram."),
-      grupo(fs, f => f.bancada).sort((a, b) => alfabeto(a[0], b[0])).map(([b, l]) => { const t = grupo(Blocos.trechos(Ficha.ordena(l, dia), dia).filter(x => x.bloco), x => x.bloco); return t.length ? [el("h4", { cls: "pH" }, b), t.map(([n, v]) => { const l = v.flatMap(x => x.l); return el("details", { cls: "pAlim" }, el("summary", {}, el("b", {}, n), el("small", {}, plural(l.length, "dieta", "dietas"))), Blocos.tabela(l, dia)); })] : null; })];
+    const fs = dados.usadas.map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })); if (!Blocos.tem(fs)) return null;
+    const abre = (n, s, t) => el("details", { cls: "pAlim" }, el("summary", {}, el("b", {}, n), el("small", {}, s)), t);
+    return [el("h3", {}, "O que separar para cada bloco"), el("p", { cls: "muted" }, "Total do bloco no dia, sem casca nem perda da limpeza. As rações ficam no último bloco, para adiantar. A Veterinária e as dietas sem bloco não entram, a não ser nas rações."),
+      grupo(fs, f => f.bancada).sort((a, b) => alfabeto(a[0], b[0])).map(([b, l]) => { const x = Blocos.doDia(l, dia, fs), t = grupo(Blocos.trechos(x.lista, dia).filter(y => y.bloco), y => y.bloco); return t.length ? [el("h4", { cls: "pH" }, b), t.map(([n, v]) => { const l = v.flatMap(y => y.l); return abre(n, plural(l.length, "dieta", "dietas"), Blocos.tabela(l, dia)); }), x.racoes.length ? abre(`Rações para ${DIAS[(dia + 1) % 7]}`, plural(x.racoes.length, "ração", "rações"), x.racoes.map(f => [el("p", {}, el("span", {}, f.nome), el("b", {}, Blocos.inteiro(f.total)))])) : null] : null; })];
   }
 
   function telaBancadas() {
