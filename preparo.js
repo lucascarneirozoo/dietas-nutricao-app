@@ -104,6 +104,7 @@ function encaixa(f, q = Ficha.trabalho(f, nDia(dia()))) {
 /* ---------- o que já foi feito ----------
    S, no aparelho em "prontas": { m: { lista: { id: liberada } }, f: { lista: { id: a ficha como foi feita } }, ontem: [as fichas feitas ontem], onde: { lista: id ou "fim" } }, uma lista por bancada, para hoje e para amanhã. Recomeça a cada dia; só "ontem" passa de um para o outro.
    Em m e em v, "liberada" é a versão da ficha: muda também quando a lista de recintos muda. sep: { lista: { id: { recinto: animais e liberada } } }, os recintos já separados.
+   vb: { lista: [trechos] }, os blocos cuja tabela de itens já apareceu hoje.
    v: { lista: { id: { l: liberada, r: { refeição: ACHEI, FALTA ou FEITA }, q: recintos em que faltou (nada: todos) } } }, o que devia estar pronto da véspera. P.agora: ficha com porção não achada, aberta para preparar na hora; a sequência espera por ela.
    Quem passa para a próxima termina a ficha da tela. Anterior e a Lista só mostram. P.fora: ficha aberta pela Lista, fora da ordem; ao terminar, volta para onde parou. */
 let S = guarda.ler("prontas", {});
@@ -135,6 +136,17 @@ const sumiu = f => P.amanha ? [] : feitas(f).filter(x => achados(f)[x.k] === FAL
 const urgentes = () => { const h = f => sumiu(f).map(k => f.refeicoes[k].prep || "99").sort()[0]; return lista.filter(f => sumiu(f).length).sort((a, b) => b.vet - a.vet || h(a).localeCompare(h(b))); };
 const segue = () => { const u = urgentes()[0]; pag = 0; poe({ agora: u ? u.id : null }); desenha(); };
 
+/* ---------- blocos ----------
+   Antes da primeira ficha de cada bloco, aparece uma tela com o que separar para ele, uma vez por dia. Próxima começa o bloco. Depois, a tabela abre pelo botão na ficha ou pela Lista. */
+const trechos = () => Blocos.tem(lista) ? Blocos.trechos(lista, nDia(dia())) : [], trechoDe = f => trechos().find(t => t.bloco && t.l.includes(f));
+const blocoNovo = f => { if (!f || pronta(f) || P.fora || pag || urgentes().length) return null; const t = trechoDe(f); return t && !S.vb?.[qual()]?.includes(t.k) ? t : null; };
+const nBloco = t => { const n = t.l.length, q = t.l.filter(pronta).length; return quantas(n) + (q ? `, ${q} ${q > 1 ? "prontas" : "pronta"}` : ""); };
+// Tabela longa vai em duas colunas, com a linha mais baixa se precisar, para a pessoa não ter de rolar a tela.
+const itensDo = t => { const d = nDia(dia()), r = Blocos.itens(t.l, d), m = innerWidth >= 900 && r.length > 14 ? Math.ceil(r.length / 2) : r.length, tab = l => Blocos.tabela(t.l, d, P.amanha ? ["No dia", "Dia seguinte"] : ["Hoje", "Para amanhã"], l); return el("div", { cls: "blRola" + (m < r.length ? " duas" : "") + (m > 17 ? " baixa" : "") }, tab(r.slice(0, m)), m < r.length ? tab(r.slice(m)) : null); };
+function verItens(t, volta) {
+  const d = $("#dlg"); d.className = "indice"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, t.t, el("small", {}, nBloco(t))), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, volta ? "Voltar" : "Fechar")), itensDo(t)); if (!d.open) d.showModal();
+}
+
 /* ---------- tela ---------- */
 function desenha() {
   const n = nDia(dia()), b = P.bancada, m = $("#tela"), tem = todas().length > 0;
@@ -159,7 +171,12 @@ function desenha() {
     m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, falta ? `Fim da lista: ${falta > 1 ? "faltam " + falta : "falta 1"}` : urg.length ? "Falta preparar o que não foi achado" : "Tudo pronto"), falta || urg.length ? null : el("p", {}, `${quantas(lista.length)} da bancada ${b}.`), falta ? el("div", { cls: "resta" }, faltam().map(linha)) : null));
     return px.replaceChildren(...(urg.length ? ["Fazer ›", el("small", {}, nome(urg[0]))] : falta ? ["Fazer ›", el("small", {}, nome(faltam()[0]))] : ["Ver a lista"]));
   }
-  paginas = encaixa(f); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));
+  const novoB = blocoNovo(f);
+  if (novoB) {
+    paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, novoB.t, el("small", {}, nBloco(novoB))), el("div", { cls: "dados" }, novoB.so ? "Só para adiantar. Separe estes itens para o bloco inteiro." : "Separe estes itens para o bloco inteiro.")));
+    m.replaceChildren(itensDo(novoB)); m.scrollTop = 0; return px.replaceChildren("Começar ›", el("small", {}, nome(f)));
+  }
+  paginas = encaixa(f); const tb = trechoDe(f); if (tb) $("#quem .dados")?.append(el("button", { cls: "bBloco", onclick: () => verItens(tb) }, "Bloco " + tb.t)); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = fora ? volta : depois(f);
   px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : fora ? ["✓ Pronta", el("small", {}, urg.length ? "e preparar agora " + nome(urg[0]) : prox ? "e voltar para " + nome(prox) : "e voltar")] : urg.length ? ["Próxima ›", el("small", {}, "Preparar agora: " + nome(urg[0]))] : prox ? ["Próxima ›", el("small", {}, nome(prox))] : ["Terminar a lista"]));
@@ -181,7 +198,9 @@ function anda(d) {
     if (d > 0 && pag < paginas.length - 1) pag++; else if (d > 0) { anota(ja, sumiu(ja), FEITA); return segue(); } else if (pag) pag--; else poe({ agora: null });
     return desenha();
   }
-  if (d > 0) {
+  const b = blocoNovo(f);
+  if (d > 0 && b) guardaS({ vb: { ...S.vb, [qual()]: [...(S.vb?.[qual()] || []), b.k] } });
+  else if (d > 0) {
     if (!f && urgentes().length) return segue();
     if (!f) { const r = faltam()[0]; if (!r) return indice(); paraEm(r.id); vai(r); }
     else if (pag < paginas.length - 1) pag++;
@@ -238,7 +257,7 @@ function indice(fica, exped) {
   const d = $("#dlg"), y = $(".itens")?.scrollTop, aberto = exped ?? (fica ? $(".exped")?.open : undefined), falta = faltam().length, p = parou(), u = urgentes(); d.className = "indice";
   d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : u.length ? "" : "tudo pronto")),
     u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.titulo(u[0]).t) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.titulo(p).t) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
-    el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.titulo(f).t), el("span", {}, "Preparar agora"))), lista.map(linha)));
+    el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.titulo(f).t), el("span", {}, "Preparar agora"))), Blocos.tem(lista) ? trechos().map(t => [el("h3", { cls: "blT" }, el("span", {}, t.t, el("small", {}, [t.so && "só para adiantar", nBloco(t)].filter(Boolean).join(", "))), t.bloco ? el("button", { cls: "btn", onclick: () => verItens(t, () => indice(true)) }, "Itens do bloco") : null), t.l.map(linha)]) : lista.map(linha)));
   if (!d.open) d.showModal();
   if (fica) $(".itens").scrollTop = y; else if (falta < lista.length) $(".itens .aqui")?.scrollIntoView({ block: "center" });
 }
