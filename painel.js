@@ -456,7 +456,7 @@ const Painel = (() => {
   }
 
   /* ---------- papel ---------- */
-  const quadrinho = () => el("span", { cls: "qd" }, el("i")), folha = (t, s, ...c) => el("section", { cls: "folha dia" }, el("div", { cls: "fcab" }, el("img", { src: document.querySelector("header img").src, alt: "Zoo São Paulo" }), el("div", {}, el("b", {}, t), el("strong", {}, s)), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))), ...c);
+  const quadrinho = () => el("span", { cls: "qd" }, el("i")), folha = (t, s, ...c) => el("section", { cls: "folha dia" }, el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("b", {}, t), el("strong", {}, s)), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))), ...c);
   const tabela = (cols, linhas, blocos) => el("table", { cls: "seq" }, el("colgroup", {}, cols.map(c => el("col", { style: `width:${c[1]}mm` }))), el("thead", {}, el("tr", {}, cols.map(c => el("th", {}, c[0])))), blocos || el("tbody", {}, linhas)), sub = (t, n) => el("tr", { cls: "sub" }, el("td", { colspan: n }, t));
   // Uma linha por dieta em cada recinto, com as vasilhas de cada turno, em três colunas para caber em poucas folhas.
   function folhaEntregas(l) {

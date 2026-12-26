@@ -1,5 +1,5 @@
 "use strict";
-// Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js) e o Banco de alimentos.
+// Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), a instituição (instituicao.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js) e o Banco de alimentos.
 // Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], blocos: { bancada: [nomes, na ordem] }, geladeira: { bancada: [ids das dietas com caixa própria] }, data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
@@ -102,7 +102,7 @@ const Ajustes = (() => {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
     deAjustes = false; mudando = mudandoB = null;
     const op = (t, s, vai) => el("button", { cls: "op", onclick: () => { deAjustes = true; vai(); } }, el("b", {}, t), el("small", {}, s));
-    janela("Configurações", null, corpo(op("Pessoas e perfis", Acesso.resumo(), () => Acesso.tela()), op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Blocos de preparo", `${resumoBlocos()} Dietas parecidas, feitas em sequência na bancada`, () => telaBlocos()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
+    janela("Configurações", null, corpo(op("Pessoas e perfis", Acesso.resumo(), () => Acesso.tela()), op("Instituição", Instituicao.resumo(), () => Instituicao.tela()), op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Blocos de preparo", `${resumoBlocos()} Dietas parecidas, feitas em sequência na bancada`, () => telaBlocos()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
       op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()), op("Medidores de ração", Medidas.resumoRacao(), () => Medidas.telaRacao()),
       op("Animais internados", Internados.resumo(), () => Internados.tela()),
       op("Cópia de segurança", Copia.resumo(), () => Copia.tela()),

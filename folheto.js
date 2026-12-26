@@ -12,7 +12,7 @@ const Folheto = (() => {
     // Duas passadas: a primeira só mede a altura.
     const passa = pinta => {
       let y = 0; const caixa = (x, y, w, h, cor, r = 0) => { if (!pinta) return; c.fillStyle = cor; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }, diz = (t, x, y, cor, al = "left") => { if (!pinta) return; c.fillStyle = cor; c.textAlign = al; c.fillText(t, x, y); };
-      caixa(0, 0, LARG, cv.height, "#fff"); const logo = document.querySelector("header img"); if (pinta && logo?.naturalWidth) c.drawImage(logo, LARG - M - 146, 34, 146, 146 * logo.naturalHeight / logo.naturalWidth);
+      caixa(0, 0, LARG, cv.height, "#fff"); const logo = Instituicao.naTela(); if (pinta && logo?.naturalWidth) { const k = Math.min(240 / logo.naturalWidth, 90 / logo.naturalHeight), w = logo.naturalWidth * k; c.drawImage(logo, LARG - M - w, 34, w, logo.naturalHeight * k); }
       F(58, 800); diz(m.titulo, M, 92, VERDE); F(36, 600); diz(m.sub, M, 142, OLIVA); y = 176;
       m.blocos.forEach(b => {
         const h = 80 + (b.l.length ? b.l.reduce((s, x) => s + alto(x), 0) : 76); caixa(M, y, LARG - 2 * M, h, CLARO, 18); caixa(M, y, LARG - 2 * M, 80, VERDE, [18, 18, 0, 0]);
@@ -28,14 +28,14 @@ const Folheto = (() => {
       });
       const t = m.total.l; if (t.length) { F(32, 800); diz(m.total.t, M, y + 42, VERDE); y += 58; t.forEach(([n, q]) => { F(30); diz(n, M, y + 32, ESCURO); F(30, 700); diz(q, LARG - M, y + 32, ESCURO, "right"); y += 46; }); }
       if (m.obs) { F(30, 600); const l = quebra(m.obs, LARG - 2 * M - 56), h = l.length * 40 + 66; y += 18; caixa(M, y, LARG - 2 * M, h, "#FFF4D6", 14); F(26, 800); diz("Observação", M + 28, y + 40, "#6B5200"); F(30, 600); l.forEach((x, k) => diz(x, M + 28, y + 80 + k * 40, ESCURO)); y += h; }
-      F(24); diz(`Nutrição Animal. Pedido de ${new Date().toLocaleDateString("pt-BR")}. ${m.pe || ""}`, M, y + 54, CINZA); return y + 86;
+      F(24); diz(`${Instituicao.assina()}. Pedido de ${new Date().toLocaleDateString("pt-BR")}. ${m.pe || ""}`, M, y + 54, CINZA); return y + 86;
     };
     cv.width = LARG; cv.height = 10; cv.height = passa(false); passa(true);
   }
   // A coluna da imagem: { no: o que vai na tela, redesenha }. modelo e texto são funções, para valer o que está escrito na hora.
   function cria(modelo, texto, nome) {
     const cv = el("canvas", { cls: "pdImg", role: "img", "aria-label": "Imagem do pedido" }), redesenha = () => desenha(cv, modelo()); redesenha();
-    const logo = document.querySelector("header img"); if (logo && !logo.complete) logo.addEventListener("load", redesenha, { once: true });
+    const logo = Instituicao.naTela(); if (logo && !logo.complete) logo.addEventListener("load", redesenha, { once: true });
     const png = () => new Promise((ok, erro) => cv.toBlob(b => b ? ok(b) : erro(new Error("imagem")), "image/png"));
     const salva = async () => { const a = el("a", { href: URL.createObjectURL(await png()), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); };
     const copia = async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]); toast("Imagem copiada. No WhatsApp, abra a conversa e cole com Ctrl + V."); } catch { await salva(); toast("Não consegui copiar. A imagem foi salva em Downloads."); } };

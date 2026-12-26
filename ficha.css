@@ -1,7 +1,7 @@
 /* Folha de papel da ficha de preparo (A4 deitado), na tela e na impressão. */
 .folha{--v:#30582F;--o:#767E45;background:#fff;color:#111;font:calc(12pt*var(--l,1))/1.2 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .folha *{box-sizing:border-box}
-.fcab{display:flex;align-items:center;gap:12px;border-bottom:2pt solid var(--o);padding-bottom:3px}.fcab img{height:28px}.fcab>div:nth-child(2){flex:1;display:flex;align-items:baseline;gap:10px}.fcab b{color:var(--v);font-size:13pt}
+.fcab{display:flex;align-items:center;gap:12px;border-bottom:2pt solid var(--o);padding-bottom:3px}.finst{display:flex;align-items:center;gap:8px;max-width:95mm}.finst img{height:42px;max-width:45mm;object-fit:contain}.fcab .finst b{font-size:15pt;line-height:1.05}.finst:empty{display:none}.finst:not(:empty)+div{border-left:1pt solid #C9CEBB;padding-left:12px}.fcab>div:nth-child(2){flex:1;display:flex;align-items:baseline;gap:10px}.fcab b{color:var(--v);font-size:13pt}
 .fvet{border:2pt solid #1F5F8B;color:#1F5F8B;font-weight:800;padding:1px 10px;border-radius:6px}
 .fdados{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 20px;margin:4px 0}.fdados h1{flex:1;font-size:20pt;line-height:1.1;margin:0;color:var(--v)}.fdados h1 small{font-size:13pt;color:#111;margin-left:10px;font-weight:600}.fdados div small{display:block;color:#444;font-size:8.5pt}.fdados div b{font-size:12pt}
 .folha table{width:100%;border-collapse:collapse;table-layout:fixed}.folha th,.folha td{padding:0 4px;text-align:center;border-bottom:.5pt solid #C9CEBB}

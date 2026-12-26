@@ -189,7 +189,7 @@ function telaBanco() {
   const nuv = Nuvem.disponivel(), con = Nuvem.conectado(), es = Nuvem.estado();
   if (con && !Acesso.real()) return Acesso.semFormulacao();
   if (con && es.t === "Pasta não encontrada nesta conta") return telaLink();
-  if (nuv) return el("div", { cls: "card centro" }, el("h2", {}, "Dietas da Nutrição Animal"), el("p", {}, con ? (es.erro ? es.t + "." : "Buscando o Banco e as dietas no OneDrive…") : "Entre com a conta Microsoft para abrir o Banco e as dietas."), inp,
+  if (nuv) return el("div", { cls: "card centro" }, el("img", { cls: "logoB", src: "bradypus.png", alt: "Bradypus, manejo nutricional e alimentar" }), el("h2", {}, "Bradypus 2.0"), el("p", {}, con ? (es.erro ? es.t + "." : "Buscando o Banco e as dietas no OneDrive…") : "Entre com a conta Microsoft para abrir o Banco e as dietas."), inp,
     !con ? el("button", { cls: "btn pri", onclick: Nuvem.entrar }, "Entrar") : es.erro && el("button", { cls: "btn pri", onclick: Nuvem.sincronizar }, "Tentar de novo"), el("p", {}, el("button", { cls: "lnk", onclick: () => inp.click() }, "Usar um arquivo do Banco deste computador")));
   return el("div", { cls: "card centro" }, el("h2", {}, "Escolha o seu Banco de alimentos"), el("p", {}, "Use o arquivo Banco.xlsm. Ele fica guardado só neste computador."), inp, el("button", { cls: "btn pri", onclick: () => inp.click() }, "Escolher arquivo"));
 }
@@ -565,7 +565,7 @@ function contaPedidos() {
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); if (!DB) desenha();
@@ -586,7 +586,7 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes,
-  acesso: Acesso, marcas: Marcas, ajustes: Ajustes, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
+  acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     if (!Acesso.aprova()) return;

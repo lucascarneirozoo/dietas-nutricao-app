@@ -350,6 +350,7 @@ async function acorda() { if (trava || document.visibilityState !== "visible") r
 // Dia novo: a lista recomeça, no dia de hoje.
 function viraDia() { const h = diaTxt(new Date()); if (P.hoje !== h) { const o = new Date(); o.setDate(o.getDate() - 1); const ontem = P.hoje === diaTxt(o) ? Object.entries(S.f || {}).filter(([k]) => !k.endsWith(" amanhã")).flatMap(([, x]) => Object.values(x)) : []; poe({ hoje: h, amanha: false, id: null, fora: false, agora: null, bloco: null }); pag = 0; S = {}; guardaS({ ontem }); return true; } }
 const ponte = {
+  instituicao: Instituicao,
   aoMudar: () => { const c = JSON.stringify([Nuvem.estado(), Nuvem.conectado(), Nuvem.disponivel()]); if (c !== ponte.ja) { ponte.ja = c; if (!todas().length || Nuvem.estado().t !== "Atualizando…") desenha(); } },
   fichas: {
     link: () => P.link || "", guardadas: () => cofre().f, podeTirar: () => tirar,
