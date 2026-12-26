@@ -24,7 +24,6 @@ const SIGLAS = { "Proteína bruta": "PB", "Gordura (EE)": "EE", "Fibra bruta": "
   Taurina: "Tau", Lisina: "Lis", Metionina: "Met", Histidina: "His", Leucina: "Leu", Isoleucina: "Ile", Fenilalanina: "Fen", Treonina: "Tre", Triptofano: "Trp", Valina: "Val", Arginina: "Arg", Glutamina: "Gln", Cisteína: "Cis", Tirosina: "Tir",
   "AG Monoinsaturadas": "AG mono", "AG Polinsaturadas": "AG poli", "AG Saturadas": "AG sat.", "Ácido linoleico": "Linoleico", "Acido Linolênico": "Linolênico", "Ácido araquidônico": "Araquid.", "Fibra Dietética": "Fibra diet.", Hemicelulose: "Hemicel." };
 const sigla = n => SIGLAS[n.nome] || n.nome.replace(/^Vitamina (\w+).*/, "Vit. $1");
-const siglaPct = n => (/^(PB|EE|FB|ENN|MM|FD[NA])$/.test(sigla(n)) ? "%" : "") + sigla(n);
 const UN = { "Relação Ca/P": "", "EM/PB": " kcal/g" };
 function prepara(b) {
   DB = b; ALIM = {}; REQ = {}; TAXA = {};
@@ -125,7 +124,7 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 
 /* ---------- tela ---------- */
 // O que falta conferir na dieta e no manejo, como aparece no alto do Resultado.
-const pontosDe = (r, dieta, manejo, rd, rm) => !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
+const pontosDe = (r, dieta, manejo, rd, rm) => !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...energiaPonto(r), ...nutsBaixos(r)];
 // O mesmo, para uma dieta guardada que não está aberta: os Cientes dados na tela não valem para ela. Os nutrientes vêm à parte, com quanto têm.
 function pontosFora(d) {
   const antes = [cientes, base]; cientes = new Set(); base = null;
@@ -133,7 +132,7 @@ function pontosFora(d) {
   finally { [cientes, base] = antes; }
 }
 // Os nutrientes selecionados em d.nuts que ficam abaixo da recomendação, com a porcentagem dela: { col: { n, p } }.
-const baixosDe = (d, nuts = d.nuts) => comDieta(d, () => { const r = calcula(); return r ? Object.fromEntries(NUTS.filter(n => nuts.includes(n.col) && refNut(n) > 0).map(n => [n.col, { n, p: r.nutriente(n.col) / refNut(n), baixo: estaBaixo(r, n) }])) : {}; });
+const baixosDe = (d, nuts = d.nuts) => comDieta(d, () => { const r = calcula(); return r ? Object.fromEntries(NUTS.filter(n => nuts.includes(n.col) && refNut(n) > 0).map(n => [n.col, { n, p: Real.de(r).real.nutriente(n.col) / refNut(n), baixo: estaBaixo(r, n) }])) : {}; });
 // Redesenha tudo e devolve o foco ao mesmo campo.
 function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
@@ -149,7 +148,7 @@ function desenha() {
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = pontosDe(r, dieta, manejo, rd, rm);
   const lib = r && D.itens.length && !D.padrao ? Liberacao.situacao(r) : null;
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos.length), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -344,45 +343,73 @@ function linhaCat(c, r, calado) {
     }), el("button", { cls: "lnk", "data-f": "add" + c.id, onclick: () => pegaAlimento(c, v => poeItem(v, 0)) }, "+ Outro alimento em " + c.nome.toLowerCase())));
 }
 
-const estaBaixo = (r, n) => refNut(n) > 0 && r.nutriente(n.col) < refNut(n) * .995;
+// Vale o que é pesado de verdade, também com o arredondamento de cada recinto (Real).
+const estaBaixo = (r, n) => refNut(n) > 0 && Real.de(r).real.nutriente(n.col) < refNut(n) * .995;
 const nutsAvisados = r => r ? NUTS.filter(n => D.nuts.includes(n.col) && estaBaixo(r, n) && !jaViu("nut " + n.col)) : [];
 function nutsBaixos(r) {
   const l = nutsAvisados(r);
-  return l.length ? [{ k: "fixo", s: ".falta1", t: l.length > 1 ? l.length + " nutrientes abaixo do recomendado" : l[0].nome + " abaixo do recomendado", b: (l.length > 2 ? l.length + " nutr." : l.map(siglaPct).join(" e ")) + " abaixo" }] : [];
+  return l.length ? [{ k: "fixo", s: ".falta1", todos: true, t: l.length > 1 ? l.length + " nutrientes abaixo do recomendado" : l[0].nome + " abaixo do recomendado" }] : [];
 }
-// Tudo o que pede atenção, ao lado do título. Um ponto aparece escrito; vários abrem em uma lista por cima, sem empurrar os nutrientes.
+// Energia real fora da faixa: abaixo de 99,5% ou acima de 110% da necessidade. Como nos nutrientes, avisam só a cor do número e a lista de pontos do fim, sem caixa (Lucas).
+const energiaFora = e => e < .995 ? "falta" : e > 1.1 ? "passa" : "";
+function energiaPonto(r) {
+  const e = r ? Real.de(r).real.energia : 1, c = energiaFora(e);
+  return c ? [{ k: "fixo", s: ".ener ." + c, t: c === "falta" ? `Faltam ${nf((1 - e) * 100, 1)}% da energia` : `Energia ${nf((e - 1) * 100)}% acima da necessidade` }] : [];
+}
+// Vai até o ponto e pisca. Nos nutrientes, pisca todos os que estão abaixo.
+const pisca = a => { a.classList.add("pisca"); setTimeout(() => a.classList.remove("pisca"), 1600); };
+const vai = p => () => { atAberta = false; fechadas[p.k] = false; desenha(); const l = document.querySelectorAll(`.${p.k} ${p.s}`), a = p.todos ? [...l] : [l[p.n || 0]].filter(Boolean); if (!a.length) return; a[0].scrollIntoView({ block: "center" }); a.forEach(pisca); };
+// No fim, na etapa 4: todos os pontos, com os nutrientes e a energia. Um aparece escrito; vários abrem embaixo.
+let fimAberto = false;
+function pontosNoFim(pontos) {
+  if (!pontos.length || jaViu("pontos")) return null;
+  const bt = (p, k) => el("button", { cls: "lnk", type: "button", "data-f": k, onclick: vai(p) }, p.t);
+  return el("div", { cls: "pfim" }, el("div", {}, pontos.length === 1 ? ["Atenção: ", bt(pontos[0], "fimPonto0")] : el("button", { cls: "lnk", type: "button", "data-f": "fimPontos", "aria-expanded": String(fimAberto), onclick: () => { fimAberto = !fimAberto; desenha(); } }, `Atenção: ${pontos.length} pontos para conferir ${fimAberto ? "▴" : "▾"}`), " ", bCiente("pontos")),
+    pontos.length > 1 && fimAberto ? el("ul", {}, pontos.map((p, n) => el("li", {}, bt(p, "fimPonto" + n)))) : null);
+}
+// Os pontos da dieta e do manejo, ao lado do título. Nutriente e energia não entram aqui: já estão em vermelho no próprio valor (Lucas). Um ponto aparece escrito; vários abrem em uma lista por cima, sem empurrar os nutrientes.
 function atencao(pontos) {
   if (!pontos.length) return null;
-  const vai = p => () => { atAberta = false; fechadas[p.k] = false; desenha(); const a = document.querySelectorAll(`.${p.k} ${p.s}`)[p.n || 0]; if (!a) return; a.scrollIntoView({ block: "center" }); a.classList.add("pisca"); setTimeout(() => a.classList.remove("pisca"), 1600); };
   if (pontos.length === 1) return el("div", { cls: "atencao" }, el("button", { cls: "alerta", "data-f": "pontos", title: pontos[0].t, "aria-label": pontos[0].t, onclick: vai(pontos[0]) }, el("span", {}, pontos[0].b)));
   return el("div", { cls: "atencao" }, el("button", { cls: "alerta", "data-f": "pontos", title: pontos.map(p => p.t).join("\n"), "aria-label": pontos.length + " pontos para conferir", "aria-expanded": String(atAberta), onclick: () => { atAberta = !atAberta; desenha(); } }, el("span", {}, `${pontos.length} pontos ${atAberta ? "▴" : "▾"}`)),
     atAberta ? el("ul", {}, pontos.map((p, n) => el("li", {}, el("button", { "data-f": "ponto" + n, onclick: vai(p) }, p.t)))) : null);
 }
 document.addEventListener("click", e => { if (atAberta && !e.target.closest(".atencao")) { atAberta = false; document.querySelector(".atencao ul")?.remove(); pedeDesenho(); } });
 function resultado(r, pontos) {
-  const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"), atencao(pontos), base ? el("button", { cls: "btn volta", "data-f": "voltaSalvo", onclick: voltaAoSalvo }, "↺ Voltar", el("br"), "ao salvo") : null);
+  const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"), atencao(pontos.filter(p => p.k !== "fixo")), base ? el("button", { cls: "btn volta", "data-f": "voltaSalvo", onclick: voltaAoSalvo }, "↺ Voltar", el("br"), "ao salvo") : null);
   if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta.")];
-  const an = +D.animais || 1, bAn = +base?.d.animais || 1, at = r.kcal / energia() * 100, br = base?.r, dg = x => nf(x, casas(x));
-  const atB = br ? br.kcal / comDieta(base.d, energia) * 100 : 0, antes = (t, agora) => br && t !== agora ? el("small", { cls: "antes" }, "antes ", el("span", {}, t)) : null;
-  const pesoDia = Manejo.media(r.pesado / an), menor = r.todos.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia";
-  const avisados = nutsAvisados(r), vistos = NUTS.filter(n => D.nuts.includes(n.col)), col = br && vistos.some(n => dg(br.nutriente(n.col)) !== dg(r.nutriente(n.col)));
+  const an = +D.animais || 1, { plano, real } = Real.de(r), rb = base?.r && comDieta(base.d, () => Real.de(base.r)).real, at = real.energia * 100, dg = x => nf(x, casas(x));
+  const antes = (t, agora) => rb && t !== agora ? el("small", { cls: "antes" }, "antes ", el("span", {}, t)) : null, planejado = (t, agora) => t !== agora ? el("small", { cls: "plano" }, "planejado ", el("span", {}, t)) : null;
+  const pesoDia = Manejo.media(real.porAnimal), menor = r.todos.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia";
+  const avisados = nutsAvisados(r), vistos = NUTS.filter(n => D.nuts.includes(n.col)), col = rb && vistos.some(n => dg(rb.nutriente(n.col)) !== dg(real.nutriente(n.col)));
   const linha = n => {
-    const v = r.nutriente(n.col), unid = n.un === "%" ? "(%MS)" : /\/k?g$/.test(n.un) ? `(${n.un.trim()} MS)` : "", ref = refNut(n), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col), va = col && dg(br.nutriente(n.col)), alerta = baixo && !jaViu("nut " + n.col);
+    const v = real.nutriente(n.col), vp = plano.nutriente(n.col), unid = n.un === "%" ? "(%MS)" : /\/k?g$/.test(n.un) ? `(${n.un.trim()} MS)` : "", ref = refNut(n), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col), va = col && dg(rb.nutriente(n.col)), alerta = baixo && !jaViu("nut " + n.col);
     return [el("button", { cls: "nut" + (alerta ? " falta1" : ""), "aria-expanded": String(ab), "data-f": "n" + n.col, onclick: () => { nutAberto = ab ? null : n.col; desenha(); } },
-      el("span", { "data-sigla": sigla(n), title: n.nome }, n.nome, sm && unid ? el("i", { cls: "base" }, " " + unid) : null), col ? el("small", { cls: "antes" }, va !== dg(v) ? va : "") : null, el("b", {}, dg(v)), el("small", {}, ref ? dg(ref) : "–"), el("small", { cls: baixo ? "baixo" : "" }, ref && sm ? nf(v / ref * 100) + "%" : ""),
+      el("span", { "data-sigla": sigla(n), title: n.nome }, n.nome, sm && unid ? el("i", { cls: "base" }, " " + unid) : null), el("small", {}, dg(vp)), el("small", {}, ref ? dg(ref) : "–"), col ? el("small", { cls: "antes" }, va !== dg(v) ? va : "") : null, el("b", {}, dg(v)), el("small", { cls: baixo ? "baixo" : "" }, ref ? difere(v / ref - 1) : ""),
       alerta && sm ? el("small", { cls: "baixo quanto" }, falta(v, ref, n.un)) : null),
-      ab && sm && fontes(r, n, v, ref)];
+      ab && sm && fontes(real, n, v, ref)];
   };
   return [cab, el("div", { cls: "ener" },
-      el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 || D.recintos ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(br && Manejo.media(br.pesado / bAn), pesoDia))),
-      el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), antes(nf(atB) + "%", nf(at) + "%"))),
-      at < 99.5 ? !jaViu("energia falta") && el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : at > 110 ? !jaViu("energia passa") && el("span", { cls: "selo" }, "Passa", el("br"), `${nf(at - 100)}% da`, el("br"), "necessidade", el("br"), bCiente("energia passa")) : null,
-      el("span", { cls: "muted resto" }, [an > 1 && `${Manejo.media(r.pesado)} para os ${an}`, `${nf(r.kcal)} de ${nf(energia())} kcal`, `Matéria seca: ${nf(r.msPV * 100, 2)}% do peso`].filter(Boolean).join(" · "))),
+      el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 || D.recintos ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(rb && Manejo.media(rb.porAnimal), pesoDia)), planejado(Manejo.media(plano.porAnimal), pesoDia)),
+      el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { cls: energiaFora(real.energia) }, nf(at) + "%"), antes(rb && nf(rb.energia * 100) + "%", nf(at) + "%")), planejado(nf(plano.energia * 100) + "%", nf(at) + "%")),
+      el("span", { cls: "muted resto" }, [an > 1 && `${Manejo.media(real.porAnimal * an)} para os ${an}`, `${nf(real.kcal)} de ${nf(real.kcal / real.energia)} kcal`, `Matéria seca: ${nf(real.ms / (+D.peso * 1000) * 100, 2)}% do peso`].filter(Boolean).join(" · "))),
+    quadroAjustes({ plano, real }),
     el("div", { cls: "nuts" + (col ? " comAntes" : "") },
-      el("div", { cls: "nut cabn" }, el("span", {}, el("h2", {}, "Nutrientes"), el("button", { cls: "lnk", "data-f": "nuts", onclick: escolheNuts }, "Escolher")), col ? el("small", {}, "Antes") : null, el("small", {}, col ? "Agora" : "Dieta"), el("small", {}, "Recom."), el("small", {}, "%")),
+      el("div", { cls: "nut cabn" }, el("span", {}, el("h2", {}, "Nutrientes"), el("button", { cls: "lnk", "data-f": "nuts", onclick: escolheNuts }, "Escolher")), el("small", { title: "Como foi formulada, antes dos arredondamentos" }, "Planej."), el("small", { title: "Recomendado" }, "Recom."), col ? el("small", {}, "Antes") : null, el("small", { title: "O que é pesado, depois dos arredondamentos e das unidades" }, "Real"), el("small", { title: "Diferença entre o real e o recomendado" }, "Difer.")),
       !D.recom && el("div", { cls: "muted" }, "Sem recomendação escolhida: aparece só o teor."),
       vistos.map(linha)),
-    avisados.length ? el("div", { cls: "cienteNuts" }, avisados.length > 1 ? `${avisados.length} abaixo do recomendado` : "1 abaixo do recomendado", bCiente(avisados.map(n => "nut " + n.col))) : null];
+    avisados.length ? el("div", { cls: "cienteNuts" }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null];
+}
+// A diferença com sinal: 0,1 vira "+10%". Muito acima, em vezes: "12×".
+const difere = p => p >= 9.995 ? nf(p + 1) + "×" : Math.abs(p) < .005 ? "0%" : (p > 0 ? "+" : "−") + nf(Math.abs(p) * 100) + "%";
+// Que itens o preparo mais afasta do planejado, para o formulador saber onde mexer. Fechado, só o maior. Informação, não aviso.
+let ajustesAberto = false;
+function quadroAjustes(c) {
+  const l = Real.desvios(c, .05), cs = c.real.casos || [], ord = [...cs].sort((a, b) => a.energia - b.energia), de = ord[0], ate = ord.at(-1), varia = cs.length > 1 && nf(de.energia * 100) !== nf(ate.energia * 100); if (!l.length && !varia) return null;
+  const g = v => Manejo.media(v), linha = o => el("div", { cls: "aj" }, el("span", {}, Manejo.nomeInteiro(o.x.item)), el("small", {}, `${g(o.de)} → ${g(o.para)}`), el("b", {}, difere(o.p)));
+  return el("div", { cls: "ajs" }, el("button", { "data-f": "ajustes", "aria-expanded": String(ajustesAberto), onclick: () => { ajustesAberto = !ajustesAberto; desenha(); } }, el("span", {}, l.length ? ["Maior ajuste no preparo: ", el("b", {}, `${Manejo.nomeItem(l[0].x.item)} ${difere(l[0].p)}`)] : "Energia por recinto"), ajustesAberto ? " ▴" : " ▾"),
+    ajustesAberto ? [l.length ? el("div", { cls: "aj cabAj" }, el("span", {}, "Do planejado ao real, por animal no dia")) : null, l.slice(0, 6).map(linha), l.length > 6 ? el("small", { cls: "muted" }, `E mais ${l.length - 6} com 5% ou mais.`) : null,
+      varia ? el("div", { cls: "aj cabAj" }, el("span", {}, D.individual ? "Energia atendida de cada animal" : "Energia atendida em cada recinto")) : null, varia ? (ord.length > 6 ? [...ord.slice(0, 3), ...ord.slice(-3)] : ord).map(o => el("div", { cls: "aj" }, el("span", {}, o.t[0].toUpperCase() + o.t.slice(1)), el("small", {}), el("b", {}, nf(o.energia * 100) + "%"))) : null] : null);
 }
 const casas = x => x >= 100 ? 0 : x >= 10 ? 1 : 2;
 // A diferença em pontos, a partir dos números como aparecem na tela: 13,5% para 16% são 2,5 pontos.

@@ -9,6 +9,7 @@ App de formulação de dietas do setor de Nutrição Animal. Funciona sem intern
 - `historico.js`: o histórico de atualizações, depois da etapa 4. Cada liberação para a bancada é comparada com a anterior e vira um registro; o que foi salvo e não liberado não entra. O responsável técnico pode alterar um registro, e o original fica guardado. Os campos `historico`, `ref` e `alt` ficam no arquivo da dieta (formato no começo do arquivo)
 - `Fichas antigas.json`, na pasta de dados: as atualizações escritas nas fichas antigas, só para leitura. As alterações apontam para a posição de cada registro: não mude a ordem nem retire linhas
 - `ficha.js` e `ficha.css`: montagem da ficha e folha A4, usadas nas duas telas. `base.js`: funções pequenas das duas
+- `real.js`: o planejado (as gramas exatas da formulação) e o real (o que sai pesado, com o passo da balança, as unidades, os medidores de ração e o arredondamento de cada recinto), que o Resultado compara com o recomendado. Também diz que itens o preparo mais afasta do planejado. Só leitura: não muda a dieta nem a ficha
 - `medidores.js`: a conta dos medidores de ração e a escolha deles no fim da etapa 3
 - `blocos.js`: os blocos de preparo, dietas parecidas feitas em sequência em cada bancada, e a tabela do que separar para cada bloco (formato e regras no começo do arquivo)
 - `motor.js`: os cálculos, iguais aos da planilha de formulação
