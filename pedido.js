@@ -1,9 +1,9 @@
 "use strict";
-// Pedido semanal de capins e feijão guandu para a fazenda, no Painel, parte Volumosos. O Lucas pede na sexta-feira o que chega na segunda, na quarta e na sexta da semana seguinte.
+// Pedido semanal de capins e feijão guandu a quem fornece, no Painel, parte Volumosos. Os dias de entrega são os da instituição (agenda, em painel.js). O Lucas pede na sexta-feira o que chega na segunda, na quarta e na sexta da semana seguinte.
 // Cada entrega vale até a véspera da próxima. As contas são as da parte Volumosos (painel.js), já arredondadas para cima em cada ponto de distribuição.
 // O pedido sai como imagem ou texto, para o WhatsApp. O app não envia nada sozinho.
 // Só neste computador, em "pedidoFazenda": { sem: "2026-12-28", aj: { "2026-12-28|item": quantidade mudada na mão }, ex: [{ id: "2026-12-28", nome, q, m: motivo }], obs }.
-// ex são os extras (enriquecimento e outras atividades): somam ao que as dietas pedem, e a fazenda vê o total com o motivo.
+// ex são os extras (enriquecimento e outras atividades): somam ao que as dietas pedem, e quem fornece vê o total com o motivo.
 // O dia sem entrega (feriado) é o mesmo "nao" das entregas, em Painel.json: as fichas de entrega também passam a contar com ele.
 const Pedido = (() => {
   const DA_FAZENDA = /^(capim|brachiaria|feijao guandu)/, daFazenda = n => DA_FAZENDA.test(limpa(n));
@@ -11,11 +11,11 @@ const Pedido = (() => {
   const guardado = sem => { const g = guarda.ler("pedidoFazenda", {}); return { aj: {}, ex: [], obs: "", ...(g.sem === sem ? g : {}), sem }; };
   const maiuscula = t => t[0].toUpperCase() + t.slice(1), lista = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0] || "", semFeira = t => t.replace("-feira", "");
 
-  // As três entregas da semana que começa em seg: { t: data, id, nao, dias: os dias em que o capim dela é usado }. nao(id): se o dia não terá entrega.
+  // As entregas da semana que começa em seg: { t: data, id, nao, dias: os dias em que o capim dela é usado }. nao(id): se o dia não terá entrega.
   function entregasDe(seg, P, nao) {
-    return P.ENTREGAS.map(k => {
-      const t = P.mais(seg, k), id = P.iso(t), dias = []; if (nao(id)) return { t, id, nao: true, dias };
-      for (let x = t; dias.length < 30 && (x === t || !P.ENTREGAS.includes(P.semanaDe(x)) || nao(P.iso(x))); x = P.mais(x, 1)) dias.push(x); return { t, id, nao: false, dias };
+    return Array.from({ length: 7 }, (_, k) => P.mais(seg, k)).filter(P.ehEntrega).map(t => {
+      const id = P.iso(t), dias = []; if (nao(id)) return { t, id, nao: true, dias };
+      for (let x = t; dias.length < 30 && (x === t || !P.ehEntrega(x) || nao(P.iso(x))); x = P.mais(x, 1)) dias.push(x); return { t, id, nao: false, dias };
     });
   }
   // Os itens que podem entrar como extra: os ramos e capins em feixe. Outro nome também vale, sem o peso.
@@ -59,16 +59,19 @@ const Pedido = (() => {
     const poeEx = (k, o) => { const ex = guardado(sem).ex.map((x, n) => n === k ? { ...x, ...o } : x); poe({ ex }); P.tela(); }, novoEx = e => { const ex = [...guardado(sem).ex, { id: e.id, nome: "", q: 0, m: "" }]; poe({ ex }); P.tela(); document.querySelector(`#dlg [data-ex="${ex.length - 1}"] input`)?.focus(); }, tiraEx = k => { const antes = guardado(sem).ex; poe({ ex: antes.filter((_, n) => n !== k) }); P.tela(); };
     const linhaEx = ({ x, k }) => el("div", { cls: "pdX", "data-ex": k }, el("input", { cls: "sel", list: "pdItens", placeholder: "Item", "aria-label": "Item extra", autocomplete: "off", value: x.nome, onchange: v => poeEx(k, { nome: acha(v.target.value) }) }), el("input", { cls: "sel", placeholder: "Motivo: enriquecimento…", "aria-label": "Motivo do extra", maxlength: 40, value: x.m, onchange: v => poeEx(k, { m: v.target.value.trim() }) }), el("input", { cls: "sel n", inputmode: "numeric", autocomplete: "off", placeholder: "0", "aria-label": "Quantidade extra", value: x.q || "", onfocus: v => v.target.select(), onchange: v => poeEx(k, { q: Math.max(0, Math.ceil(lerNum(v.target.value))) }) }), el("span", {}, (x.nome && ALIM[x.nome] && Medidas.pesoPadrao(x.nome) ? Medidas.nome(x.nome) : "feixe") + "s"), el("button", { cls: "x", title: "Tirar o extra", "aria-label": "Tirar o extra", onclick: () => tiraEx(k) }, "✕"));
     const exDe = e => g.ex.map((x, k) => ({ x, k })).filter(y => y.x.id === e.id), foraEx = e => exDe(e).filter(y => y.x.nome && y.x.q > 0).length;
-    const mudou = p.es.some(e => e.l.some(x => x.base !== x.conta)), semSeg = p.es[0].nao, jaFoi = e => P.iso(e.t) < P.iso(hoje);
-    return [el("div", { cls: "pAcao" }, el("h3", { cls: "pdT" }, "Pedido de capins para a fazenda"), el("button", { cls: "btn", onclick: P.volta }, "Voltar aos volumosos")),
+    const mudou = p.es.some(e => e.l.some(x => x.base !== x.conta)), primeira = p.es[0], semUma = primeira?.nao, jaFoi = e => P.iso(e.t) < P.iso(hoje);
+    // A véspera da primeira entrega que vem depois da que faltou.
+    const ateQuando = () => { let x = P.mais(primeira.t, 1); for (let k = 0; k < 30 && (!P.ehEntrega(x) || P.pasta().entregas[P.iso(x)]?.nao); k++) x = P.mais(x, 1); return P.DIAS[P.semanaDe(P.mais(x, -1))]; };
+    return [el("div", { cls: "pAcao" }, el("h3", { cls: "pdT" }, "Pedido de capim"), el("button", { cls: "btn", onclick: P.volta }, "Voltar aos volumosos")),
       el("div", { cls: "pSel", role: "group", "aria-label": "Semana do pedido" }, [true, false].map(k => el("button", { "aria-pressed": String(k === proxima), onclick: () => { proxima = k; P.tela(); } }, k ? "Próxima semana" : "Esta semana"))),
       !p.itens.length && !p.es.every(e => e.nao) ? el("p", { cls: "muted" }, "Nenhuma dieta em uso tem capim ou feijão guandu.") : el("div", { cls: "pdDuas" },
         el("div", {}, p.es.map(e => el("section", { cls: "pdE" }, el("div", { cls: "pdC" }, el("h4", {}, diaDe(P, e), e.nao ? null : el("small", {}, uso(P, e))), jaFoi(e) ? null : el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: !e.nao, onchange: v => tem(e, v.target.checked) }), "Tem entrega")),
           e.nao ? el("p", { cls: "muted" }, "Sem entrega neste dia." + (foraEx(e) ? " O extra deste dia ficou fora do pedido." : "")) : [e.l.filter(x => !x.so).map(x => el("label", { cls: "pdL" }, el("span", {}, x.nome, el("small", {}, x.base !== x.conta ? `As dietas pedem ${quanto(x, x.conta)}` : emKg(x, x.base))), el("input", { cls: "sel", inputmode: "numeric", autocomplete: "off", "aria-label": `${x.nome}, ${diaDe(P, e)}`, value: x.base, onfocus: v => v.target.select(), onchange: v => muda(e, x, v.target.value) }), x.un ? Medidas.nome(x.nome, x.un) + "s" : "kg")), exDe(e).map(linhaEx), el("button", { cls: "lnk", onclick: () => novoEx(e) }, "+ Incluir extra")])),
           el("datalist", { id: "pdItens" }, sugestoes().map(n => el("option", { value: n }))),
-          semSeg ? el("div", { cls: "aviso" }, `Sem entrega na segunda, a anterior precisa durar até ${lista([P.DIAS[P.semanaDe(P.mais((p.es.find(e => !e.nao) || { t: P.mais(seg, 7) }).t, -1))]])}. Essa parte não está neste pedido.`) : null,
+          semUma ? el("div", { cls: "aviso" }, `Sem entrega ${P.semanaDe(primeira.t) > 4 ? "no" : "na"} ${P.DIAS[P.semanaDe(primeira.t)]}, a anterior precisa durar até ${ateQuando()}. Essa parte não está neste pedido.`) : null,
+          p.es.length ? null : el("p", { cls: "muted" }, "Nenhuma entrega nesta semana, pelos dias escolhidos em Volumosos."),
           mudou ? el("button", { cls: "lnk", onclick: () => { poe({ aj: {} }); P.tela(); } }, "Voltar às quantidades das dietas") : null,
-          el("label", { cls: "pdO" }, "Observação para a fazenda", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); folheto.redesenha(); } }, g.obs)),
+          el("label", { cls: "pdO" }, "Observação", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); folheto.redesenha(); } }, g.obs)),
           el("p", { cls: "muted" }, pesos(p) + " É o último peso registrado em Volumosos.")),
         folheto.no)];
   }
