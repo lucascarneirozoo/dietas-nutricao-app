@@ -148,15 +148,41 @@ const segue = () => { const u = urgentes()[0]; pag = 0; poe({ agora: u ? u.id : 
 const trechos = () => Blocos.tem(lista) ? Blocos.trechos(lista, nDia(dia())) : [], trechoDe = f => trechos().find(t => t.bloco && t.l.includes(f));
 const blocoNovo = f => { if (!f || pronta(f) || P.fora || pag || urgentes().length) return null; const t = trechoDe(f); return t && !f.gel && !S.vb?.[qual()]?.includes(t.k) ? t : null; };
 const nBloco = t => { const n = t.l.length, q = t.l.filter(pronta).length; return (t.l[0].gel ? n > 1 ? n + " caixas" : "1 caixa" : t.l[0].racao ? n > 1 ? n + " rações" : "1 ração" : quantas(n)) + (q ? `, ${q} ${q > 1 ? "prontas" : "pronta"}` : ""); };
-// Tabela longa vai em duas colunas, com a linha mais baixa se precisar, para a pessoa não ter de rolar a tela.
-const emDuas = (r, tab) => { const h = (...x) => Blocos.altura(r.slice(...x)), maior = k => Math.max(h(0, k), h(k)); let m = r.length; if (innerWidth >= 900 && h(0) > 14) r.forEach((x, k) => { if (k && maior(k) < maior(m)) m = k; }); const alta = maior(m); return el("div", { cls: "blRola" + (m < r.length ? " duas" : "") + (alta > 17 ? " baixa" : "") }, tab(r.slice(0, m)), m < r.length ? tab(r.slice(m)) : null); };
+// A tabela do que separar usa a tela toda: a letra é a maior que cabe sem rolar, em uma, duas ou três colunas (Lucas, 26/12/2026: lida de longe, com as mãos ocupadas).
+// feitios: os jeitos de montar a tabela, cada um uma função que preenche o nó. enche escolhe, depois que o nó está na tela, o que permite a maior letra; quando a diferença é pequena, o de menos colunas.
+const LETRA = { menor: 13, maior: 42 };
+const rola = (cls, feitios) => { const no = el("div", { cls: "blRola" + cls }); no.feitios = feitios; return no; };
+function enche() {
+  const no = document.querySelector("dialog[open] .blRola") || $("#tela .blRola"); if (!no?.feitios) return;
+  const cx = no.closest("dialog") ? no : $("#tela"), letra = z => no.style.fontSize = z + "px", cabe = z => { letra(z); return cx.scrollHeight <= cx.clientHeight && no.scrollWidth <= no.clientWidth; };
+  const maior = () => { let a = LETRA.menor, b = LETRA.maior; if (cabe(b)) return b; if (!cabe(a)) return 0; while (b - a > .5) { const z = (a + b) / 2; if (cabe(z)) a = z; else b = z; } return a; };
+  if (innerWidth < 900) { no.feitios[0](no); let z = 18; do letra(z); while (no.scrollWidth > no.clientWidth && --z > 11); return; } // no celular, uma coluna, com rolagem para baixo
+  let melhor = null;
+  no.feitios.forEach(monta => { letra(22); monta(no); let refaz = monta.guarda?.(no), z = maior(); if (refaz && z < LETRA.maior) { letra(z || LETRA.menor); monta(no); const outra = monta.guarda(no), y = maior(); if (y >= z) { z = y; refaz = outra; } } if (!melhor || z > melhor.z * 1.04) melhor = { monta: refaz || monta, z }; });
+  melhor.monta(no); letra(melhor.z || 16);
+}
+// As linhas r em até três colunas. O corte sai da altura real das linhas, medidas com a letra e a largura da coluna: um nome comprido quebra a linha.
+const emColunas = (r, tab) => {
+  const poe = cortes => no => no.replaceChildren(...[0, ...cortes].map((x, k) => tab(r.slice(x, cortes[k])))), larga = (no, n) => no.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`;
+  const feitio = n => {
+    let cortes = []; const monta = no => {
+      larga(no, n); poe([])(no); if (n < 2) return;
+      const trs = [...no.querySelectorAll("tbody tr")].map(x => x.getBoundingClientRect().height); let p = 0; const alt = r.map(x => { const q = 1 + (x.partes?.length || 0), s = trs.slice(p, p + q).reduce((a, b) => a + b, 0); p += q; return s; });
+      // A menor altura em que as linhas, na ordem, cabem em n colunas.
+      const corta = lim => { const c = []; let s = 0; for (let k = 0; k < alt.length; k++) { if (alt[k] > lim) return null; if (s + alt[k] > lim) { c.push(k); s = 0; } s += alt[k]; } return c.length < n ? c : null; };
+      let a = 0, b = alt.reduce((x, y) => x + y, 0); while (b - a > 1) { const m = (a + b) / 2; if (corta(m)) b = m; else a = m; } cortes = corta(b); poe(cortes)(no);
+    };
+    monta.guarda = () => { const c = cortes; return no => { larga(no, n); poe(c)(no); }; }; return monta;
+  };
+  return rola(" colunas", [1, 2, 3].filter(n => n === 1 || r.length > n * 2).map(feitio));
+};
 const itensDo = t => {
   if (t.l[0].gel) {
     const tab = f => l => Blocos.tabelaGeladeira(f, P.amanha ? "Dia seguinte" : "Para amanhã", l);
-    return t.l.length < 2 ? emDuas(t.l[0].linhas, tab(t.l[0])) : el("div", { cls: "blRola blCaixas" }, t.l.map(f => el("section", {}, el("h3", {}, f.nome), tab(f)(f.linhas))));
+    return t.l.length < 2 ? emColunas(t.l[0].linhas, tab(t.l[0])) : rola(" blCaixas", [1, 2, 3].map(n => no => { no.style.columnCount = n; no.replaceChildren(...t.l.map(f => el("section", {}, el("h3", {}, f.nome), tab(f)(f.linhas)))); }));
   }
-  if (t.l[0].racao) return emDuas(t.l, l => el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, ["Ração", P.amanha ? "Dia seguinte" : "Para amanhã"].map(x => el("th", {}, x)))), el("tbody", {}, l.map(f => el("tr", {}, el("td", {}, el("b", {}, f.nome)), el("td", { cls: "am" }, Blocos.inteiro(f.total)))))));
-  const d = nDia(dia()); return emDuas(Blocos.itens(t.l, d), l => Blocos.tabela(t.l, d, P.amanha ? ["No dia", "Dia seguinte"] : ["Hoje", "Para amanhã"], l));
+  if (t.l[0].racao) return emColunas(t.l, l => el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, ["Ração", P.amanha ? "Dia seguinte" : "Para amanhã"].map(x => el("th", {}, x)))), el("tbody", {}, l.map(f => el("tr", {}, el("td", {}, el("b", {}, f.nome)), el("td", { cls: "am" }, Blocos.inteiro(f.total)))))));
+  const d = nDia(dia()); return emColunas(Blocos.itens(t.l, d), l => Blocos.tabela(t.l, d, P.amanha ? ["No dia", "Dia seguinte"] : ["Hoje", "Para amanhã"], l));
 };
 // Fazer bloco: a sequência passa para ele e segue até a última ficha dele.
 function fazBloco(t) {
@@ -164,7 +190,7 @@ function fazBloco(t) {
   paraEm(f.id); poe({ id: f.id, bloco: t.k, vetJa: lista.filter(x => x.vet && !pronta(x)).map(x => x.id), fora: pronta(f), agora: null }); desenha();
 }
 function verItens(t, volta) {
-  const d = $("#dlg"); d.className = "indice"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, t.t, el("small", {}, nBloco(t))), t.l.every(pronta) ? null : el("button", { cls: "btn pri", onclick: () => fazBloco(t) }, "Fazer bloco"), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, volta ? "Voltar" : "Fechar")), itensDo(t)); if (!d.open) d.showModal();
+  const d = $("#dlg"); d.className = "indice"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, t.t, el("small", {}, nBloco(t))), t.l.every(pronta) ? null : el("button", { cls: "btn pri", onclick: () => fazBloco(t) }, "Fazer bloco"), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, volta ? "Voltar" : "Fechar")), itensDo(t)); if (!d.open) d.showModal(); enche();
 }
 
 /* ---------- tela ---------- */
@@ -194,17 +220,18 @@ function desenha() {
   const novoB = blocoNovo(f);
   if (novoB) {
     paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, novoB.t, el("small", {}, nBloco(novoB))), el("div", { cls: "dados" }, novoB.l[0].racao ? "As rações da bancada, uma por vez, com o que pôr em cada vasilha." : novoB.so ? "Só para adiantar. Separe estes itens para o bloco inteiro." : "Separe estes itens para o bloco inteiro.")));
-    m.replaceChildren(itensDo(novoB)); m.scrollTop = 0; return px.replaceChildren("Fazer bloco ›", el("small", {}, nome(f)));
+    m.replaceChildren(itensDo(novoB)); px.replaceChildren("Fazer bloco ›", el("small", {}, nome(f))); m.scrollTop = 0; return enche(); // por último: o botão muda a altura do cabeçalho
   }
   if (f.racao) {
     paginas = [0]; $("#quem").replaceChildren(el("div", { cls: "quem" }, el("h1", {}, f.nome, f.gel ? null : el("small", {}, Blocos.inteiro(f.total) + " no total")), el("div", { cls: "dados" }, f.gel ? [el("span", {}, "Tudo junto em uma caixa, na geladeira. Porcione só no dia do preparo."), trechoDe(f)?.l.length > 1 ? el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Ver as caixas") : null] : [el("span", {}, "Ração ", el("b", {}, AMANHA())), el("button", { cls: "bBloco", onclick: () => verItens(trechoDe(f)) }, "Bloco " + f.bloco)])));
-    m.replaceChildren(f.gel ? itensDo({ l: [f] }) : emDuas(f.linhas, l => Blocos.tabelaRacao(f, l))); m.scrollTop = 0; if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
+    m.replaceChildren(f.gel ? itensDo({ l: [f] }) : emColunas(f.linhas, l => Blocos.tabelaRacao(f, l))); m.scrollTop = 0; if (pronta(f)) $("#quem h1").after(el("div", { cls: "ok" }, "✓ Pronta"));
   } else {
   paginas = encaixa(f); const tb = trechoDe(f); if (tb) $("#quem .dados")?.append(el("button", { cls: "bBloco", onclick: () => verItens(tb) }, "Bloco " + tb.t)); if (pronta(f)) $("#quem h1").after(...[el("div", { cls: "ok" }, "✓ Pronta"), f.muda && el("div", { cls: "depois" }, `A dieta mudou: vale ${P.amanha ? "no dia seguinte" : "a partir de amanhã"}`, el("button", { onclick: () => { if (confirm("Refazer agora com a dieta nova? Só faça isso se o responsável pelas dietas pediu.")) refazer(f); } }, "Refazer"))].filter(Boolean));
   }
   if (paginas.length > 1) $("#conta").textContent += ` · parte ${pag + 1} de ${paginas.length}`;
   const prox = fora ? volta : depois(f);
   px.replaceChildren(...(pag < paginas.length - 1 ? ["Mais refeições", el("small", {}, "desta mesma ficha")] : fora ? ["✓ Pronta", el("small", {}, urg.length ? "e preparar agora " + nome(urg[0]) : prox ? "e voltar para " + nome(prox) : "e voltar")] : urg.length ? ["Próxima ›", el("small", {}, "Preparar agora: " + nome(urg[0]))] : prox ? ["Próxima ›", el("small", {}, nome(prox))] : ["Terminar a lista"]));
+  if (f.racao) enche(); // por último: o botão muda a altura do cabeçalho
 }
 const quantas = n => n > 1 ? n + " fichas" : n ? "1 ficha" : "nenhuma ficha";
 // O responsável pediu na bancada: a dieta volta a faltar, já com a ficha nova.
