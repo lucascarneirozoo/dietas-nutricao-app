@@ -2,7 +2,7 @@
 // Medidas do setor, em Configurações: a escala de tamanho das presas, o peso padrão do que é servido por unidade, as medidas de suplemento e os medidores de ração.
 // Ficam em "Medidas.json", na pasta de dados, criado só na primeira mudança. Sem ele, vale PADRAO:
 //   { versao: 1, presas: [{ t: "Rato", ate (só se o maior tamanho tem limite), meia: 1 (também vai meia presa: o coelho, segundo o Lucas), l: [{ c: "D4", de: 130, d: "adulto jovem" }] }], pesos: { alimento: g }, suplemento: [2, 0.5], nomes: { alimento: "feixe" }, medidas: { "2": "colher" }, outras: { alimento: { n: "placa", g: 1500 } }, racao: { alimento: { PP: 25, P: 95 } }, data }
-// racao: quantos gramas de cada ração cabem em um medidor cheio, por tamanho. Só com os tamanhos já pesados, de 5 em 5 g (Lucas). O formulador escolhe na etapa 4 os que aparecem para o preparador (medidores.js).
+// racao: quantos gramas de cada ração cabem em um medidor cheio, por tamanho. Só com os tamanhos já pesados, de 5 em 5 g (Lucas). O formulador escolhe na etapa 3 os que aparecem para o preparador (medidores.js).
 // outras: a unidade menor de um alimento que tem duas. O feno vai em fardos (inteiro, ½ ou ¼) e em placas, com os pesos que o Lucas estimou em 25/12/2026.
 // nomes e medidas (o nome de cada medida de suplemento, pelo peso) só têm o que é diferente do comum: ver "comum".
 // As faixas não têm espaço entre elas (Lucas): cada tamanho vai do seu "de" até o começo do próximo. Sem "de", o tamanho está na lista, mas não é sugerido.
@@ -119,7 +119,7 @@ const Medidas = (() => {
       let x = lerNum(ev.target.value); if (x > 0) ev.target.value = x = Math.max(5, Math.round(x / 5) * 5); if (x === v) return; if (!(x > 0) && ev.target.value.trim()) { ev.target.value = escreve(v); return rec.replaceChildren("Escreva quantos gramas cabem no medidor cheio."); }
       guardaRacao(a, k, x); } })); };
     const outra = () => escolher("Qual ração?", Object.values(ALIM).filter(a => a["Grupo alimentar"] === "Ração" && !t[a.Alimento]).map(a => ({ v: a.Alimento, t: a.Alimento })), a => { novaRacao = a; tela(); }, true);
-    janela("Medidores de ração", null, corpo(el("p", { cls: "muted" }, "Quantos gramas de ração cabem em cada medidor cheio, já sem o peso dele, de 5 em 5 g. Deixe em branco o que não é usado. O medidor de cada dieta é escolhido na etapa 4."), rec,
+    janela("Medidores de ração", null, corpo(el("p", { cls: "muted" }, "Quantos gramas de ração cabem em cada medidor cheio, já sem o peso dele, de 5 em 5 g. Deixe em branco o que não é usado. O medidor de cada dieta é escolhido na etapa 3."), rec,
       nomes.map(a => el("div", { cls: "marca tam medR" }, el("div", {}, el("b", {}, a)), TAMANHOS.map(k => campo(a, k)), el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + a, onclick: () => { novaRacao = ""; if (t[a]) faz(n => delete n.racao[a], `${a}: fora da lista.`, tela); else tela(); } }, "✕"))),
       el("button", { cls: "lnk", onclick: outra }, "+ Outra ração"), voltar()));
   }

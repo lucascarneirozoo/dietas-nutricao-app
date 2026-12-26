@@ -1,5 +1,5 @@
 "use strict";
-// Medidores de ração (Lucas, 26/12/2026): a dieta é formulada em gramas e, no fim da etapa 4, o formulador escolhe os medidores (PP, P, M, G) que aparecem para o preparador no bloco das rações, ao lado dos gramas.
+// Medidores de ração (Lucas, 26/12/2026): a dieta é formulada em gramas e, no fim da etapa 3, o formulador escolhe os medidores (PP, P, M, G) que aparecem para o preparador no bloco das rações, ao lado dos gramas.
 // Os pesos de cada medidor cheio ficam em Configurações (medidas.js). A escolha fica no item da dieta (medidor: ["P", "PP"]) e chega à bancada ao liberar, com os pesos, em medR, porque o tablet só lê as fichas.
 const Medidores = (() => {
   const BANCADAS = ["Aves"]; // só nas aves, por enquanto (Lucas)
@@ -40,20 +40,18 @@ const Medidores = (() => {
     for (let b = 1; b < 1 << ks.length; b++) { const s = ks.filter((_, k) => b >> k & 1), c = ps.map(p => conta(p.g, Object.fromEntries(s.map(k => [k, t[k]])))); if (c.some(x => !x || x.x > FOLGA + 1e-9)) continue; const n = s.length + c.reduce((y, x) => y + x.n, 0) / ps.length; if (!r || n < r.n) r = { s, n }; }
     return r?.s || null;
   }
-  // No fim da etapa 4. f: a ficha como vai ficar.
-  function escolha(f) {
-    if (!vale(D) || D.fora) return null;
-    const l = D.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] === "Ração").map(i => ({ i, ps: porcoes(f, i.alimento), t: Medidas.racao(i.alimento) })).filter(x => x.ps.length), com = l.filter(x => x.t); if (!com.length) return null;
-    const gr = v => Ficha.pesa(v), linha = ({ i, ps, t }) => {
-      const m = escolhidos(i), s = m ? null : sugestao(t, ps), poe = v => mudou(() => { if (v.length) i.medidor = v; else delete i.medidor; }), sel = Object.keys(m || {});
-      return el("div", { cls: "medE" }, el("b", {}, i.alimento),
-        el("div", { cls: "chips", role: "group", "aria-label": "Medidores de " + i.alimento }, Object.entries(t).sort((a, b) => a[1] - b[1]).map(([k, v]) => el("button", { type: "button", "data-f": `medidor ${k} ${i.alimento}`, "aria-pressed": String(sel.includes(k)), onclick: () => poe(sel.includes(k) ? sel.filter(x => x !== k) : [...sel, k]) }, el("b", {}, k), ` ${gr(v)}`)),
-          !m && s ? el("button", { type: "button", cls: "sug", "data-f": "medidorSug" + i.alimento, onclick: () => poe(s) }, "Usar sugestão: " + s.join(" e ")) : null),
-        m ? el("ul", {}, ps.map(p => { const c = conta(p.g, m), a = c && Math.round((c.g - p.g) * 100) / 100; return el("li", { cls: !c || c.x > FOLGA + 1e-9 ? "muito" : "" }, p.t + ": ", gr(p.g), " na dieta. ", c ? [el("b", {}, c.t), ` ${c.n > 1 ? "dão" : "dá"} ${gr(c.g)}`, a ? `, ${gr(a)} a mais (${nf(c.x * 100)}%).` : ", igual à dieta."] : "São medidores demais: vai na balança."); }))
-          : el("small", {}, s ? "O preparador vê só os gramas." : "O preparador vê só os gramas. Nenhum medidor chega perto sem passar de 10%: melhor na balança."));
+  // No fim da etapa 3 (Lucas, 26/12/2026, 13h12), logo abaixo da linha de cada ração. r: a dieta calculada. Devolve a função que dá a linha do item i, ou nada.
+  function escolha(r) {
+    if (!vale(D) || D.fora || !D.itens.some(i => Medidas.racao(i.alimento))) return () => null;
+    const f = Ficha.monta(r), gr = v => Ficha.pesa(v);
+    return i => {
+      const t = Medidas.racao(i.alimento), ps = t ? porcoes(f, i.alimento) : []; if (!ps.length) return null;
+      const m = escolhidos(i), s = m ? null : sugestao(t, ps), sel = Object.keys(m || {}), poe = v => mudou(() => { if (v.length) i.medidor = v; else delete i.medidor; });
+      return el("div", { cls: "medE" }, el("div", { cls: "chips", role: "group", "aria-label": "Medidores de " + i.alimento }, el("span", {}, "Medidor"),
+        Object.entries(t).sort((a, b) => a[1] - b[1]).map(([k, v]) => el("button", { type: "button", "data-f": `medidor ${k} ${i.alimento}`, "aria-pressed": String(sel.includes(k)), onclick: () => poe(sel.includes(k) ? sel.filter(x => x !== k) : [...sel, k]) }, el("b", {}, k), ` ${gr(v)}`)),
+        s ? el("button", { type: "button", cls: "sug", "data-f": "medidorSug" + i.alimento, onclick: () => poe(s) }, "Usar sugestão: " + s.join(" e ")) : null),
+        m ? ps.map(p => { const c = conta(p.g, m); return el("small", { cls: !c || c.x > FOLGA + 1e-9 ? "muito" : "" }, p.t + ": ", c ? [el("b", {}, c.t), `, ${gr(c.g)}`, c.g - p.g > .005 ? ` no lugar de ${gr(p.g)}` : ""] : `${gr(p.g)}, na balança`); }) : s ? null : el("small", {}, "Melhor na balança"));
     };
-    const sem = l.filter(x => !x.t).map(x => x.i.alimento);
-    return el("div", { cls: "medS" }, el("h3", {}, "Medidor que aparece para o preparador"), com.map(linha), sem.length ? el("small", {}, `Sem medidor em Configurações: ${sem.join(", ")}.`) : null);
   }
   return { conta, naFicha, texto, real, sugestao, escolha };
 })();

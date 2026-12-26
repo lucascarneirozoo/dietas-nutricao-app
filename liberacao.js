@@ -82,7 +82,6 @@ const Liberacao = (() => {
       Internados.naDieta(D) ? el("div", { cls: "situ" }, Internados.naDieta(D)) : null,
       trat.length ? el("div", { cls: "situ" }, agora.refeicoes.length ? "Fora da ficha, direto pelo tratador: " + trat.join(", ") + "." : "Tudo é oferecido direto pelo tratador: a cozinha não recebe ficha desta dieta.") : null,
       D.fora ? null : novo || (!f && (pontos || falta.length)) ? el("div", { cls: "pende" }, novo ? linhaPende(kNovo, "A dieta mudou depois disso. A bancada continua com a versão anterior.") : null, pontos ? linhaPende("pontos", `Atenção: ${pontos > 1 ? pontos + " pontos" : "1 ponto"} para conferir`) : null, falta.length ? linhaPende(chaveCadastro(D), faltaTexto(falta)) : null) : null,
-      Medidores.escolha(agora),
       ap && !D.fora && (!f || novo) ? Historico.campoMotivo() : null,
       el("div", { cls: "botoes" }, !D.fora && (!f || novo) ? bt(!ap ? D.pedido ? "Pedir aprovação de novo" : "Pedir aprovação" : f ? "Liberar de novo" : "Liberar para a bancada" + (D.bancada ? " " + D.bancada : ""), "libera", () => libera(r), "pri") : null,
         (f && !novo ? f : agora).refeicoes.length ? bt(f && !novo ? "Ver e imprimir" : "Ver como vai ficar", "verFicha", () => ver(f && !novo ? f : { ...agora, elaborada: elaboradaEm() })) : null,

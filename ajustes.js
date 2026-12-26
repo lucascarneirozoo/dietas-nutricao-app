@@ -1,6 +1,6 @@
 "use strict";
 // Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js) e o Banco de alimentos.
-// Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], blocos: { bancada: [nomes, na ordem] }, data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
+// Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], blocos: { bancada: [nomes, na ordem] }, geladeira: [bancadas], data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
   const ler = () => guarda.ler("config", {}), alfabeto = new Intl.Collator("pt", { numeric: true }), ordem = l => [...l].sort(alfabeto.compare);
@@ -9,19 +9,28 @@ const Ajustes = (() => {
   // O nome como está na lista, mesmo que venha com outra maiúscula ou acento. Vazio: não está na lista.
   const oficial = s => s ? setores().find(x => igual(x, s)) || "" : "";
   const vet = s => igual(s, "Veterinária");
-  // Os blocos de preparo de uma bancada, na ordem em que são feitos quando têm a mesma hora.
+  // Os blocos de preparo de uma bancada, na ordem em que são feitos. O último, Rações, existe sempre e não fica na lista.
   const blocos = b => ler().blocos?.[b] || [];
   // O que vai na ficha da dieta que está no bloco n da bancada b.
   const naFicha = (b, n, l = blocos(b)) => n ? { bloco: n, ...(l.includes(n) && { blocoN: l.indexOf(n) }) } : {};
 
+  // Marca na ficha o que se pica no fim do dia anterior e fica em uma caixa na geladeira (cx), se a bancada trabalha assim: os legumes e, nas dietas do bloco Rações, também as frutas e folhas, que são recompensas.
+  const geladeira = b => !!ler().geladeira?.includes(b);
+  function comCaixa(f) {
+    const liga = geladeira(f.bancada) && !f.vet, vai = n => { const g = ALIM[n]?.["Grupo alimentar"] || Object.keys(Ficha.VARIADOS).find(c => Ficha.VARIADOS[c] === n); return g === "Legumes" || f.bloco === Blocos.RACOES && ["Frutas", "Folhas"].includes(g); }; let mudou = false;
+    const refeicoes = f.refeicoes.map(o => { const itens = o.itens.map(i => { const { cx, ...x } = i, s = liga && !!i.nome && vai(i.nome); if (s === !!cx && !(s && i.ant)) return i; mudou = true; if (!s) return x; delete x.ant; return { ...x, cx: 1 }; }), { vesp, ...y } = o; return vesp && !itens.every(i => i.ant) ? { ...y, itens } : { ...o, itens }; });
+    return mudou ? { ...f, refeicoes } : f;
+  }
+
   /* ---------- pasta de dados ---------- */
   const valida = l => Array.isArray(l) && l.length > 0 && l.every(x => typeof x === "string" && x.trim());
-  const conteudo = () => JSON.stringify({ versao: 1, setores: setores(), blocos: ler().blocos, data: ler().data }, null, 1);
+  const conteudo = () => JSON.stringify({ versao: 1, setores: setores(), blocos: ler().blocos, geladeira: ler().geladeira, data: ler().data }, null, 1);
   // Vale a lista alterada por último.
   function junta(la, tag) {
     if (!valida(la?.setores)) throw new Error("formato");
     const b = la.blocos; if (b != null && (typeof b !== "object" || Array.isArray(b) || !Object.values(b).every(l => Array.isArray(l) && l.every(x => typeof x === "string" && x.trim())))) throw new Error("formato");
-    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.por("config", { ...c, tag }); else guarda.por("config", { setores: la.setores, blocos: b || undefined, data: la.data, tag });
+    if (la.geladeira != null && !(Array.isArray(la.geladeira) && la.geladeira.every(x => typeof x === "string"))) throw new Error("formato");
+    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.por("config", { ...c, tag }); else guarda.por("config", { setores: la.setores, blocos: b || undefined, geladeira: la.geladeira, data: la.data, tag });
     pedeDesenho();
   }
   function enviado(texto, tag) { guarda.por("config", { ...ler(), tag, pend: conteudo() !== texto }); }
@@ -67,7 +76,7 @@ const Ajustes = (() => {
   // A lista l passa a ser a da bancada b. novo(nome de hoje) devolve o nome certo, ou nada se o bloco acabou. As fichas liberadas mudam junto, sem liberar de novo: o bloco só diz a ordem do preparo.
   function trocaBloco(d, b, l, novo) {
     const poeB = (x, ficha) => { if (x.bancada !== b || !x.bloco) return x; const { bloco, blocoN, ...r } = x, n = novo(bloco); return { ...r, ...(ficha ? naFicha(b, n, l) : n && { bloco: n }) }; };
-    const n = { ...poeB(d), ...(d.ficha && { ficha: poeB(d.ficha, true) }), ...(d.ref && { ref: poeB(d.ref) }) }, ve = x => JSON.stringify([x, x.ficha, x.ref].map(y => y && [y.bloco, y.blocoN]));
+    const n = { ...poeB(d), ...(d.ficha && { ficha: comCaixa(poeB(d.ficha, true)) }), ...(d.ref && { ref: poeB(d.ref) }) }, ve = x => JSON.stringify([x, x.ficha, x.ref].map(y => y && [y.bloco, y.blocoN]));
     return ve(n) !== ve(d) ? { ...n, data: new Date().toISOString(), pend: true } : null;
   }
   // Grava a lista e acerta as dietas. Devolve quantas mudaram de bloco, ou -1 se não deu para salvar.
@@ -77,6 +86,13 @@ const Ajustes = (() => {
     if (!gravaTudo({ blocos: { ...ler().blocos, [b]: l } })) { guarda.por("lista", antes); return -1; }
     const x = trocaBloco(D, b, l, novo); if (x) { if (x.bloco) D.bloco = x.bloco; else delete D.bloco; if (D.ficha) D.ficha = structuredClone(x.ficha); guarda.por("rascunho", D); }
     Internados.refaz(); pedeDesenho(); return n;
+  }
+
+  // Liga ou desliga a geladeira da bancada b e acerta as fichas liberadas dela, sem liberar de novo: as quantidades são as mesmas.
+  function gravaGeladeira(b, sim) {
+    const l = (ler().geladeira || []).filter(x => x !== b); if (!gravaTudo({ geladeira: sim ? [...l, b] : l })) return false;
+    guarda.por("lista", salvas().map(d => { const f = d.ficha?.bancada === b ? comCaixa(d.ficha) : d.ficha; return f === d.ficha ? d : { ...d, ficha: f, data: new Date().toISOString(), pend: true }; }));
+    if (D.ficha) { D.ficha = comCaixa(D.ficha); guarda.por("rascunho", D); } Internados.refaz(); Nuvem.sincronizar(); pedeDesenho(); return true;
   }
 
   /* ---------- telas ---------- */
@@ -125,10 +141,10 @@ const Ajustes = (() => {
   let bancadaB = null, mudandoB = null; // a bancada à vista e o bloco com o nome aberto para alterar
   function telaBlocos(recado) {
     const b = bancadaB ||= BANCADAS[0], emUso = salvas().filter(d => !d.fora && (d.bancada || Especies.bancada(d)) === b), dele = s => emUso.filter(d => d.bloco === s), nome = v => v.trim().replace(/\s+/g, " ");
-    // A hora do bloco é a da dieta que começa mais cedo, contando só o que não é da véspera. A lista aparece na ordem em que a bancada faz.
-    const hora = s => dele(s).filter(d => d.ficha && !d.vet).map(d => Ficha.horaDoDia(d.ficha)).filter(Boolean).sort()[0] || "", todos = blocos(b), h = new Map(todos.map(s => [s, hora(s)])), l = [...todos].sort((x, y) => !h.get(x) - !h.get(y) || h.get(x).localeCompare(h.get(y)));
+    // A hora do bloco, só para informar, é a da dieta que começa mais cedo, sem o que é da véspera.
+    const hora = s => dele(s).filter(d => d.ficha && !d.vet).map(d => Ficha.horaDoDia(d.ficha)).filter(Boolean).sort()[0] || "", todos = blocos(b), h = new Map(todos.map(s => [s, hora(s)])), l = todos;
     const aviso = el("div", { cls: "recado", role: "status" }, recado), novoIn = el("input", { cls: "sel", "aria-label": "Nome do novo bloco", placeholder: "Novo bloco em " + b, autocomplete: "off", maxlength: 40 });
-    const diz = t => aviso.replaceChildren(t), erro = "Não consegui salvar neste navegador. Nada mudou.", vale = (v, menos) => !v ? "Escreva o nome do bloco." : todos.some(x => x !== menos && igual(x, v)) ? `${v} já está na lista.` : "";
+    const diz = t => aviso.replaceChildren(t), erro = "Não consegui salvar neste navegador. Nada mudou.", vale = (v, menos) => !v ? "Escreva o nome do bloco." : [Blocos.RACOES, Blocos.GELADEIRA].some(x => igual(x, v)) ? `${v} já existe em todas as bancadas.` : todos.some(x => x !== menos && igual(x, v)) ? `${v} já está na lista.` : "";
     const acrescenta = e => { e.preventDefault(); const v = nome(novoIn.value), p = vale(v); if (p) return diz(p); telaBlocos(gravaBlocos(b, [...l, v]) < 0 ? erro : `${v}: na lista. Escolha as dietas dele na etapa 1 de cada uma.`); };
     function renomeia(s, v) {
       v = nome(v); if (v === s) { mudandoB = null; return telaBlocos(); }
@@ -146,14 +162,15 @@ const Ajustes = (() => {
         return el("form", { cls: "marca setor", onsubmit: e => { e.preventDefault(); renomeia(s, i.value); } }, i, el("button", { cls: "btn pri" }, "Salvar"), el("button", { cls: "btn", type: "button", onclick: () => { mudandoB = null; telaBlocos(); } }, "Cancelar"));
       }
       const n = dele(s).length, x = h.get(s), lin = el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, s), el("small", {}, [n ? nDietas(n) : "Nenhuma dieta", x === "99" ? "sem hora de preparo" : x ? "começa às " + x : n ? "só para adiantar" : ""].filter(Boolean).join(" · "))),
-        k && h.get(l[k - 1]) === x ? el("button", { cls: "btn uso1", "aria-label": `Fazer ${s} antes de ${l[k - 1]}`, onclick: () => sobe(k) }, "↑ Fazer antes") : null, el("button", { cls: "btn uso1", "aria-label": "Mudar o nome de " + s, onclick: () => { mudandoB = s; telaBlocos(); } }, "Mudar o nome"), el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + s, onclick: () => tira(s, lin) }, "✕"));
+        k ? el("button", { cls: "btn uso1", "aria-label": `Fazer ${s} antes de ${l[k - 1]}`, onclick: () => sobe(k) }, "↑ Fazer antes") : null, el("button", { cls: "btn uso1", "aria-label": "Mudar o nome de " + s, onclick: () => { mudandoB = s; telaBlocos(); } }, "Mudar o nome"), el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + s, onclick: () => tira(s, lin) }, "✕"));
       return lin;
     }
     const sem = salvas().filter(d => !d.fora && !d.bloco && !d.vet && blocos(d.bancada || Especies.bancada(d)).length).length; // de todas as bancadas, como na lista que o botão abre
-    janela("Blocos de preparo", null, corpo(el("p", { cls: "muted" }, "Dietas parecidas, feitas em sequência. A bancada segue a hora de preparo; entre blocos com a mesma hora, vale esta ordem."),
+    janela("Blocos de preparo", null, corpo(el("p", { cls: "muted" }, "Dietas parecidas, feitas em sequência. A bancada segue esta ordem, de cima para baixo."),
       el("div", { cls: "chips", role: "group", "aria-label": "Bancada" }, BANCADAS.map(x => el("button", { "aria-pressed": String(x === b), onclick: () => { bancadaB = x; mudandoB = null; telaBlocos(); } }, x))),
       sem ? el("div", { cls: "aviso" }, `${nDietas(sem)} sem bloco, em todas as bancadas. `, el("button", { onclick: () => { naLista.filtro = "semBloco"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
-      el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), el("div", { cls: "chips" }, el("button", { onclick: () => { mudandoB = null; tela(); } }, "Voltar"))));
+      el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), l.length ? [el("label", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, "Legumes na geladeira"), el("small", {}, "Picados no fim do dia, em uma caixa, e porcionados só no dia")), el("input", { type: "checkbox", style: "width:24px;height:24px;accent-color:var(--verde)", checked: geladeira(b), onchange: e => telaBlocos(gravaGeladeira(b, e.target.checked) ? `Legumes na geladeira: ${e.target.checked ? "ligado" : "desligado"} em ${b}.` : erro) })),
+        el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, Blocos.RACOES), el("small", {}, "Sempre o último. Reúne as rações da bancada" + (dele(Blocos.RACOES).length ? ` e ${nDietas(dele(Blocos.RACOES).length)} que só ${dele(Blocos.RACOES).length > 1 ? "têm" : "tem"} ração` : ""))))] : null, el("div", { cls: "chips" }, el("button", { onclick: () => { mudandoB = null; tela(); } }, "Voltar"))));
   }
-  return { ARQUIVO, blocos, naFicha, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
