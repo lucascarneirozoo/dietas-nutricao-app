@@ -68,7 +68,7 @@ const Blocos = (() => {
   const tabelaGeladeira = (f, t, r = f.linhas) => tabela(null, 0, ["", t], r);
   // A tabela de uma ração. Quando o formulador escolheu algum medidor, ele vem em destaque, e os gramas, ao lado, são a referência para conferir na balança. r: as linhas, quando a tela divide em duas.
   const tabelaRacao = (f, r = f.linhas, med = f.linhas.some(x => x.med)) => el("table", { cls: "blItens blRacao" }, el("thead", {}, el("tr", {}, (med ? ["Dieta", "Vasilhas", "Medida em cada", "Peso"] : ["Dieta", "Vasilhas", "Em cada"]).map(t => el("th", {}, t)))),
-    el("tbody", {}, r.map(x => el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", "), x.forma].filter(Boolean).join(" · "))), el("td", {}, String(x.n)), med ? el("td", { cls: x.med ? "med" : "bal" }, x.med || "na balança") : null, el("td", { cls: x.med ? "blPeso" : "hoje" }, x.q)))));
+    el("tbody", {}, r.map(x => el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", ")].filter(Boolean).join(" · ")), x.forma ? el("small", { cls: "forma" }, x.forma) : null), el("td", {}, String(x.n)), med ? el("td", { cls: x.med ? "med" : "bal" }, x.med || "na balança") : null, el("td", { cls: x.med ? "blPeso" : "hoje" }, x.q)))));
   const tem = l => l.some(f => f.bloco && !f.vet);
   /* O que separar para um grupo de fichas no dia d: uma linha para cada alimento e forma de preparo, [{ nome, forma, hoje, am, partes: [{ nome, hoje, am }], só nas misturas }], com hoje e am (o que se adianta para o dia seguinte) já escritos, ou nada.
      Soma o que vai em todas as vasilhas, depois do arredondamento de cada uma, para bater com o que a pessoa pesa. O mesmo alimento fica junto, e o de maior peso vem antes. */
@@ -87,9 +87,9 @@ const Blocos = (() => {
   const inteiro = g => Ficha.pesa(g < 1000 ? Math.ceil(+g.toFixed(4)) : g); // no total, a grama inteira basta
   // A mesma tabela na tela e no papel. t: os nomes das duas colunas; sem eles, os dias da semana. r: as linhas, quando a tela divide a tabela em duas.
   function tabela(l, d, t = [Ficha.NOMEDIA[d].replace(/^./, x => x.toUpperCase()), "Para " + Ficha.NOMEDIA[(d + 1) % 7]], r = itens(l, d)) {
-    const cols = [["hoje", t[0]], ["am", t[1]]].filter(([k]) => r.some(x => x[k])), valores = x => cols.map(([k]) => el("td", { cls: x[k] ? k : "" }, x[k]));
+    const cols = [["hoje", t[0]], ["am", t[1]]].filter(([k]) => r.some(x => x[k])), escrito = q => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(q) || []; return g ? [n, el("span", { cls: "eq" }, g)] : q; }, valores = x => cols.map(([k]) => el("td", { cls: x[k] ? k : "" }, escrito(x[k])));
     return el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), cols.map(([, t]) => el("th", {}, t)))),
-      el("tbody", {}, r.flatMap((x, n) => [el("tr", { cls: r[n - 1]?.nome === x.nome ? "mesmo" : "" }, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", {}, " " + x.forma) : null), valores(x)), ...x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), valores(p)))])));
+      el("tbody", {}, r.flatMap((x, n) => [el("tr", { cls: r[n - 1]?.nome === x.nome ? "mesmo" : "" }, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), valores(x)), ...x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), valores(p)))])));
   }
   // Quantas linhas a tabela ocupa, com as partes das misturas, que são mais baixas.
   const altura = r => r.reduce((s, x) => s + 1 + .8 * (x.partes?.length || 0), 0);
