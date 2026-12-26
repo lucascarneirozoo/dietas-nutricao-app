@@ -125,7 +125,7 @@ addEventListener("pointerdown", () => { apertado = true; }, true);
 
 /* ---------- tela ---------- */
 // O que falta conferir na dieta e no manejo, como aparece no alto do Resultado.
-const pontosDe = (r, dieta, manejo, rd, rm) => !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...nutsBaixos(r)];
+const pontosDe = (r, dieta, manejo, rd, rm) => !D.itens.length ? [] : [...rd.falta.map(x => ({ k: "dieta", ...x })), ...[...dieta.querySelectorAll(".aviso")].map((a, n) => ({ k: "dieta", t: a.dataset.curto, b: a.dataset.breve, s: ".aviso", n })), ...(manejo ? rm.falta.map(x => ({ k: "manejo", ...x })) : []), ...energiaPassa(r), ...nutsBaixos(r)];
 // O mesmo, para uma dieta guardada que não está aberta: os Cientes dados na tela não valem para ela. Os nutrientes vêm à parte, com quanto têm.
 function pontosFora(d) {
   const antes = [cientes, base]; cientes = new Set(); base = null;
@@ -350,6 +350,12 @@ function nutsBaixos(r) {
   const l = nutsAvisados(r);
   return l.length ? [{ k: "fixo", s: ".falta1", t: l.length > 1 ? l.length + " nutrientes abaixo do recomendado" : l[0].nome + " abaixo do recomendado", b: (l.length > 2 ? l.length + " nutr." : l.map(siglaPct).join(" e ")) + " abaixo" }] : [];
 }
+// Energia real acima de 110% da necessidade. Só a cor do número e este ponto avisam, sem caixa ao lado (Lucas).
+const passaDe = e => e > 1.1;
+function energiaPassa(r) {
+  const e = r ? Real.de(r).real.energia : 0, p = nf((e - 1) * 100) + "%";
+  return passaDe(e) ? [{ k: "fixo", s: ".passa", t: `Energia ${p} acima da necessidade`, b: `Energia +${p}` }] : [];
+}
 // Tudo o que pede atenção, ao lado do título. Um ponto aparece escrito; vários abrem em uma lista por cima, sem empurrar os nutrientes.
 function atencao(pontos) {
   if (!pontos.length) return null;
@@ -375,8 +381,8 @@ function resultado(r, pontos) {
   };
   return [cab, el("div", { cls: "ener" },
       el("div", {}, el("span", { cls: "muted" }, menor + (an > 1 || D.recintos ? ", por animal" : "")), el("div", {}, el("b", {}, pesoDia), antes(rb && Manejo.media(rb.porAnimal), pesoDia)), planejado(Manejo.media(plano.porAnimal), pesoDia)),
-      el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { style: at < 99.5 ? "color:var(--erro)" : at > 110 ? "color:var(--ambar)" : "" }, nf(at) + "%"), antes(rb && nf(rb.energia * 100) + "%", nf(at) + "%")), planejado(nf(plano.energia * 100) + "%", nf(at) + "%")),
-      at < 99.5 && !jaViu("energia falta") ? el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : null, // o excesso não tem caixa: a cor do número já diz (Lucas)
+      el("div", {}, el("span", { cls: "muted" }, "Energia atendida"), el("div", {}, el("b", { cls: passaDe(real.energia) ? "passa" : "", style: at < 99.5 ? "color:var(--erro)" : "" }, nf(at) + "%"), antes(rb && nf(rb.energia * 100) + "%", nf(at) + "%")), planejado(nf(plano.energia * 100) + "%", nf(at) + "%")),
+      at < 99.5 && !jaViu("energia falta") ? el("span", { cls: "selo ruim" }, "Faltam", el("br"), `${nf(100 - at, 1)}% da`, el("br"), "energia", el("br"), bCiente("energia falta")) : null, // o excesso não tem caixa: fica na cor do número e na lista de pontos (energiaPassa)
       el("span", { cls: "muted resto" }, [an > 1 && `${Manejo.media(real.porAnimal * an)} para os ${an}`, `${nf(real.kcal)} de ${nf(real.kcal / real.energia)} kcal`, `Matéria seca: ${nf(real.ms / (+D.peso * 1000) * 100, 2)}% do peso`].filter(Boolean).join(" · "))),
     quadroAjustes({ plano, real }),
     el("div", { cls: "nuts" + (col ? " comAntes" : "") },
