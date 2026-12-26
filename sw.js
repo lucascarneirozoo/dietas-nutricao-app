@@ -1,6 +1,6 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v84';
+const VERSAO = 'dietas-v85';
 const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'inicio.html', 'inicio.js', 'base.js', 'acesso.js', 'app.js', 'ficha.js', 'ficha.css', 'real.js', 'medidores.js', 'blocos.js', 'liberacao.js', 'historico.js', 'impressao.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'instituicao.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'carnes.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'inicio.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'bradypus.png', 'bradypus-simbolo.png'];
 
 // Direto do servidor: o navegador guarda os arquivos por alguns minutos, e a versão nova podia ficar com os arquivos da anterior.
@@ -28,6 +28,7 @@ self.addEventListener('message', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return; // o cadastro do Estoque vem sempre da rede
+  if (new URL(req.url).pathname.startsWith(new URL('treinamento', self.registration.scope).pathname)) return; // o treinamento é à parte: vem sempre da rede, para a pessoa ter a versão mais nova
   // Páginas: a inicial, as fichas de preparo ou o index, sempre as guardadas (funciona offline). Demais arquivos: primeiro o que está guardado.
   if (req.mode === 'navigate') {
     e.respondWith(caches.match(['preparo.html', 'inicio.html'].find(p => new URL(req.url).pathname.endsWith('/' + p)) || 'index.html').then(r => r || fetch(req)));
