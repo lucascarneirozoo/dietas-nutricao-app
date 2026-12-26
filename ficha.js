@@ -136,7 +136,7 @@ const Ficha = (() => {
   // "7 vasilhas" ou, quando muda com a refeição, "vasilhas 1ª, 3ª: 2 · 2ª: 12".
   const vasTexto = (regras, g) => regras.length > 1 ? "vasilhas " + regras.map(x => `${x.os.map(curto).join(", ")}: ${x.conta(g).total}`).join(" · ") : regras.map(x => { const n = x.conta(g).total; return n === 1 ? "1 vasilha" : n + " vasilhas"; }).join("");
   // Uma linha por alimento, com as refeições em que ele vai na mesma quantidade. linhas: as do quadro(). Devolve [{ nome, forma, un, med, nu, am, i, o, os }].
-  const junta = (linhas, cols) => linhas.flatMap(x => { const l = []; x.cels.forEach((c, k) => { if (!c) return; const o = cols[k], y = l.find(z => z.am === c.am && z.i.a === c.i.a && z.i.s === c.i.s && z.i.fx === c.i.fx && !z.o.porAnimal === !o.porAnimal && z.o.vasilhas === o.vasilhas); if (y) y.os.push(o); else l.push({ nome: x.nome, forma: x.forma, un: x.un, med: x.med, nu: x.nu, am: c.am, i: c.i, o, os: [o] }); }); return l; });
+  const junta = (linhas, cols) => linhas.flatMap(x => { const l = []; x.cels.forEach((c, k) => { if (!c) return; const o = cols[k], y = l.find(z => z.am === c.am && z.ve === c.ve && z.i.a === c.i.a && z.i.s === c.i.s && z.i.fx === c.i.fx && !z.o.porAnimal === !o.porAnimal && z.o.vasilhas === o.vasilhas); if (y) y.os.push(o); else l.push({ nome: x.nome, forma: x.forma, un: x.un, med: x.med, nu: x.nu, am: c.am, ve: c.ve, i: c.i, o, os: [o] }); }); return l; });
   // O que se serve no dia e o que se adianta nele para o dia seguinte: as refeições que têm algum item.
   const soCom = (f, vale) => f.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vale) })).filter(o => o.itens.length);
   const doDia = (f, d) => soCom(f, i => i.dias.includes(d));
@@ -146,22 +146,23 @@ const Ficha = (() => {
 
   /* O que a bancada pesa no dia: uma linha por alimento, uma coluna por refeição, na ordem do preparo.
      O que é adiantado aparece com a quantidade do dia seguinte (am), na mesma linha, para pesar tudo de uma vez. O que foi feito na véspera sai da conta e vai para "feito".
-     Linhas: { nome, forma, un, cels: [{ i, am } ou nada, em cada coluna] }. feito: [{ o, k (a refeição na ficha), itens, tudo }]. */
+     Linhas: { nome, forma, un, cels: [{ i, am, ve } ou nada, em cada coluna] }.
+     ve: a ração do próprio dia, já pesada na véspera no bloco das rações. Só com ver, na tela de fazer a dieta: é para a pessoa saber que a dieta tem ração (Lucas, 26/12/2026, 17h23), e não conta como trabalho. feito: [{ o, k (a refeição na ficha), itens, tudo }]. */
   const hora = o => (o.vesp ? "0" : "1") + (o.prep || "99");
   const emOrdem = l => l.map((o, k) => ({ o, k })).sort((a, b) => hora(a.o).localeCompare(hora(b.o)) || a.k - b.k).map(x => x.o);
-  function quadro(f, hoje, amanha) {
+  function quadro(f, hoje, amanha, pronta = () => false) {
     const linhas = [];
-    const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i))));
+    const cols = emOrdem(f.refeicoes.filter(o => o.itens.some(i => hoje(i) || amanha(i) || pronta(i))));
     f.refeicoes.forEach(o => { const k = cols.indexOf(o); o.itens.forEach(i => {
-      const am = !!amanha(i); if (!am && !hoje(i)) return;
+      const am = !!amanha(i), ve = !!pronta(i); if (!am && !ve && !hoje(i)) return;
       let x = linhas.find(y => y.nome === i.nome && y.forma === i.forma && y.un === i.un && !y.cels[k]); if (!x) linhas.push(x = { nome: i.nome, forma: i.forma, un: i.un, med: i.med, nu: i.nu, cels: cols.map(() => null) });
-      x.cels[k] = { i, am };
+      x.cels[k] = { i, am, ...(ve && { ve }) };
     }); });
     return { cols, linhas: naOrdem(f, linhas) };
   }
-  function trabalho(f, d) {
+  function trabalho(f, d, ver) {
     const feito = emOrdem(f.refeicoes).flatMap(o => { const l = o.itens.filter(i => i.dias.includes(d)), p = l.filter(i => i.ant); return p.length ? [{ o, k: f.refeicoes.indexOf(o), itens: p, tudo: p.length === l.length }] : []; });
-    return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && !i.rl && i.dias.includes((d + 1) % 7)), feito };
+    return { ...quadro(f, i => !i.ant && i.dias.includes(d), i => i.ant && !i.rl && i.dias.includes((d + 1) % 7), i => ver && i.rl && i.dias.includes(d)), feito };
   }
   // O que devia estar pronto da véspera nas refeições ks e não foi achado: a porção do próprio dia, para preparar na hora.
   const refaz = (f, d, ks) => ({ ...quadro({ ...f, refeicoes: ks.map(k => f.refeicoes[k]).map(o => o.refaz ? { ...o, itens: o.refaz } : o) }, i => i.ant && i.dias.includes(d), () => false), feito: [] });
