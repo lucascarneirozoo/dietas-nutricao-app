@@ -69,7 +69,7 @@ const Historico = (() => {
       if (!x.i.tratador !== !y.i.tratador) l.push(`${y.nome}: ${y.i.tratador ? "passou a ser oferecido direto pelo tratador" : "voltou a ser preparado na cozinha"}`);
       const p = v => v.parte ? v.parte.map((f, k) => f > 0 ? `${v.rot[k].replace(" refeição", "")} ${nf(f * 100)}%` : "").filter(Boolean).join(", ") : "", q = [p({ ...x, rot: a.rot }), p({ ...y, rot: b.rot })];
       diz(`${y.nome}, divisão entre as refeições`, q[0], q[1], "partes iguais"); diz(`${y.nome}, forma de preparo`, x.forma, y.forma);
-      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, medidor para o preparador`, (x.i.medidor || []).join(" e "), (y.i.medidor || []).join(" e "), "só em gramas"); diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
+      const u = i => i.presas ? `${Ficha.conta(i.presas, "presa")} em cada porção` : i.gUn > 0 ? `${Medidas.nome(y.i.alimento, i.gUn)} de ${peso(i.gUn, .1)}` : ""; diz(`${y.nome}, medidor para o preparador`, (x.i.medidor || []).join(" e "), (y.i.medidor || []).join(" e "), "só em gramas"); const ate = i => i.medidor && i.medidorAte != null ? `mais de ${nf(i.medidorAte * 100)}% além da dieta` : ""; if (x.i.medidor && y.i.medidor) diz(`${y.nome}, na balança`, ate(x.i), ate(y.i), "nenhuma"); diz(`${y.nome}, servido em`, u(x.i), u(y.i), "gramas");
       const s = i => i.precisao ? `${rotP(i.precisao)} em ${rotP(i.precisao)}` : ""; diz(`${y.nome}, pesar de`, s(x.i), s(y.i), "igual ao geral");
     });
     diz("Pesar de", `${rotP(+A.precisao)} em ${rotP(+A.precisao)}`, `${rotP(+B.precisao)} em ${rotP(+B.precisao)}`);
