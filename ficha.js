@@ -9,7 +9,7 @@
 //   mix: { "Frutas variadas": "mamão, banana, maçã e goiaba, em partes iguais" }, a proporção do Painel ao liberar, para as observações
 //   secos: { nome: 1 (ração) ou 2 (semente) }, para a ordem automática dos itens; medR: { ração: { m: { PP: g }, x } }, os medidores que o formulador escolheu para o preparador (medidores.js); ordem: [nomes], só quando o formulador arrastou e ela é diferente da automática }
 // Dieta de vários recintos: recintos [{ r: nome, n: animais, setor (só quando não é o da ficha), obs }], animais é o total e recinto fica vazio. r é o que sai na bandeja: o recinto ou o nome do animal; com o nome, onde é o recinto e i o número do animal. No lugar de g, cada item traz a (o ideal de 1 animal em cada vez)
-//   e s (o passo da balança): a porção de cada recinto é calculada aqui, a partir do ideal, e arredondada para cima uma vez só. Assim, mudar o número de animais não exige liberar de novo.
+//   e s (o passo da balança; fg: a folga do feixe, em motor.js): a porção de cada recinto é calculada aqui, a partir do ideal, e arredondada para cima uma vez só. Assim, mudar o número de animais não exige liberar de novo.
 //   Na refeição, porAnimal: uma vasilha para cada animal. rec: { em, mudou: ["R-01: de 2 para 3 animais"] }, a última mudança na lista depois da liberação. Com setor: 1, só o setor de entrega mudou (também nas dietas de um recinto).
 // Dieta individual: individual { kg: peso da dieta, e: expoente do gasto de energia } e, em cada recinto, kg: o peso do animal. São linhas de 1 animal, cada uma com a sua ficha, e a porção acompanha a energia para aquele peso, menos a do item com fx: 1, que tem a quantidade digitada.
 const Ficha = (() => {
@@ -47,7 +47,7 @@ const Ficha = (() => {
   // Quanto a energia deste animal é da energia de 1 animal da dieta. Sem peso, vale a da dieta.
   const fator = (ind, x) => ind?.e && ind.kg > 0 && x.kg > 0 ? Math.pow(x.kg / ind.kg, ind.e) : 1;
   // Com vários recintos, o item leva a porção de 1 animal e o passo do arredondamento. Na dieta individual, sem arredondar, porque ainda depende do peso de cada um.
-  const porAnimal = (x, k) => ({ a: +(D.individual && !x.item.direto ? Manejo.cruas(x) : x.porcoes)[k].toFixed(6), s: Manejo.passo(x.item), ...(D.individual && x.item.direto && { fx: 1 }) });
+  const porAnimal = (x, k) => ({ a: +(D.individual && !x.item.direto ? Manejo.cruas(x) : x.porcoes)[k].toFixed(6), s: Manejo.passo(x.item), ...(Manejo.folga(x.item) && { fg: Manejo.folga(x.item) }), ...(D.individual && x.item.direto && { fx: 1 }) });
   // O que a ficha da dieta aberta manda pesar do item x na refeição k, em cada vasilha: [{ t: para quem, g }].
   function servidas(x, k) {
     const o = D.refeicoes[k], i = porAnimal(x, k), r = { vasilhas: +o.vasilhas || 1, porAnimal: o.porAnimal }, f = { recintos: Recintos.daFicha(D.recintos, D.setor, D.individual), refeicoes: [r], ...(D.individual && { individual: pesoBase() }) };
@@ -116,7 +116,7 @@ const Ficha = (() => {
   }
   const vasNo = (o, n) => o.porAnimal ? n : o.vasilhas;
   const chave = x => limpa(x.r); // de uma linha da dieta individual
-  const porcao = (i, o, g) => Motor.arredondaCima(i.a * (g.n || 1) * (i.fx ? 1 : g.p || 1) / vasNo(o, g.n || 1), i.s);
+  const porcao = (i, o, g) => Motor.arredonda(i.a * (g.n || 1) * (i.fx ? 1 : g.p || 1) / vasNo(o, g.n || 1), i.s, i.fg);
   const passoPresa = i => i.pr.n % 1 ? .5 : 1; // só quem foi escolhido em meia presa é dividido
   // O item com a porção do grupo e, se for presa, quantas vão em cada vasilha dele.
   const serve = (x, i, o, g) => ({ ...x, g: porcao(i, o, g), ...(i.pr && { pr: { ...i.pr, n: Math.ceil(+(i.pr.n * (g.n || 1) / vasNo(o, g.n || 1) / passoPresa(i)).toFixed(6)) * passoPresa(i) } }) });

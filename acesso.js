@@ -80,8 +80,7 @@ const Acesso = (() => {
     };
     janela("Pessoas e perfis", null, el("div", { cls: "corpo pessoas" }, diz, l.map(linha), mudando ? null : [el("h3", {}, "Acrescentar uma pessoa"), formulario()],
       el("h3", {}, "O que cada perfil faz"), Object.entries(PERFIS).map(([k, x]) => el("div", { cls: "marca" }, el("div", {}, el("b", {}, x.nome), el("small", {}, x.faz)), k === "rt" ? null : el("button", { cls: "btn uso1", "aria-label": "Ver como " + x.nome, onclick: () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; verComo(k); } }, "Ver como"))),
-      el("p", { cls: "muted" }, "Ver como mostra as telas daquele perfil, para você experimentar. O que você salvar vale de verdade."),
-      el("div", { cls: "chips" }, el("button", { onclick: () => Ajustes.tela() }, "Voltar"))));
+      el("p", { cls: "muted" }, "Ver como mostra as telas daquele perfil, para você experimentar. O que você salvar vale de verdade.")));
   }
 
   /* ---------- telas de quem não formula ---------- */

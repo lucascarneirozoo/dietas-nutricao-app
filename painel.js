@@ -25,7 +25,7 @@ const Painel = (() => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
     const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
-    alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
+    refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
   function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
   const ultimas = e => Object.fromEntries(Object.entries(e).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 160)); // um ano de entregas
@@ -67,15 +67,16 @@ const Painel = (() => {
     const S = saco(nome); if (!S) return null; const n = Math.floor(g / S), [f, t] = PARTES.find(([f]) => (n + f) * S >= g - .5), q = n + f, p = q * S; if (!(g > 0) || p > g * 1.1) return null;
     return { g: p, t: !t ? Ficha.conta(q, "saco") : n ? `${n}\u00a0${t} ${n > 1 ? "sacos" : "saco"}` : t === "½" ? "½ saco" : `${t} de saco` };
   }
-  // Capim, guandu e hibisco (Lucas): vale o peso do feixe registrado na parte Volumosos, o da última entrega em que ele foi informado, até o dia de hoje. Sem nenhum registro, o de Configurações.
-  const ehFeixe = nome => Manejo.volumoso(nome) && Medidas.nome(nome) === "feixe" && Medidas.pesoPadrao(nome) > 0;
+  // Capim, guandu e hibisco (Lucas): vale o peso do feixe registrado na parte Volumosos, o da última entrega em que ele foi informado, até o dia de hoje. Devolve { g, d: a data da entrega }, ou nada se nunca foi registrado: aí vale o de Configurações. Quem precisa do peso usa Medidas.pesoPadrao, que consulta esta função.
+  const lePasta = leitura("painelPasta", {});
+  const refaz = () => { dados = null; delete conf.m; Medidas.segue(); }; // o peso do feixe mudou: as contas são refeitas
   function pesoFeixe(nome) {
-    if (!ehFeixe(nome)) return Medidas.pesoPadrao(nome); const e = pasta().entregas, hoje = new Date().toLocaleDateString("sv");
-    return e[Object.keys(e).filter(d => d <= hoje && !e[d].nao && e[d].peso?.[nome] > 0).sort().at(-1)]?.peso[nome] || Medidas.pesoPadrao(nome);
+    if (!Medidas.ehFeixe(nome)) return null; const e = lePasta().entregas || {}, hoje = new Date().toLocaleDateString("sv");
+    const d = Object.keys(e).filter(d => d <= hoje && !e[d].nao && e[d].peso?.[nome] > 0).sort().at(-1); return d ? { g: e[d].peso[nome], d } : null;
   }
   // O que oferecer, de meio em meio feixe, para cima. Se passaria mais de 10%, vale o peso, como na ração em sacos, com o número de feixes mais próximo ao lado. Menos de ¼ de feixe fica só no peso.
   function emFeixe(nome, g) {
-    if (!ehFeixe(nome) || !(g > 0)) return ""; const F = pesoFeixe(nome), q = Math.ceil(+(g / F * 2).toFixed(3)) / 2, perto = Math.round(g / F * 2) / 2, t = n => Ficha.conta(n, "feixe");
+    const F = Medidas.ehFeixe(nome) && Medidas.pesoPadrao(nome); if (!F || !(g > 0)) return ""; const q = Math.ceil(+(g / F * 2).toFixed(3)) / 2, perto = Math.round(g / F * 2) / 2, t = n => Ficha.conta(n, "feixe");
     return q * F <= g * 1.1 ? `${t(q)} (${pesoT(q * F)})` : perto ? `${pesoT(g)} (cerca de ${t(perto)})` : pesoT(g);
   }
   const pesoT = g => g < 1000 ? nf(g, g < 10 ? 1 : 0) + " g" : nf(g / 1000, 2) + " kg", comSaco = (i, g) => (s => s && `${s.t} (${pesoT(s.g)})`)(emSaco(i.nome, g)), quantoT = (i, g) => emTabela(i, g) || emFeixe(i.nome, g) || comSaco(i, g) || (i.un && +(g / i.un * 2).toFixed(2) % 1 === 0 ? `${Ficha.conta(+(g / i.un).toFixed(2), Medidas.nome(i.nome, i.un))} (${pesoT(g)})` : pesoT(g));
@@ -125,7 +126,7 @@ const Painel = (() => {
       turnos: TURNOS.map(([t, f]) => ({ t, l: v.filter(f).sort((a, b) => (a.o.prep || "").localeCompare(b.o.prep || "") || alfabeto(a.f.nome, b.f.nome) || alfabeto(a.r, b.r)) })).filter(x => x.l.length) }));
   }
   // Feixes, fardos e caixas de um item em um dia: os kg da dieta divididos pelo peso da unidade, e nunca menos unidades do que a dieta pede, porque é esse número que o tratador oferece.
-  // O feixe varia de 8 a 10 kg. Sem o peso da entrega vale o último registrado (pesoFeixe) e, sem nenhum, o de Configurações, que o Lucas deixou no mais leve (8 kg).
+  // O feixe varia de 8 a 10 kg. Sem o peso da entrega vale o último registrado (Medidas.pesoPadrao) e, sem nenhum, o de Configurações, que o Lucas deixou no mais leve (8 kg).
   // Ração vai em sacos. Peso do saco, em kg, copiado do cadastro do app Estoque em 25/12/2026, pelo código do produto; quando os dois apps conversarem, vem de lá.
   const SACOS = { "001559": 30, "001553": 20, "001508": 40, "006831": 22.67, "015424": 22.67, "001545": 6, "001326": 10, "0013799": 20, "001297": 15, "001307": 15, "0135112": 12, "001296": 15, "001305": 20, "001306": 10.1, "001300": 7.5, "005363": 5, "001329": 15, "001330": 11.33, "001338": 5, "001332": 12, "001333": 10, "001322": 12, "015217": 20, "001295": 25, "013182": 5, "001323": 12, "001316": 12, "001290": 20, "001560": 30, "001552": 10.1 }, saco = nome => (SACOS[Marcas.produto(nome)] || 0) * 1000;
   // Como o feno é oferecido no setor (Lucas): fardo inteiro, ½ ou ¼, e uma ou duas placas, com os pesos de Configurações (medidas.js).
@@ -136,7 +137,7 @@ const Painel = (() => {
     const n = m.q / 4, f = !m.q ? "" : n === .25 || n === .75 ? Ficha.conta(n, "de " + f1, true) : Ficha.conta(n, f1, true);
     return { g: m.g, t: [f, m.p ? Ficha.conta(m.p, o.n) : ""].filter(Boolean).join(" e ") };
   }
-  const unidade = (nome, v, peso) => saco(nome) || (Manejo.volumoso(nome) ? peso?.[nome] || pesoFeixe(nome) || v.find(i => i.un > 0)?.un || 0 : 0);
+  const unidade = (nome, v, peso) => saco(nome) || (Manejo.volumoso(nome) ? peso?.[nome] || Medidas.pesoPadrao(nome) || v.find(i => i.un > 0)?.un || 0 : 0);
   const contaUn = i => i.un > 0 && !Medidas.ehOutra(i.nome, i.un); // as placas entram pelo peso, porque o que vai ao setor é o fardo
   const emUn = (i, un) => !un ? 0 : contaUn(i) ? Math.max(i.g / un, i.g / i.un) : i.g / un, teto = x => Math.ceil(+x.toFixed(6));
   const porItem = l => grupo(l.flatMap(x => x.itens.map(i => ({ ...i, dieta: x.f.nome }))), i => i.nome);
@@ -163,7 +164,7 @@ const Painel = (() => {
     const l = [busca(mais(t, 0), -1)]; for (let k = 0; k < 3; k++) l.push(busca(mais(k ? l[k] : t, 1), 1));
     return l.slice(0, 3).map((x, k) => ({ t: x, id: iso(x), dias: Array.from({ length: Math.round((l[k + 1] - x) / 864e5) }, (_, n) => mais(x, n)) }));
   }
-  function anota(id, o) { const { entregas } = pasta(); grava({ entregas: ultimas({ ...entregas, [id]: { ...entregas[id], ...o, em: new Date().toISOString() } }) }); alerta(); }
+  function anota(id, o) { const { entregas } = pasta(); grava({ entregas: ultimas({ ...entregas, [id]: { ...entregas[id], ...o, em: new Date().toISOString() } }) }); refaz(); alerta(); }
   // Depois das 16h do dia de entrega, um lembrete no cabeçalho até a pessoa informar o peso, imprimir a ficha ou dizer que não teve entrega.
   // É discreto e não cobre nada (Lucas): na tela estreita, só um ponto no botão Painel. O mesmo ponto marca a aba Volumosos.
   function alerta() {
@@ -315,14 +316,14 @@ const Painel = (() => {
   function telaVolumosos() {
     if (noPedido) return Pedido.tela(PED);
     const { dias, folga, outros } = ler(), [vol, resto] = separa(), es = entregas(), E = es[entrega], peso = E && pasta().entregas[E.id]?.peso, ds = E?.dias.map(semanaDe), f = E ? l => porDia(l, ds, peso) : l => levar(l, dias, folga), ss = setoresDe(vol, f), rs = setoresDe(resto, f);
-    const feixes = [...new Set(vol.flatMap(x => x.itens.map(i => i.nome)))].filter(n => Medidas.pesoPadrao(n) && Medidas.nome(n) === "feixe").sort(alfabeto), padrao = [...new Set(feixes.filter(n => !peso?.[n]).map(n => pesoF(pesoFeixe(n))))];
+    const feixes = [...new Set(vol.flatMap(x => x.itens.map(i => i.nome)))].filter(n => Medidas.pesoPadrao(n) && Medidas.ehFeixe(n)).sort(alfabeto), padrao = [...new Set(feixes.filter(n => !peso?.[n]).map(n => pesoF(Medidas.pesoPadrao(n))))];
     const imprime = () => { Ficha.imprime([E ? folhaEntrega(E, ss, outros ? rs : [], feixes, peso) : folhaVolumosos(ss, outros ? rs : [], dias, folga)]); if (E && !entrega) anota(E.id, { ok: 1 }); };
     const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); } tela(); };
     const quadro = (t, l) => el("section", { cls: "pVol", style: `--n:${ds.length}` }, el("h4", { cls: "pH" }, t), E.dias.map(d => el("small", {}, DIAS[semanaDe(d)].slice(0, 3))), el("small", {}, "Total"), l.flatMap(x => [el("span", {}, x.nome, el("small", {}, " " + naDieta(x))), x.qs.map(q => el("i", {}, q ? nf(q) : "")), el("b", {}, conta(x))]));
     return [el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Toda sexta, o pedido da semana seguinte."), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido para a fazenda")),
       escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
       el("div", { cls: "pAcao" }, E ? el("p", {}, "Esta entrega vai aos pontos de distribuição em ", el("b", {}, listaE(E.dias.map(d => DIAS[semanaDe(d)]))), ".") : el("div", { cls: "pCampos" }, campo(["Levar para", "dias"], dias, 31, v => { poe({ dias: Math.max(1, v) }); tela(); }), campo(["Folga de", "%"], folga, 100, v => { poe({ folga: v }); tela(); })), el("button", { cls: "btn" + (E ? " pri" : ""), onclick: imprime }, E ? "Imprimir ficha de entrega" : "Imprimir")),
-      E && !entrega && feixes.length ? el("div", { cls: "pMix pPesos" }, el("h4", {}, "Peso médio do feixe nesta entrega"), el("div", {}, feixes.map(n => el("label", {}, n, el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${n}: peso médio do feixe, em kg`, placeholder: nf(pesoFeixe(n) / 1000, 1), value: peso?.[n] ? nf(peso[n] / 1000, 2) : "", onchange: e => poePeso(n, e.target.value) }), "kg"))), peso ? el("p", { cls: "pFeitas", role: "status" }, `✓ Entrega de ${dataDe(E.t)}, registrada. Para corrigir, mude o peso acima.`) : null, el("p", { cls: "muted" }, feixes.every(n => peso?.[n]) ? null : `Em branco, a conta usa o último peso registrado: ${padrao.join(" ou ")}. `, !peso && E.id === iso(new Date()) ? [el("button", { cls: "lnk", onclick: () => { const id = E.id; anota(id, { nao: 1 }); tela(); toast("A entrega anterior vale até a próxima.", () => { anota(id, { nao: 0 }); if ($("#dlg").open) tela(); }); } }, "Não teve entrega hoje")] : null)) : null,
+      E && !entrega && feixes.length ? el("div", { cls: "pMix pPesos" }, el("h4", {}, "Peso médio do feixe nesta entrega"), el("div", {}, feixes.map(n => el("label", {}, n, el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${n}: peso médio do feixe, em kg`, placeholder: nf(Medidas.pesoPadrao(n) / 1000, 1), value: peso?.[n] ? nf(peso[n] / 1000, 2) : "", onchange: e => poePeso(n, e.target.value) }), "kg"))), peso ? el("p", { cls: "pFeitas", role: "status" }, `✓ Entrega de ${dataDe(E.t)}, registrada. Para corrigir, mude o peso acima.`) : null, el("p", { cls: "muted" }, feixes.every(n => peso?.[n]) ? null : `Em branco, a conta usa o último peso registrado: ${padrao.join(" ou ")}. `, !peso && E.id === iso(new Date()) ? [el("button", { cls: "lnk", onclick: () => { const id = E.id; anota(id, { nao: 1 }); tela(); toast("A entrega anterior vale até a próxima.", () => { anota(id, { nao: 0 }); if ($("#dlg").open) tela(); }); } }, "Não teve entrega hoje")] : null)) : null,
       dados.semConta.length ? el("div", { cls: "aviso" }, `Não consegui calcular: ${dados.semConta.join(", ")}.`) : null,
       !ss.length ? el("p", { cls: "muted" }, "Nenhuma dieta em uso tem volumoso.") : E ? [quadro("Total para separar", totais(ss)), ss.map(x => quadro(x.s, x.l))] : [el("h3", {}, "Total para separar"), el("div", { cls: "pCols" }, totais(ss).map(linhaLeva)), el("h3", {}, "Por ponto de distribuição"), el("div", { cls: "pCart" }, ss.map(x => el("section", {}, el("h4", {}, x.s), x.l.map(linhaLeva))))],
       ss.length ? el("p", { cls: "muted" }, "Nunca vão menos feixes do que a dieta pede. Se o feixe vier pesado, a sobra fica no ponto de distribuição.") : null,
@@ -489,7 +490,7 @@ const Painel = (() => {
   // A ficha de uma entrega: o que vai a cada setor em cada dia, com um quadrinho para marcar.
   function folhaEntrega(E, ss, rs, feixes, peso) {
     const n = E.dias.length, larg = Math.min(38, 130 / n), cels = x => x.qs.map(q => el("td", {}, q ? el("span", { cls: "pQ" }, quadrinho(), el("b", {}, nf(q))) : null)), lin = x => el("tr", {}, el("td", {}, x.nome), ...cels(x), el("td", {}, el("b", {}, conta(x))));
-    const pesos = grupo(feixes, f => peso?.[f] || pesoFeixe(f)).map(([g, l]) => `${l.join(", ")}: feixe de ${pesoF(g)}`).join("; ");
+    const pesos = grupo(feixes, f => peso?.[f] || Medidas.pesoPadrao(f)).map(([g, l]) => `${l.join(", ")}: feixe de ${pesoF(g)}`).join("; ");
     return folha("Entrega de volumosos", dataDe(E.t), el("p", { cls: "pPeso" }, pesos), tabela([["Item", 281 - n * larg - 45], ...E.dias.map(d => [`${DIAS[semanaDe(d)]} ${dm(d)}`, larg]), ["Total", 45]], null, [["Total para separar", totais(ss)], ...ss.map(x => [x.s, x.l]), ...rs.map(x => [`${x.s}: outros itens do tratador`, x.l])].map(([t, l]) => el("tbody", { cls: "pBloco" }, sub(t, n + 2), l.map(lin)))));
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
