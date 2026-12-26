@@ -5,16 +5,22 @@
 const Medidores = (() => {
   const BANCADAS = ["Aves"]; // só nas aves, por enquanto (Lucas)
   const FOLGA = .1, MAX = 12;
-  // Os medidores cheios que dão g gramas, com os pesos m ({ P: 95 }): { t: "1 P + 2 PP", g: quanto dá, x: a parte a mais, n: quantos }. Nunca a menos (errar para mais, regra do Lucas).
-  // Entre as contas com até 10% a mais, a de menos medidores; sem nenhuma, a que passa menos. Nada: seriam medidores demais.
+  const PARTES = [[1 / 4, "¼"], [1 / 2, "½"], [2 / 3, "⅔"]]; // as divisões que a cozinha já usa (Lucas, 26/12/2026, 14h24)
+  // Os medidores que dão g gramas, com os pesos m ({ P: 95 }): { t: "1½ P + 2 PP", g: quanto dá, em gramas inteiros, x: a parte a mais, n: o trabalho }. Nunca a menos (errar para mais, regra do Lucas).
+  // Entre as contas com até 10% a mais, a mais simples: menos medidas, menos tamanhos, sem fração quando empata, e a mais perto da dieta. No máximo uma fração em cada conta. Sem nenhuma até 10%, a que passa menos. Nada: seriam medidores demais.
   function conta(g, m) {
     const l = Object.entries(m || {}).sort((a, b) => b[1] - a[1]); let r = null; if (!(g > 0) || !l.length) return null;
-    const melhor = (n, x) => { if (!r) return true; const a = x <= FOLGA + 1e-9, b = r.x <= FOLGA + 1e-9; return a !== b ? a : a ? n < r.n || n === r.n && x < r.x - 1e-9 : x < r.x - 1e-9 || Math.abs(x - r.x) < 1e-9 && n < r.n; };
-    const tenta = (k, falta, n, c) => {
-      if (falta <= 1e-6) { const x = Math.max(0, -falta / g); if (melhor(n, x)) r = { t: c.join(" + "), g: g - falta, x, n }; return; } if (k === l.length) return;
-      for (let q = 0; n + q <= MAX; q++) { const f = falta - q * l[k][1]; tenta(k + 1, f, n + q, q ? [...c, `${q} ${l[k][0]}`] : c); if (f <= 0) break; }
+    const melhor = y => { if (!r) return true; const a = y.x <= FOLGA + 1e-9, b = r.x <= FOLGA + 1e-9, d = a && b ? y.n - r.n || y.x - r.x : a !== b ? (a ? -1 : 1) : y.x - r.x || y.n - r.n; return d < -1e-9; };
+    // qs: os inteiros de cada tamanho; f: a fração, [tamanho, parte].
+    const fecha = (qs, f, falta) => {
+      const x = Math.max(0, -falta / g), tams = l.filter((_, k) => qs[k] || f?.[0] === k).length, y = { g: Math.round(g - falta), x, n: qs.reduce((s, q) => s + q, 0) + (f ? 1.25 : 0) + (tams - 1) * .25 + x * 5 };
+      if (melhor(y)) r = { ...y, t: l.map(([nome], k) => { const p = f?.[0] === k ? f[1][1] : ""; return qs[k] || p ? `${qs[k] || ""}${p} ${nome}` : ""; }).filter(Boolean).join(" + ") };
     };
-    tenta(0, g, 0, []); return r;
+    const tenta = (k, falta, n, qs, f) => {
+      if (falta <= 1e-6) return fecha([...qs, ...l.slice(k).map(() => 0)], f, falta); if (k === l.length) return;
+      for (let q = 0; n + q <= MAX; q++) { const resta = falta - q * l[k][1]; tenta(k + 1, resta, n + q, [...qs, q], f); if (resta <= 1e-6) break; }
+    };
+    tenta(0, g, 0, []); l.forEach(([, peso], k) => PARTES.forEach(p => tenta(0, g - p[0] * peso, 1, [], [k, p]))); return r;
   }
   // O que a cozinha põe em cada vasilha de uma ração, sem repetir: [{ t: refeições e grupo, g }].
   function porcoes(f, nome) {
@@ -32,7 +38,7 @@ const Medidores = (() => {
     D.itens.forEach(i => { const m = escolhidos(i), l = m ? porcoes(f, i.alimento).map(p => conta(p.g, m)).filter(c => cabe(i, c)) : []; if (l.length) medR[i.alimento] = { m, x: +Math.max(FOLGA, ...l.map(c => c.x)).toFixed(4) }; });
     return Object.keys(medR).length ? { ...f, medR } : f;
   }
-  // Para o preparador: os medidores de g gramas do item i da ficha f: { med: "1 P + 2 PP", medG: quanto dá, só quando passa muito da dieta }. Vazio: na balança.
+  // Para o preparador: os medidores de g gramas do item i da ficha f: { med: "1½ P + 2 PP", medG: quanto dá, só quando passa muito da dieta }. Vazio: na balança.
   function naBancada(f, i, g) { const r = f.medR?.[i.nome], c = r && !i.un && conta(g, r.m); return !c || c.x > r.x + 1e-3 ? {} : { med: c.t, ...(c.x > FOLGA + 1e-9 && { medG: c.g }) }; }
   // Quanto vai de verdade em uma vasilha da dieta aberta, com os medidores escolhidos no item i. g: o que a ficha pede nessa vasilha, já arredondado e somado para o grupo. Sem escolha, é o próprio g.
   const real = (i, g) => { const m = vale(D) && !(i.gUn > 0) && escolhidos(i); const c = m && conta(g, m); return cabe(i, c) ? c.g : g; };
