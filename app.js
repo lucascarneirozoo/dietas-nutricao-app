@@ -138,7 +138,7 @@ function desenha() {
   const ativo = document.activeElement, foco = ativo?.dataset?.f, y = scrollY, alt = foco && !ativo.closest(".fixo") && ativo.getBoundingClientRect().top, yd = $(".fixo")?.scrollTop;
   const m = $("#tela");
   const fo = Acesso.formula();
-  $("#bSalvar").classList.toggle("hidden", !DB || !fo); $("#bLista").classList.toggle("hidden", !DB || !fo); $("#bAjustes").classList.toggle("hidden", !DB || !Acesso.aprova()); $("#bPainel").classList.toggle("hidden", !DB || !fo && Acesso.atual() !== "lider");
+  $("#bSalvar").classList.toggle("hidden", !DB || !fo); $("#bLista").classList.toggle("hidden", !DB || !fo); $("#bAjustes").classList.toggle("hidden", !DB || !Acesso.aprova()); Instituicao.convida(!!DB && Acesso.aprova()); $("#bPainel").classList.toggle("hidden", !DB || !fo && Acesso.atual() !== "lider");
   $("header .ini").classList.toggle("hidden", !Acesso.abreVarios()); contaPedidos(); Acesso.faixa();
   if (!DB) { m.className = ""; m.replaceChildren(telaBanco()); return; }
   if (!fo) { m.className = ""; $("#sub").textContent = "Formulação"; m.replaceChildren(Acesso.semFormulacao()); return; }
@@ -597,7 +597,7 @@ const ponte = {
   retira(id) { trocaNaLista(id, () => []); },
   separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, pedido, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; delete D.pedido; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
 };
-$("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bSalvar").onclick = salvar;
+$("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bInst").onclick = () => Ajustes.pessoas(); $("#bSalvar").onclick = salvar;
 
 /* ---------- início ---------- */
 (function () {
@@ -610,6 +610,6 @@ $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.ab
   const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Medidas.acerta(semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }))); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D); }
   desenha();
   Versao.inicia();
-  if (location.hash === "#configuracoes") { history.replaceState(null, "", location.pathname + location.search); if (DB && Acesso.aprova()) Ajustes.tela(); } // veio da página inicial
+  const veio = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas }[location.hash]; if (veio) { history.replaceState(null, "", location.pathname + location.search); if (DB && Acesso.aprova()) veio(); } // veio da página inicial
   Nuvem.iniciar(ponte);
 })();
