@@ -51,8 +51,9 @@ const Painel = (() => {
   }
   /* ---------- a oferta do tratador ---------- */
   // De cada recinto (na dieta individual, de cada animal), o que ele oferece por dia: [{ id, f, s, r, a: animais, itens: [{ nome, un, ps: [{ g: total do recinto no dia, ds: dias }] }] }].
+  const porDias = dia => [...new Set(dia.filter(g => g))].map(g => ({ g, ds: dia.flatMap((x, k) => x === g ? [k] : []) })); // as quantidades diferentes da semana, cada uma com os seus dias
   const oferta = trat => grupo(trat, x => [x.id, x.s, x.r].join("|")).map(([, v]) => ({ id: v[0].id, f: v[0].f, s: v[0].s, r: v[0].r, a: v[0].a, itens: grupo(v.flatMap(x => x.itens), i => i.nome).map(([nome, l]) => {
-    const dia = DIAS.map((_, k) => +soma(l.filter(i => i.dias.includes(k)), i => i.g).toFixed(1)); return { nome, un: l[0].un, ps: [...new Set(dia.filter(g => g))].map(g => ({ g, ds: dia.flatMap((x, k) => x === g ? [k] : []) })) };
+    const dia = DIAS.map((_, k) => +soma(l.filter(i => i.dias.includes(k)), i => i.g).toFixed(1)); return { nome, un: l[0].un, ps: porDias(dia) };
   }) }));
   // Em feixes e fardos só quando dá inteiro ou meio; "0,3 feixe" não ajuda ninguém, e aí vale o peso.
   // O feno sai sempre na tabela dele. Se a dieta já está na unidade de Configurações, vale a conta dela: 3 placas são 3 placas.
@@ -451,9 +452,27 @@ const Painel = (() => {
     return folha("Entregas por ponto de distribuição", DIAS[dia], el("div", { cls: "pEnt", style: `--t:${nomes.length}` }, l.map(x => el("section", {}, el("h3", {}, `${x.s}: ${vas(x.n)}`), el("p", { cls: "cab" }, el("span"), nomes.map(t => el("b", {}, t))),
       grupo(x.turnos.flatMap(t => t.l.map(y => ({ ...y, t: t.t }))), y => y.id + "|" + y.r).sort((a, b) => alfabeto(a[1][0].f.nome, b[1][0].f.nome) || alfabeto(a[1][0].r, b[1][0].r)).map(([, v]) => el("p", {}, el("span", {}, v[0].f.nome, v[0].r ? el("small", {}, " " + v[0].r) : null), nomes.map(t => { const n = soma(v.filter(y => y.t === t), y => y.n); return el("b", {}, n ? [n, quadrinho()] : null); })))))));
   }
-  // Uma folha por setor, para deixar com o tratador. Em duas colunas e só com o que oferecer, para caber em menos papel (Lucas); cada dieta fica inteira na sua coluna.
-  const folhaTratador = (x, dela) => folha("Oferta do tratador, por dia", x.s, el("div", { cls: "pDuas" }, x.l.map(y => el("table", { cls: "seq" }, el("tbody", {}, sub([y.f.nome, onde(y), plural(y.a, "animal", "animais")].filter(Boolean).join(" · "), 2),
-    y.itens.map(i => { const t = dela(y, i); return el("tr", {}, el("td", {}, i.nome, t ? el("div", { cls: "pMudT" }, notaT(t)) : null), el("td", {}, celT(i, g => el("b", {}, quantoT(i, g))))); }))))));
+  // O volumoso é do recinto (Lucas): a folha soma todos os animais que dividem o espaço, também de espécies diferentes ou com dieta individual, e a unidade é calculada só no total. A ração e o resto continuam separados por dieta.
+  const lugarT = x => (x.f.recintos?.find(y => y.r === x.r)?.onde || x.r).replace(/^recinto\s+/i, "");
+  const porRecinto = l => grupo(l, x => limpa(lugarT(x)).replace(/\s+/g, "") || [x.id, x.r].join("|")).map(([, v]) => {
+    const es = grupo(v, x => limpa(x.f.comum || x.f.nome)).map(([, w]) => ({ t: nomesT(w), a: soma(w, x => x.a) })).sort((a, b) => alfabeto(a.t, b.t));
+    return { v, o: lugarT(v[0]), a: soma(v, x => x.a), nome: es.map(e => es.length > 1 ? `${e.t} (${nf(e.a)})` : e.t).join(", "), itens: somaItens(v) };
+  }).sort((a, b) => alfabeto(a.o, b.o));
+  // "Girafa - Mel" e "Girafa - Palito" saem como "Girafa: Mel e Palito".
+  function nomesT(v) {
+    const n = [...new Set(v.map(x => x.f.recintos?.find(y => y.r === x.r)?.onde ? `${x.f.nome} · ${x.r}` : x.f.nome))], e = l => l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " e " + l.at(-1);
+    for (const re of [/^(.+) · (.+)$/, /^(\S+)(?: -)? (.+)$/]) { const m = n.map(t => t.match(re)); if (n.length > 1 && m.every(x => x && x[1] === m[0][1])) return `${m[0][1]}: ${e(m.map(x => x[2]))}`; }
+    return e(n);
+  }
+  // O peso do feixe pode mudar de uma dieta para outra: aí o total usa o de Configurações, de meio em meio feixe, para cima.
+  const somaItens = v => grupo(v.flatMap(x => x.itens.map(i => ({ ...i, x }))), i => Manejo.volumoso(i.nome) ? i.nome : [i.nome, i.x.id, i.x.r].join("|")).map(([, l]) => {
+    const { nome, x } = l[0], igual = l.every(i => i.un === l[0].un), un = igual ? l[0].un : Medidas.outra(nome) ? 0 : Medidas.pesoPadrao(nome) || 0, dia = DIAS.map((_, k) => +soma(l.flatMap(i => i.ps.filter(p => p.ds.includes(k))), p => p.g).toFixed(1));
+    return { nome, un, ps: porDias(dia), ...(!igual && un && { meio: un / 2 }), ...(v.length > 1 && !Manejo.volumoso(nome) && { de: nomesT([x]) }) };
+  });
+  const noTotal = (i, g) => quantoT(i, i.meio ? Math.ceil(+(g / i.meio).toFixed(6)) * i.meio : g);
+  // Uma folha por setor, para deixar com o tratador. Em duas colunas e só com o que oferecer, para caber em menos papel (Lucas); cada recinto fica inteiro na sua coluna.
+  const folhaTratador = (x, dela) => folha("Oferta do tratador, por dia", x.s, x.l.some(y => y.itens.some(i => Manejo.volumoso(i.nome))) ? el("p", { cls: "pEspalha" }, "Espalhe o volumoso pelos pontos de alimentação do recinto. Se o consumo for total, registre no reporte diário.") : null, el("div", { cls: "pDuas" }, porRecinto(x.l).map(y => el("table", { cls: "seq" }, el("tbody", {}, sub([y.o && (/^recinto/i.test(y.o) ? y.o : "Recinto " + y.o), y.nome, plural(y.a, "animal", "animais")].filter(Boolean).join(" · "), 2),
+    y.itens.map(i => { const ts = y.v.filter(z => !i.de || i.de === nomesT([z])).map(z => [z, dela(z, i)]).filter(z => z[1]); return el("tr", {}, el("td", {}, i.nome, i.de ? el("small", {}, " " + i.de) : null, ts.map(([z, t]) => el("div", { cls: "pMudT" }, y.v.length > 1 ? `${nomesT([z])}: ` : "", notaT(t), y.v.length > 1 && t.b ? `. Agora: ${t.b}` : ""))), el("td", {}, celT(i, g => el("b", {}, noTotal(i, g))))); }))))));
   const folhaVolumosos = (ss, rs, n, folga) => { const lin = x => el("tr", {}, el("td", { cls: "c" }, quadrinho()), el("td", {}, x.nome), el("td", {}, el("b", {}, conta(x))), el("td", {}, kg(x.g))), t = totais(ss);
     return folha("Volumosos para levar", `para ${n === 1 ? "1 dia" : n + " dias"}${folga ? `, com ${folga}% de folga` : ""}`, tabela([["Entregue", 24], ["Item", 130], ["Levar", 70], ["Peso", 57]], [sub("Total para separar", 4), ...t.map(lin), ...ss.flatMap(x => [sub(x.s, 4), ...x.l.map(lin)]), ...rs.flatMap(x => [sub(`${x.s}: outros itens do tratador`, 4), ...x.l.map(lin)])])); };
   // A ficha de uma entrega: o que vai a cada setor em cada dia, com um quadrinho para marcar.
@@ -471,5 +490,5 @@ const Painel = (() => {
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
   });
-  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
+  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, alerta, feira, divide, cem, pede, caixas };
 })();
