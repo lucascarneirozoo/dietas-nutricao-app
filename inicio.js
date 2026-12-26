@@ -25,7 +25,7 @@ function mostra() {
     c.setAttribute("d", a.d); s.append(c);
     return el("a", { cls: "app", href: a.href, "data-app": k }, s, el("b", {}, a.nome), el("span", {}, DIZ[p]?.[k] || a.diz), nota[k] ? el("em", {}, nota[k]) : null);
   }));
-  $("#config").classList.toggle("hidden", p !== "rt");
+  $("#config").classList.toggle("hidden", p !== "rt"); Instituicao.convida(p === "rt");
   $("#perfil").textContent = p ? "Seu perfil: " + Acesso.PERFIS[p].nome : ""; Acesso.faixa();
 }
 const olhaPedidos = () => guarda.ler("lista", []).filter(d => d.pedido && !d.fora).length;

@@ -50,7 +50,7 @@ const Acesso = (() => {
     Nuvem.sincronizar(); return true;
   }
 
-  /* ---------- tela Pessoas e perfis, em Configurações ---------- */
+  /* ---------- tela Instituição e pessoas, em Configurações: o nome e a logo (instituicao.js) e, embaixo, as pessoas e os perfis ---------- */
   let equipe = null; // os nomes que podem lançar no Estoque
   async function leEquipe() { try { const t = await (await fetch("../estoque-nutricao-app/equipe.js", { cache: "no-cache" })).text(); equipe = [...t.replace(/^\s*\/\/.*$/gm, "").matchAll(/"([^"]+)"/g)].map(x => x[1].trim()); } catch { /* sem internet: não confere o nome */ } }
   const naEquipe = n => (equipe || []).find(x => limpa(x) === limpa(n || "")), semLigacao = p => !!equipe?.length && !!noEstoque(p) && !naEquipe(noEstoque(p)) && p.perfil !== "preparador";
@@ -78,7 +78,7 @@ const Acesso = (() => {
         el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + p.nome, onclick: () => { const q = pergunta([el("b", {}, `Tirar ${p.nome} da lista?`), " Não abre mais a Formulação. No Estoque, continua lançando, como quem não tem perfil."], "Tirar", () => { if (grava(l.filter(x => x !== p))) tela(`${p.nome}: fora da lista.`); }, () => q.replaceWith(lin)); lin.replaceWith(q); focaPergunta(q); } }, "✕"));
       return lin;
     };
-    janela("Pessoas e perfis", null, el("div", { cls: "corpo pessoas" }, diz, l.map(linha), mudando ? null : [el("h3", {}, "Acrescentar uma pessoa"), formulario()],
+    janela("Instituição e pessoas", null, el("div", { cls: "corpo pessoas" }, mudando ? null : Instituicao.quadro(), el("h3", {}, "Pessoas e perfis"), diz, l.map(linha), mudando ? null : [el("h3", {}, "Acrescentar uma pessoa"), formulario()],
       el("h3", {}, "O que cada perfil faz"), Object.entries(PERFIS).map(([k, x]) => el("div", { cls: "marca" }, el("div", {}, el("b", {}, x.nome), el("small", {}, x.faz)), k === "rt" ? null : el("button", { cls: "btn uso1", "aria-label": "Ver como " + x.nome, onclick: () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; verComo(k); } }, "Ver como"))),
       el("p", { cls: "muted" }, "Ver como mostra as telas daquele perfil, para você experimentar. O que você salvar vale de verdade.")));
   }
@@ -88,7 +88,7 @@ const Acesso = (() => {
   function semFormulacao() {
     if (atual() === "lider") return centro("Painel das dietas", el("p", {}, "O que as dietas usam por dia e os pedidos de hortifrúti e capins."), el("button", { cls: "btn pri", onclick: () => Painel.abre() }, "Abrir o Painel"), inicio());
     if (atual() === "preparador") return centro("As fichas ficam no Preparo", el("p", {}, "O seu perfil não abre a Formulação."), el("a", { cls: "btn pri", href: "preparo.html" }, "Abrir o Preparo"));
-    return centro("Esta conta ainda não tem perfil", el("p", {}, `Peça ao responsável técnico para incluir a conta ${eu()?.conta || ""} em Pessoas e perfis.`), el("button", { cls: "btn", onclick: () => Nuvem.entrar() }, "Trocar de conta"), Nuvem.linkPasta() ? el("p", {}, el("button", { cls: "lnk", onclick: () => Nuvem.usaLink("") }, "Tirar o link e usar a pasta desta conta")) : null, inicio());
+    return centro("Esta conta ainda não tem perfil", el("p", {}, `Peça ao responsável técnico para incluir a conta ${eu()?.conta || ""} em Configurações, Instituição e pessoas.`), el("button", { cls: "btn", onclick: () => Nuvem.entrar() }, "Trocar de conta"), Nuvem.linkPasta() ? el("p", {}, el("button", { cls: "lnk", onclick: () => Nuvem.usaLink("") }, "Tirar o link e usar a pasta desta conta")) : null, inicio());
   }
   return { ARQUIVO, ARQ_ESTOQUE, PERFIS, pessoas, real, vendo, atual, aprova, formula, abreVarios, temInicio, entrou, dono: () => !!eu()?.dono, faixa, conteudo, paraEstoque, junta, enviado, estoquePend, estoqueEnviado, pend: () => !!ler().pend, tag: () => ler().tag, resumo, tela, semFormulacao };
 })();

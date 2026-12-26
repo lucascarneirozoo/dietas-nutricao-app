@@ -16,6 +16,7 @@ body{background:var(--fundo);color:var(--tinta);font:18px/1.4 system-ui,-apple-s
 :focus-visible{outline:4px solid var(--oliva);outline-offset:3px}
 header{background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:12px}
 header .inst{height:46px;max-width:170px;object-fit:contain}
+.instV{display:grid;place-items:center;min-height:46px;padding:0 14px;border:2px dashed var(--oliva);border-radius:10px;background:var(--oliva-cl);color:var(--verde);font-size:16px;font-weight:600;text-decoration:none}
 .sis{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:14px;color:var(--cinza);white-space:nowrap}.sis img{height:26px}
 header div{font-weight:700;font-size:20px;color:var(--verde);line-height:1.15}
 header small{display:block;font-weight:400;font-size:15px;color:var(--cinza)}
@@ -40,11 +41,11 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 </style>
 </head>
 <body>
-<header><img class="inst" src="logo.png" alt="Logo da instituição"><div><span class="instN sempre"></span><small>Nutrição Animal</small></div><span class="sis"><img src="bradypus-simbolo.png" alt=""><span>Bradypus 2.0</span></span></header>
+<header><img class="inst" alt="" hidden><a class="instV" href="./#instituicao" hidden>+ Logo da instituição</a><div><span class="instN sempre"></span><small>Nutrição Animal</small></div><span class="sis"><img src="bradypus-simbolo.png" alt=""><span>Bradypus 2.0</span></span></header>
 <main>
 <h1>O que você vai fazer?</h1>
 <div id="apps"></div>
-<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Pessoas e perfis, instituição, pontos de distribuição, rações em uso e cópia de segurança</span></a>
+<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Instituição e pessoas, pontos de distribuição, rações em uso e cópia de segurança</span></a>
 <p id="perfil"></p>
 </main>
 <script src="base.js"></script>
