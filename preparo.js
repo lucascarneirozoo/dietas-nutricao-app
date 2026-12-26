@@ -149,7 +149,7 @@ const trechos = () => Blocos.tem(lista) ? Blocos.trechos(lista, nDia(dia())) : [
 const blocoNovo = f => { if (!f || pronta(f) || P.fora || pag || urgentes().length) return null; const t = trechoDe(f); return t && !f.gel && !S.vb?.[qual()]?.includes(t.k) ? t : null; };
 const nBloco = t => { const n = t.l.length, q = t.l.filter(pronta).length; return (t.l[0].gel ? n > 1 ? n + " caixas" : "1 caixa" : t.l[0].racao ? n > 1 ? n + " rações" : "1 ração" : quantas(n)) + (q ? `, ${q} ${q > 1 ? "prontas" : "pronta"}` : ""); };
 // Tabela longa vai em duas colunas, com a linha mais baixa se precisar, para a pessoa não ter de rolar a tela.
-const emDuas = (r, tab) => { const m = innerWidth >= 900 && r.length > 14 ? Math.ceil(r.length / 2) : r.length; return el("div", { cls: "blRola" + (m < r.length ? " duas" : "") + (m > 17 ? " baixa" : "") }, tab(r.slice(0, m)), m < r.length ? tab(r.slice(m)) : null); };
+const emDuas = (r, tab) => { const h = (...x) => Blocos.altura(r.slice(...x)), maior = k => Math.max(h(0, k), h(k)); let m = r.length; if (innerWidth >= 900 && h(0) > 14) r.forEach((x, k) => { if (k && maior(k) < maior(m)) m = k; }); const alta = maior(m); return el("div", { cls: "blRola" + (m < r.length ? " duas" : "") + (alta > 17 ? " baixa" : "") }, tab(r.slice(0, m)), m < r.length ? tab(r.slice(m)) : null); };
 const itensDo = t => {
   if (t.l[0].gel) {
     const tab = f => l => Blocos.tabelaGeladeira(f, P.amanha ? "Dia seguinte" : "Para amanhã", l);
