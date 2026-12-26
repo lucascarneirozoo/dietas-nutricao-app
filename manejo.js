@@ -56,7 +56,9 @@ const Manejo = (() => {
   const doTratador = i => { if (volumoso(i.alimento)) i.tratador = true; return i; };
   // Lucas: o volumoso já entra por unidade, com o peso registrado (feixe, fardo). O formulador pode passar para kg.
   const volumosoEmUn = i => { const p = volumoso(i.alimento) && Medidas.pesoPadrao(i.alimento); if (p) { i.un = true; i.gUn = p; } return i; };
-  const comPadroes = i => volumosoEmUn(doTratador(racaoNaVespera(i)));
+  // Lucas: rato, camundongo e pintinho já entram em unidade. O pintinho, com o peso de Configurações; rato e camundongo esperam o formulador escolher o tamanho.
+  const presaEmUn = i => { if (Medidas.soInteira(i.alimento)) { i.un = true; if (!Medidas.escala(i.alimento) && Medidas.pesoPadrao(i.alimento)) i.gUn = Medidas.pesoPadrao(i.alimento); } return i; };
+  const comPadroes = i => presaEmUn(volumosoEmUn(doTratador(racaoNaVespera(i))));
   // As dietas que já existiam recebem cada marca uma única vez, ao serem lidas. Nas já liberadas para a bancada, a ração fica como está,
   // e os volumosos são marcados junto com a ficha (Liberacao.poeTratador).
   function marcaPadroes(d) {
@@ -192,7 +194,7 @@ const Manejo = (() => {
 
   /* ---------- conta ---------- */
   // O que seria pesado com outra precisão ou outra grade: { porcoes, media por dia }.
-  const passoUn = (i, g = i.gUn) => g / Medidas.divide(i.alimento, g); // Lucas: a medida de suplemento e o fardo vão de quarto em quarto; a placa, inteira; o resto, de meia em meia unidade
+  const passoUn = (i, g = i.gUn) => g / Medidas.divide(i.alimento, g); // Lucas: a medida de suplemento e o fardo vão de quarto em quarto; a placa e o pintinho, inteiros; o resto, de meia em meia unidade
   const passoDe = (i, prec) => i.gUn > 0 ? passoUn(i) : i.precisao || (i.presas ? Math.min(prec || 5, 5) : prec); // a presa não é pesada na balança, e 10 em 10 g pularia tamanhos
   const folga = i => i.gUn > 0 && Medidas.ehFeixe(i.alimento) ? .1 : 0; // Lucas: o feixe pode ficar até 10% abaixo do ideal
   const simula = (x, prec, g = grade(x.item)) => Motor.porcoes(x.idealG, g.map(d => d.length), vasilhas(), passoDe(x.item, prec), partes(x.item, g), folga(x.item));
@@ -541,7 +543,7 @@ const Manejo = (() => {
     const i = x.item, l = opcoesPresa(x, Math.max(12, 2 * (+D.animais || 1), i.presas || 0));
     return el("div", { cls: "pun presa" }, el("select", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "presas" + i.alimento, "aria-label": "Tamanho de " + nomeItem(i), onchange: e => mudou(() => { const n = +e.target.value; if (n) poePresas(i, n); else if (e.target.value) { const g = Math.max(...x.porcoes) / (i.presas || 1); delete i.presas; i.gUn = Math.round(g) || 1; i.med = "g"; } }) },
       !i.presas ? el("option", { value: "", selected: true }, "Escolher o tamanho") : !l.some(o => o.n === i.presas) ? el("option", { value: i.presas, selected: true }, `${i.presas}: fora da escala`) : null,
-      l.map(o => el("option", { value: o.n, selected: o.n === i.presas }, o.v || `${o.t}, ${o.s}`)), el("option", { value: "peso" }, "Digitar o peso de uma")), semPeso(i) ? bCiente("peso " + i.alimento) : null);
+      l.map(o => el("option", { value: o.n, selected: o.n === i.presas }, o.v || `${o.t}, ${o.s}`)), Medidas.soInteira(i.alimento) ? null : el("option", { value: "peso" }, "Digitar o peso de uma")), semPeso(i) ? bCiente("peso " + i.alimento) : null);
   }
   // Com o peso da presa digitado: o atalho para a escala.
   const outroPeso = i => Medidas.escala(i.alimento) && el("button", { cls: "lnk", "data-f": "padraoUn" + i.alimento, onclick: () => mudou(() => { i.un = true; delete i.gUn; delete i.gAntes; }) }, "Escolher pelo tamanho");
@@ -562,7 +564,7 @@ const Manejo = (() => {
         l.map(({ item: i }) => [el("div", { cls: "nm" }, nomeInteiro(i)),
           el("select", { cls: "sel", "data-f": "corte" + id(i), "aria-label": "Forma de preparo de " + nomeInteiro(i), onchange: e => mudou(() => (i.direto || i).corte = e.target.value) }, CORTES.map(([v, t]) => el("option", { value: v, selected: v === corte(i) }, t))),
           el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "trat" + id(i), "aria-label": nomeInteiro(i) + ": oferecido direto pelo tratador, fora da ficha da cozinha", checked: !!i.tratador, onchange: e => mudou(() => { const o = i.direto || i; if (e.target.checked) o.tratador = true; else delete o.tratador; }) }), el("span", {}, "Pelo tratador")),
-          i.direto ? [el("div", { cls: "pun vazio" }), el("div", { cls: "pun vazio" })] : [el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
+          i.direto ? [el("div", { cls: "pun vazio" }), el("div", { cls: "pun vazio" })] : [el("label", { cls: "un" }, el("input", { type: "checkbox", "data-f": "emun" + i.alimento, "aria-label": nomeItem(i) + " em unidade", checked: emUn(i), disabled: emUn(i) && Medidas.soInteira(i.alimento) && corte(i) === "Inteiro", onchange: e => mudou(() => marcaUn(i, e.target.checked)) }), el("span", {}, "Em unidade")),
           emUn(i) && Medidas.escala(i.alimento) && !(i.gUn > 0) ? celulaPresa(l.find(x => x.item === i)) : emUn(i) && Medidas.outra(i.alimento) ? duasUnidades(i) : emUn(i) && i.gUn > 0 && Medidas.pesoPadrao(i.alimento) ? pesoRegistrado(i) : emUn(i) ? el("div", { cls: "pun" }, el("input", { cls: "sel" + (semPeso(i) ? " falta" : ""), "data-f": "un" + i.alimento, "aria-label": `Peso de 1 ${nomeUn(i)} de ${nomeItem(i)}`, inputmode: "decimal", autocomplete: "off", placeholder: "peso", value: i.gUn ? nf(num(i), 3) : "", onchange: e => mudou(() => { const n = lerNum(e.target.value); i.med = med(i); if (n > 0) i.gUn = n * (i.med === "kg" ? 1000 : 1); else delete i.gUn; }) }),
             el("select", { cls: "sel", "data-f": "med" + i.alimento, "aria-label": "Medida", onchange: e => mudou(() => trocaMed(i, e.target.value)) }, ["g", "kg"].map(m => el("option", { value: m, selected: m === med(i) }, m))), semPeso(i) ? bCiente("peso " + i.alimento) : null, el("small", { cls: "de1" }, "peso de 1 " + nomeUn(i)), outroPeso(i)) : el("div", { cls: "pun vazio" })], i.direto ? null : medidor(i)])),
       el("label", { cls: "rot", style: "display:block;margin-top:12px" }, "Observações", el("textarea", { "data-f": "obs", onchange: e => mudou(() => D.obs = e.target.value.trim()) }, D.obs)));
