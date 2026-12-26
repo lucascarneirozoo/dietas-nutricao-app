@@ -13,7 +13,7 @@ const Pedido = (() => {
 
   // As entregas da semana que começa em seg: { t: data, id, nao, dias: os dias em que o capim dela é usado }. nao(id): se o dia não terá entrega.
   function entregasDe(seg, P, nao) {
-    return Array.from({ length: 7 }, (_, k) => P.mais(seg, k)).filter(P.ehEntrega).map(t => {
+    return Array.from({ length: 7 }, (_, k) => P.mais(seg, k)).filter(t => P.ehEntrega(t)).map(t => {
       const id = P.iso(t), dias = []; if (nao(id)) return { t, id, nao: true, dias };
       for (let x = t; dias.length < 30 && (x === t || !P.ehEntrega(x) || nao(P.iso(x))); x = P.mais(x, 1)) dias.push(x); return { t, id, nao: false, dias };
     });

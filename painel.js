@@ -4,8 +4,8 @@
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
 //   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
-// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em } }.
-// agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. Sem ela, valem os de AGENDA0.
+// Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em }, feira: { l: [{ desde, dias: [0, 3], antes: 1, uso: 1 }], em } }.
+// agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. feira é o mesmo para o hortifrúti: os dias em que chega, quantos dias antes é o pedido e se o uso começa no dia da entrega (0) ou no seguinte (1). Sem elas, valem os de AGENDA0.
 // Só neste computador, em "painel": { dias, folga (%), outros, entregue: { dia: "2026-12-25", l: [chave da linha] } }.
 const Painel = (() => {
   const DIAS = Ficha.NOMEDIA, hoje = () => (new Date().getDay() + 6) % 7, soma = (l, f = x => x) => l.reduce((s, x) => s + f(x), 0), kg = g => nf(g / 1000, g < 10000 ? 1 : 0) + " kg";
@@ -15,25 +15,37 @@ const Painel = (() => {
 
   /* ---------- pasta de dados ---------- */
   const ARQUIVO = "Painel.json", pasta = () => ({ entregas: {}, perda: {}, caixa: {}, em: {}, ...guarda.ler("painelPasta", {}) });
-  const conteudo = () => { const { entregas, perda, caixa, em, mistura, misturas, data, agenda } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, misturas, data, agenda }, null, 1); };
+  const conteudo = () => { const { entregas, perda, caixa, em, mistura, misturas, data, agenda, feira } = pasta(); return JSON.stringify({ versao: 1, entregas, perda, caixa, em, mistura, misturas, data, agenda, feira }, null, 1); };
   function grava(o) { if (!guarda.por("painelPasta", { ...pasta(), ...o, pend: true })) return toast("Não consegui guardar neste navegador."); Nuvem.sincronizar(); }
   // De cada entrega, de cada perda e de cada peso de caixa vale a anotação mais nova: duas pessoas podem preencher itens diferentes ao mesmo tempo. Da divisão das frutas, dos legumes e das folhas, a versão alterada por último.
+  const maisNova = (c, la) => (c?.em || "") > (la?.em || "") ? c : la;
   function junta(la, tag) {
-    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.misturas, ...Object.values(obj(la.misturas) ? la.misturas : {}), la.caixa, la.em].some(x => x != null && !obj(x)) || la.agenda != null && !valeAgenda(la.agenda)) throw new Error("formato");
+    const obj = x => x && typeof x === "object" && !Array.isArray(x); if (!obj(la?.entregas) || !Object.values(la.entregas).every(obj) || !obj(la.perda) || [la.mistura, la.misturas, ...Object.values(obj(la.misturas) ? la.misturas : {}), la.caixa, la.em].some(x => x != null && !obj(x)) || ["agenda", "feira"].some(k => la[k] != null && !valeAgenda(la[k], k))) throw new Error("formato");
     const c = pasta(), entregas = { ...la.entregas }; Object.entries(c.entregas).forEach(([d, x]) => { if (!entregas[d] || (x.em || "") > (entregas[d].em || "")) entregas[d] = x; });
-    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, misturas: de.misturas, data: de.data, agenda: (c.agenda?.em || "") > (la.agenda?.em || "") ? c.agenda : la.agenda, tag };
+    const de = (c.data || "") > (la.data || "") ? c : la, n = { entregas: ultimas(entregas), perda: {}, caixa: {}, em: {}, mistura: de.mistura, misturas: de.misturas, data: de.data, agenda: maisNova(c.agenda, la.agenda), feira: maisNova(c.feira, la.feira), tag };
     ["perda", "caixa"].forEach(k => [...new Set([c, la].flatMap(o => [...Object.keys(o[k] || {}), ...Object.keys(o.em || {}).filter(x => x.startsWith(k + ":")).map(x => x.slice(k.length + 1))]))].sort().forEach(i => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
-    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
+    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em, o.feira?.em]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
     refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
   function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
   const ultimas = e => Object.fromEntries(Object.entries(e).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 160)); // um ano de entregas
   const poeItem = (k, item, v) => { const c = pasta(), l = { ...c[k] }; if (v) l[item] = v; else delete l[item]; grava({ [k]: l, em: { ...c.em, [`${k}:${item}`]: new Date().toISOString() } }); };
 
-  // Os pedidos do hortifrúti (Lucas): o de domingo chega na segunda e vale de terça a quinta; o de quarta chega na quinta e vale de sexta a segunda. São os dias em que a cozinha usa. pede: o dia de fazer o pedido.
-  const PEDIDOS = [{ t: "Domingo", s: "chega na segunda, para usar de terça a quinta", d: [1, 2, 3], pede: 6 }, { t: "Quarta", s: "chega na quinta, para usar de sexta a segunda", d: [4, 5, 6, 0], pede: 2 }];
+  // Os pedidos do hortifrúti que vêm: um para cada dia de entrega, em ordem de segunda a domingo. No começo valem os do Lucas: o de domingo chega na segunda e vale de terça a quinta; o de quarta chega na quinta e vale de sexta a segunda.
+  // Cada entrega é usada até a próxima chegar. Devolve [{ t: "Domingo", s: explicação, d: dias da semana em que a cozinha usa, pede: data do pedido, chega: data da entrega, id }].
+  function pedidosFeira(hj = new Date()) {
+    const h = mais(hj, 0), chega = (x, k = 0) => { while (k++ < 30 && !ehEntrega(x, "feira")) x = mais(x, 1); return x; }, l = [];
+    for (let c = chega(h), k = 0; k < 30; k++) {
+      const r = regraEm(iso(c), "feira"), pede = mais(c, -r.antes), prox = chega(mais(c, 1)); if (pede >= mais(h, 7) && l.length) break;
+      if (pede >= h) { const de = mais(c, r.uso), n = Math.max(1, Math.round((mais(prox, regraEm(iso(prox), "feira").uso) - de) / 864e5)), ds = Array.from({ length: n }, (_, x) => mais(de, x)); const T = DIAS[semanaDe(pede)]; l.push({ t: T[0].toUpperCase() + T.slice(1), s: `chega ${no(semanaDe(c))}, para usar ${periodo(ds)}`, d: ds.map(semanaDe), pede, chega: c, id: iso(pede) + (l.some(x => x.pede - pede === 0) ? "b" : "") }); } // na troca de regra, dois pedidos podem cair no mesmo dia
+      c = prox;
+    }
+    return l.sort((a, b) => semanaDe(a.chega) - semanaDe(b.chega));
+  }
+  const no = d => (d > 4 ? "no " : "na ") + DIAS[d];
+  const periodo = ds => { const n = ds.map(x => DIAS[semanaDe(x)]); return (n.length > 2 ? `de ${n[0]} a ${n.at(-1)}` : n.length > 1 ? n.join(" e ") : no(semanaDe(ds[0]))) + (n.length > 7 ? `, ${dm(ds.at(-1))}` : ""); };
 
   /* ---------- dados ---------- */
   const setorDe = (f, x) => { const s = (x.setor || f.setor || "").trim(); return Ajustes.oficial(s) || s || "Sem ponto de distribuição"; };
@@ -160,14 +172,16 @@ const Painel = (() => {
   }
   // As entregas de volumosos: cada instituição escolhe os dias da semana, na aba Volumosos. No começo valem segunda, quarta e sexta (Lucas).
   // O que chega vai aos setores no mesmo dia e nos seguintes, até a véspera da próxima. A que não veio deixa a anterior valendo por mais tempo.
-  const AGENDA0 = { l: [{ desde: "", dias: [0, 2, 4] }] }, agenda = () => pasta().agenda || AGENDA0, diaOk = d => Number.isInteger(d) && d >= 0 && d < 7;
-  const valeAgenda = a => Array.isArray(a.l) && a.l.length > 0 && a.l[0].desde === "" && a.l.every(x => typeof x?.desde === "string" && Array.isArray(x.dias) && x.dias.length > 0 && x.dias.every(diaOk));
+  // qual: "agenda", a dos volumosos, ou "feira", a do hortifrúti.
+  const AGENDA0 = { agenda: { l: [{ desde: "", dias: [0, 2, 4] }] }, feira: { l: [{ desde: "", dias: [0, 3], antes: 1, uso: 1 }] } }, agenda = (qual = "agenda") => pasta()[qual] || AGENDA0[qual], diaOk = d => Number.isInteger(d) && d >= 0 && d < 7;
+  const valeAgenda = (a, qual) => Array.isArray(a.l) && a.l.length > 0 && a.l[0].desde === "" && a.l.every(x => typeof x?.desde === "string" && Array.isArray(x.dias) && x.dias.length > 0 && x.dias.every(diaOk) && (qual !== "feira" || diaOk(x.antes) && [0, 1].includes(x.uso)));
   const semanaDe = t => (t.getDay() + 6) % 7, iso = t => t.toLocaleDateString("sv"), mais = (t, n) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + n), dm = t => t.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-  const diasEm = id => agenda().l.filter(x => x.desde <= id).at(-1).dias, ehEntrega = t => diasEm(iso(t)).includes(semanaDe(t));
+  const regraEm = (id, qual) => agenda(qual).l.filter(x => x.desde <= id).at(-1), ehEntrega = (t, qual) => regraEm(iso(t), qual).dias.includes(semanaDe(t));
   // Os dias novos valem a partir da data desde; o que estava marcado dali em diante sai.
-  function poeAgenda(dias, desde) {
-    const l = agenda().l.filter(x => !x.desde || x.desde < desde); if (l.at(-1).dias.join() !== dias.join()) l.push({ desde, dias });
-    grava({ agenda: { l, em: new Date().toISOString() } }); refaz(); alerta();
+  const semData = ({ desde, ...r }) => JSON.stringify(r);
+  function poeAgenda(regra, desde, qual = "agenda") {
+    const l = agenda(qual).l.filter(x => !x.desde || x.desde < desde), r = { desde, ...regra }; if (semData(l.at(-1)) !== semData(r)) l.push(r);
+    grava({ [qual]: { l, em: new Date().toISOString() } }); refaz(); alerta();
   }
   function entregas(t = new Date()) {
     const e = pasta().entregas, busca = (x, passo) => { for (let k = 0; k < 30 && !(ehEntrega(x) && !e[iso(x)]?.nao); k++) x = mais(x, passo); return x; };
@@ -216,7 +230,7 @@ const Painel = (() => {
   const caixas = (g, perda, tem, cx) => cx ? teto(falta(g, perda, tem) / cx) : 0;
 
   /* ---------- tela ---------- */
-  let aba = "geral", dia = 0, total = false, dados = null, pedido = 0, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
+  let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
@@ -224,7 +238,7 @@ const Painel = (() => {
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = dia < 3 ? 1 : 0; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
@@ -322,25 +336,28 @@ const Painel = (() => {
   const pesoF = g => nf(g / 1000, 2) + " kg", naDieta = x => `${kg(x.dia)} por dia${saco(x.nome) ? `, saco de ${pesoF(x.un)}` : x.un && !x.emKg ? `, ${nf(x.qd, 1)} na dieta` : ""}`, linhaLeva = x => el("p", {}, el("span", {}, x.nome, el("small", {}, naDieta(x))), el("b", {}, conta(x)));
   const dataDe = t => `${DIAS[semanaDe(t)]}, ${dm(t)}`, listaE = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
   // O pedido de capim da semana (pedido.js) usa as contas desta parte. O de hortifrúti (pedido-feira.js) usa daqui as datas e a volta.
-  const PED = { DIAS, ehEntrega, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
-  // Os dias de entrega: uma linha para todos e, para o responsável técnico, o quadro que muda. novaAg: o que está sendo escolhido e ainda não foi salvo.
-  const nosDias = l => listaE(l.map((d, k) => k ? DIAS[d] : (d > 4 ? "no " : "na ") + DIAS[d]));
-  const quando = l => l.length === 7 ? "todos os dias" : nosDias(l);
-  function linhaAgenda() {
-    const hj = iso(new Date()), vem = agenda().l.find(x => x.desde > hj);
-    return el("p", { cls: "muted" }, `Entrega ${quando(diasEm(hj))}. `, vem ? `A partir de ${dm(new Date(vem.desde + "T12:00"))}, ${quando(vem.dias)}. ` : "",
-      Acesso.aprova() && !novaAg ? el("button", { cls: "lnk", onclick: () => { novaAg = { dias: [...agenda().l.at(-1).dias], hoje: false }; tela(); } }, "Mudar os dias") : null);
+  const PED = { DIAS, no, ehEntrega, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
+  // Os dias de entrega: uma linha para todos e, para o responsável técnico, o quadro que muda. novaAg: { qual, r: a regra que está sendo escolhida e ainda não foi salva, hoje: vale já }.
+  const nosDias = l => l.length === 7 ? "todos os dias" : listaE(l.map((d, k) => k ? DIAS[d] : no(d))), maiuscula = t => t[0].toUpperCase() + t.slice(1);
+  function linhaAgenda(qual) {
+    const hj = iso(new Date()), vem = agenda(qual).l.find(x => x.desde > hj);
+    return el("p", { cls: "muted" }, `Entrega ${nosDias(regraEm(hj, qual).dias)}. `, vem ? `A partir de ${dm(new Date(vem.desde + "T12:00"))}, ${nosDias(vem.dias)}. ` : "",
+      Acesso.aprova() && !novaAg ? el("button", { cls: "lnk", onclick: () => { const { desde, ...r } = agenda(qual).l.at(-1); novaAg = { qual, r: structuredClone(r), hoje: false }; tela(); } }, "Mudar os dias") : null);
   }
   function quadroAgenda() {
-    const a = novaAg, hj = new Date(), seg = mais(hj, 7 - semanaDe(hj)), poeA = o => { Object.assign(a, o); tela(); }, mudou = a.dias.join() !== agenda().l.at(-1).dias.join();
-    const dura = (d, k) => { const n = (a.dias[(k + 1) % a.dias.length] - d + 6) % 7 + 1; return Array.from({ length: n }, (_, x) => DIAS[(d + x) % 7]); };
-    const salva = () => { const antes = pasta().agenda || AGENDA0; poeAgenda(a.dias, iso(a.hoje ? hj : seg)); novaAg = null; entrega = 0; tela(); toast("Dias de entrega salvos.", () => { grava({ agenda: { ...antes, em: new Date().toISOString() } }); refaz(); alerta(); if ($("#dlg").open) tela(); }); };
-    return el("div", { cls: "pMix pAg" }, el("h4", {}, "Em que dias os volumosos chegam?"),
-      el("div", { cls: "chips", role: "group", "aria-label": "Dias de entrega" }, DIAS.map((t, d) => el("button", { "aria-pressed": String(a.dias.includes(d)), onclick: () => poeA({ dias: a.dias.includes(d) ? a.dias.filter(x => x !== d) : [...a.dias, d].sort() }) }, t[0].toUpperCase() + t.slice(1)))),
-      a.dias.length ? el("ul", {}, a.dias.map((d, k) => { const l = dura(d, k); return el("li", {}, el("b", {}, DIAS[d][0].toUpperCase() + DIAS[d].slice(1)), l.length === 7 ? ": dura a semana toda" : l.length === 1 ? ": dura só esse dia" : `: dura ${l.length} dias, ${listaE(l)}`); })) : el("p", { cls: "pAlerta" }, "Escolha pelo menos um dia."),
-      mudou ? [el("h4", {}, "A partir de quando?"), el("div", { cls: "chips", role: "group", "aria-label": "A partir de quando" }, [[false, `Segunda, ${dm(seg)}`], [true, `Hoje, ${dm(hj)}`]].map(([h, t]) => el("button", { "aria-pressed": String(a.hoje === h), onclick: () => poeA({ hoje: h }) }, t))),
-        el("p", { cls: "muted" }, "As entregas já registradas não mudam. Se o pedido da próxima semana já foi enviado, avise quem fornece.")] : null,
-      el("div", { cls: "botoes" }, el("button", { cls: "btn pri", disabled: !a.dias.length || !mudou, onclick: salva }, "Salvar"), el("button", { cls: "btn", onclick: () => { novaAg = null; tela(); } }, "Cancelar")));
+    const { qual, r, hoje: ja } = novaAg, deFeira = qual === "feira", hj = new Date(), seg = mais(hj, 7 - semanaDe(hj)), poeR = o => { Object.assign(r, o); tela(); }, mudou = semData(r) !== semData(agenda(qual).l.at(-1));
+    // Quantos dias cada entrega dura, até a próxima, a partir do dia d da semana seguinte, só para ter datas.
+    const dura = k => { const d = r.dias[k], n = (r.dias[(k + 1) % r.dias.length] - d + 6) % 7 + 1; return Array.from({ length: n }, (_, x) => mais(seg, d + (r.uso || 0) + x)); };
+    const diz = k => { const l = dura(k), n = l.map(x => DIAS[semanaDe(x)]); return deFeira ? `: pedido ${no(semanaDe(mais(seg, r.dias[k] - r.antes)))}, para usar ${periodo(l)}` : n.length === 7 ? ": dura a semana toda" : n.length === 1 ? ": dura só esse dia" : `: dura ${n.length} dias, ${listaE(n)}`; };
+    const opcoes = (t, ops, atual, vai) => [el("h4", {}, t), el("div", { cls: "chips", role: "group", "aria-label": t }, ops.map(([v, x]) => el("button", { "aria-pressed": String(v === atual), onclick: () => vai(v) }, x)))];
+    const salva = () => { const antes = agenda(qual); poeAgenda(r, iso(ja ? hj : seg), qual); novaAg = null; entrega = 0; tela(); toast("Dias de entrega salvos.", () => { grava({ [qual]: { ...antes, em: new Date().toISOString() } }); refaz(); alerta(); if ($("#dlg").open) tela(); }); };
+    return el("div", { cls: "pMix pAg" }, el("h4", {}, deFeira ? "Em que dias o hortifrúti chega?" : "Em que dias os volumosos chegam?"),
+      el("div", { cls: "chips", role: "group", "aria-label": "Dias de entrega" }, DIAS.map((t, d) => el("button", { "aria-pressed": String(r.dias.includes(d)), onclick: () => poeR({ dias: r.dias.includes(d) ? r.dias.filter(x => x !== d) : [...r.dias, d].sort() }) }, maiuscula(t)))),
+      deFeira ? [opcoes("Quando o pedido é feito?", [[0, "No dia da entrega"], [1, "1 dia antes"], [2, "2 dias antes"], [3, "3 dias antes"]], r.antes, v => poeR({ antes: v })), opcoes("Quando a cozinha começa a usar?", [[0, "No dia da entrega"], [1, "No dia seguinte"]], r.uso, v => poeR({ uso: v }))] : null,
+      r.dias.length ? el("ul", {}, r.dias.map((d, k) => el("li", {}, el("b", {}, maiuscula(DIAS[d])), diz(k)))) : el("p", { cls: "pAlerta" }, "Escolha pelo menos um dia."),
+      mudou ? [opcoes("A partir de quando?", [[false, `Segunda, ${dm(seg)}`], [true, `Hoje, ${dm(hj)}`]], ja, v => { novaAg.hoje = v; tela(); }),
+        el("p", { cls: "muted" }, deFeira ? "Confira se o que já foi pedido dura até a primeira entrega nova." : "As entregas já registradas não mudam. Se o pedido da próxima semana já foi enviado, avise quem fornece.")] : null,
+      el("div", { cls: "botoes" }, el("button", { cls: "btn pri", disabled: !r.dias.length || !mudou, onclick: salva }, "Salvar"), el("button", { cls: "btn", onclick: () => { novaAg = null; tela(); } }, "Cancelar")));
   }
   function telaVolumosos() {
     if (noPedido) return Pedido.tela(PED);
@@ -349,7 +366,7 @@ const Painel = (() => {
     const imprime = () => { Ficha.imprime([E ? folhaEntrega(E, ss, outros ? rs : [], feixes, peso) : folhaVolumosos(ss, outros ? rs : [], dias, folga)]); if (E && !entrega) anota(E.id, { ok: 1 }); };
     const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); } tela(); };
     const quadro = (t, l) => el("section", { cls: "pVol", style: `--n:${ds.length}` }, el("h4", { cls: "pH" }, t), E.dias.map(d => el("small", {}, DIAS[semanaDe(d)].slice(0, 3))), el("small", {}, "Total"), l.flatMap(x => [el("span", {}, x.nome, el("small", {}, " " + naDieta(x))), x.qs.map(q => el("i", {}, q ? nf(q) : "")), el("b", {}, conta(x))]));
-    return [el("div", { cls: "pAcao" }, linhaAgenda(), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido de capim")), novaAg ? quadroAgenda() : null,
+    return [el("div", { cls: "pAcao" }, linhaAgenda("agenda"), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido de capim")), novaAg ? quadroAgenda() : null,
       escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
       el("div", { cls: "pAcao" }, E ? el("p", {}, "Esta entrega vai aos pontos de distribuição em ", el("b", {}, listaE(E.dias.map(d => DIAS[semanaDe(d)]))), ".") : el("div", { cls: "pCampos" }, campo(["Levar para", "dias"], dias, 31, v => { poe({ dias: Math.max(1, v) }); tela(); }), campo(["Folga de", "%"], folga, 100, v => { poe({ folga: v }); tela(); })), el("button", { cls: "btn" + (E ? " pri" : ""), onclick: imprime }, E ? "Imprimir ficha de entrega" : "Imprimir")),
       E && !entrega && feixes.length ? el("div", { cls: "pMix pPesos" }, el("h4", {}, "Peso médio do feixe nesta entrega"), el("div", {}, feixes.map(n => el("label", {}, n, el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": `${n}: peso médio do feixe, em kg`, placeholder: nf(Medidas.pesoPadrao(n) / 1000, 1), value: peso?.[n] ? nf(peso[n] / 1000, 2) : "", onchange: e => poePeso(n, e.target.value) }), "kg"))), peso ? el("p", { cls: "pFeitas", role: "status" }, `✓ Entrega de ${dataDe(E.t)}, registrada. Para corrigir, mude o peso acima.`) : null, el("p", { cls: "muted" }, feixes.every(n => peso?.[n]) ? null : `Em branco, a conta usa o último peso registrado: ${padrao.join(" ou ")}. `, !peso && E.id === iso(new Date()) ? [el("button", { cls: "lnk", onclick: () => { const id = E.id; anota(id, { nao: 1 }); tela(); toast("A entrega anterior vale até a próxima.", () => { anota(id, { nao: 0 }); if ($("#dlg").open) tela(); }); } }, "Não teve entrega hoje")] : null)) : null,
@@ -391,15 +408,15 @@ const Painel = (() => {
   const catFeira = () => new Map(Object.keys(ALIM).filter(deFeira).map(n => [naCompra(n), /^milho/i.test(n) ? "Legumes" : cat(n)]).filter(([n]) => !Object.values(VAR).includes(n)));
   const nomesFeira = () => [...catFeira().keys()].sort(alfabeto);
   function telaFeira() {
-    const p = PEDIDOS[pedido], todas = feira(dados, p.d), l = divideTodas(todas), { perda, caixa } = pasta(), q = x => pede(x.g, perda[x.n], tem[x.n]), cx = x => caixas(x.g, perda[x.n], tem[x.n], caixa[x.n]), pedir = CATF.map(([c, t]) => ({ t, l: l.filter(x => x.c === c) })).filter(x => x.l.length);
+    const ps = pedidosFeira(), p = ps.find(x => x.id === pedido) || ps.reduce((a, b) => b.id < a.id ? b : a), todas = feira(dados, p.d), l = divideTodas(todas), { perda, caixa } = pasta(), q = x => pede(x.g, perda[x.n], tem[x.n]), cx = x => caixas(x.g, perda[x.n], tem[x.n], caixa[x.n]), pedir = CATF.map(([c, t]) => ({ t, l: l.filter(x => x.c === c) })).filter(x => x.l.length);
     const texto = () => `Hortifrúti, pedido de ${p.t.toLowerCase()}\n` + pedir.map(c => `\n${c.t}\n` + c.l.filter(q).map(x => `${x.n}: ${nf(q(x), 1)} kg${cx(x) ? ` ou ${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""}`).join("\n")).join("\n");
     const copia = async e => { try { await navigator.clipboard.writeText(texto()); e.target.textContent = "Copiado"; } catch { e.target.textContent = "Não consegui copiar"; } };
     const cp = (x, k, v, vai, vazio = "0") => el("input", { cls: "sel", inputmode: "decimal", "aria-label": `${x.n}: ${k}`, value: v ? nf(v, 1) : "", placeholder: vazio, onchange: e => { vai(Math.max(0, lerNum(e.target.value))); setTimeout(refaz); } });
     // O campo seguinte continua escolhido depois de a conta ser refeita.
-    const escolha = escolhe("Pedido", PEDIDOS.map(x => "Pedido de " + x.t.toLowerCase()), pedido, k => { pedido = k; tem = {}; tela(); });
+    const escolha = escolhe("Pedido", ps.map(x => "Pedido de " + x.t.toLowerCase()), ps.indexOf(p), k => { pedido = ps[k].id; tem = {}; tela(); });
     if (noPedido) return PedidoFeira.tela({ ...PED, CATF, caixas, caixaDe: n => caixa[n] || 0, poeCaixa: (n, v) => poeItem("caixa", n, v), nomes: nomesFeira, catDe: n => catFeira().get(n) || "" }, p, l.map(x => ({ ...x, falta: falta(x.g, perda[x.n], tem[x.n]), q: q(x), cx: caixa[x.n] || 0 })), escolha);
     const refaz = () => { const a = document.activeElement?.closest?.(".pFeira") && document.activeElement.getAttribute("aria-label"); if (aba !== "feira" || !$("#dlg").open) return; tela(); if (a) { const c = $(`#dlg .pFeira [aria-label="${CSS.escape(a)}"]`); c?.focus({ preventScroll: true }); c?.select(); } };
-    return [escolha, el("div", { cls: "pAcao" }, el("p", {}, `O pedido de ${p.t.toLowerCase()} ${p.s}. `, el("b", {}, `Total: ${nf(soma(l, q))} kg.`)), el("button", { cls: "btn pri", onclick: () => { noPedido = true; tela(); } }, "Ficha para o WhatsApp"), el("button", { cls: "btn", onclick: copia }, "Copiar lista"), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaFeira(p, pedir, q, cx, caixa)]) }, "Imprimir")),
+    return [linhaAgenda("feira"), novaAg ? quadroAgenda() : null, escolha, el("div", { cls: "pAcao" }, el("p", {}, `O pedido de ${p.t.toLowerCase()} ${p.s}. `, el("b", {}, `Total: ${nf(soma(l, q))} kg.`)), el("button", { cls: "btn pri", onclick: () => { noPedido = true; tela(); } }, "Pedido de hortifrúti"), el("button", { cls: "btn", onclick: copia }, "Copiar lista"), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaFeira(p, pedir, q, cx, caixa)]) }, "Imprimir")),
       CATF.map(([c]) => telaMistura(c, todas.find(x => x.n === VAR[c]))), telaProporcao(), el("div", { cls: "pFeira" }, ["Item", "Vai usar", "Perda %", "Já tenho kg", "Caixa kg", "Pedir em kg", "Pedir em caixas"].map(t => el("small", {}, t)), pedir.flatMap(c => [el("h4", {}, c.t), ...c.l.flatMap(x => [el("span", {}, x.n, x.mix ? el("small", {}, ` ${kg(x.mix)} de ${x.de}`) : null), el("span", { cls: "g1" }, kg(x.g)), cp(x, "perda, em %", perda[x.n], v => poeItem("perda", x.n, Math.min(90, v))), cp(x, "já tenho, em kg", tem[x.n], v => { tem[x.n] = v; }), cp(x, "peso da caixa, em kg", caixa[x.n], v => poeItem("caixa", x.n, v), "–"), el("b", {}, nf(q(x), 1) + " kg"), el("b", {}, cx(x) ? plural(cx(x), "caixa", "caixas") : "–", cx(x) ? el("small", {}, nf(cx(x) * caixa[x.n], 1) + " kg") : null)])])),
       el("p", { cls: "muted" }, "Perda é casca, talo e miolo. A perda e o peso da caixa ficam guardados no sistema para os próximos pedidos e podem ser corrigidos a qualquer momento. A proporção dos variados vale também para as dietas.")];
   }
@@ -531,5 +548,5 @@ const Painel = (() => {
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
   });
-  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, alerta, feira, divide, cem, pede, caixas };
+  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
 })();
