@@ -22,6 +22,15 @@
 .folha .mdr{display:inline-block;margin-left:7px;padding:0 6px;border:1.2pt solid var(--v);border-radius:4px;color:var(--v);font-weight:800;line-height:1.15;white-space:nowrap}
 .cart .mdr{display:table;border-collapse:separate;margin:1px 0 0}
 .folha .cmx td{border-bottom:0}.folha .mx td,.folha .mx td:first-child{height:auto;text-align:left;font-weight:500;font-size:.86em;line-height:1.15;color:#222;padding:0 8px 3px 14px;border-left:0}.cart .mx td:first-child{padding-left:8px}
+/* Folhas que ficam na pasta: o que separar para cada bloco, com os sete dias, e as rações */
+.fcab strong{font-size:13pt}.fsem{font-size:11.5pt}.fsem.dia{font-size:10.5pt}.fsem .fcab strong{font-size:17pt;color:var(--v)}.fsem.dia .fcab strong{font-size:17pt}.fsem .ler{margin:5px 0;background:#DDE2C4;border-left:4pt solid var(--o);padding:3px 8px}.fsem .nota{margin:5px 0 0;font-size:.9em}
+.folha .dds{background:#FFE08A;color:#4A3000;border:.5pt solid #E39A00;margin-left:1.5mm;font-size:.86em}
+.folha .pag{table-layout:auto}.folha .pag>*>tr>td{padding:0;border:0;text-align:left}.pag .fcab{margin-bottom:5px}.fcab>div:nth-child(2)>:is(small,b){white-space:nowrap;flex:none}.fsem .fcab>small{white-space:nowrap}.fsem .fcab strong{line-height:1.1}.fsem .fcab strong.lg{font-size:13pt}
+.folha .semT{font-variant-numeric:tabular-nums}.semT th{background:var(--v);color:#fff;height:6.4mm}.semT th:first-child{width:37%}.folha .semT :is(th,td):first-child{text-align:left}.semT tbody{break-inside:avoid}.semT td{height:6.4mm;line-height:1.05}.semT .td1{font-weight:700}.semT .eq{display:block;font-size:.8em;font-weight:400;color:#444}
+.semT .forma{margin-left:2mm;font-size:.85em;color:#444}.semT .varia td{background:#EEF0E1}.semT .tdv{border-left:.5pt solid #C9CEBB;font-weight:700;padding:0 1px}.semT .nada{color:#999;font-weight:400}.semT .mesmo tr:first-child td:first-child b{font-weight:500;color:#555}
+.semT tr:has(+.blParte) td,.semT .blParte:has(+.blParte) td{border-bottom:0}.semT .blParte td{height:4.4mm;font-size:.88em;font-weight:400;color:#333}.folha .semT .blParte td:first-child{padding:0 4px 2px 6mm}
+.semT.fixa th:first-child{width:74%}.semT.fixa th:nth-child(2){width:26%}.dia .bls .semT{width:100%}.dia .bls .toda{column-span:all}
+.dia.fsem .blRacao:not(.varias) th{white-space:nowrap}.fsem .blItens{margin:0}.fsem .blRacao tbody{break-inside:avoid}.fsem .blItens .nomeR td{background:var(--v);color:#fff;padding:2px 6px}.dia .nomeR small{color:#fff;margin-left:6px}.fsem .blItens:has(.med) th:first-child{width:auto}.dia.fsem .bls{margin-top:2mm}
 /* Folha do dia e lista do que retirar da pasta */
 .dia{font-size:10.5pt}.dia .fcab strong{font-size:13pt}.dia .fcab strong::first-letter{text-transform:uppercase}.dia small{font-size:.86em;color:#444}.dia em.vt{background:#1F5F8B;margin-left:4px}
 .dia h2{font-size:12.5pt;margin:5px 0 3px;color:var(--v)}.dia .tn{display:grid;grid-template-columns:1fr 1fr;gap:3px 6mm;align-items:start}.dia .semh{grid-column:1/-1}.dia h3{font-size:10.5pt;margin:0;background:var(--v);color:#fff;padding:1px 6px}

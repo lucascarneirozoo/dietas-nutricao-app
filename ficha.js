@@ -212,7 +212,7 @@ const Ficha = (() => {
     // Diminui a letra só quando a folha não daria conta. Medidas em mm, com folga.
     const alto = l => varia ? 31 + l.reduce((h, g) => h + bloco(g), 0) + pe : 42 + 7.5 * regras.length + 9.6 * linhas.length + (l.length > 2 ? 9 : 4.8) * linhas.filter(x => temMistura(f, x)).length + Math.max(...l.map(g => embaixo(g).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + 9 + pe;
     return folhas.map((l, k) => el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto(l)).toFixed(3)}` },
-      el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
+      el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–")), !f.vet && f.bloco ? el("strong", {}, "Bloco " + f.bloco) : null), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), folhas.length > 1 ? dado("Folha", `${k + 1} de ${folhas.length}`) : null, soNomes(f) ? null : dado("Recintos", f.recintos.length), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado(f.rec.setor ? "Ponto de distribuição atualizado em" : f.individual ? "Animais atualizados em" : "Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
       varia ? l.map(semanal) : el("div", { cls: "carts" }, l.map(cartao)),
       el("div", { cls: "fpe" }, quadroHoras(cols, V),
@@ -251,7 +251,7 @@ const Ficha = (() => {
     const alto = 43 + linhas.reduce((n, x) => n + (x.refs.filter(r => r.ant).length > 2 ? 11 : 6.35) + (temMistura(f, x) ? 4.8 : 0), 0) + 3 + Math.max(6 * (cols.length + 1), 5.2 * (obs.length > 4 ? lObs / 2 + 2 : lObs + 1)) + 11;
     const dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
     return el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto).toFixed(3)}` },
-      el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
+      el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–")), !f.vet && f.bloco ? el("strong", {}, "Bloco " + f.bloco) : null), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Ponto de distribuição", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" + (linhas.some(x => x.nu) ? " nomes" : "") }, vasilhas(cols, f),
         tabelaSemana(f, linhas, V)),
@@ -286,6 +286,10 @@ const Ficha = (() => {
     papel.querySelectorAll(".folha:has(.carts, .bloco)").forEach(x => { for (let k = +x.style.getPropertyValue("--l"); x.offsetHeight > 193 * mm && k > .55; ) x.style.setProperty("--l", (k -= .02).toFixed(3)); });
     // A folha do dia com dieta de vários recintos que passa só um pouco da página encolhe até 10%, para a última linha não ir sozinha para outra folha.
     papel.querySelectorAll(".dia:has(.falt)").forEach(x => { const h = x.offsetHeight; for (let z = 1; x.offsetHeight * z > 193 * mm && h < 212 * mm && z > .9; ) x.style.zoom = z = +(z - .02).toFixed(2); });
+    // As folhas da pasta encolhem até 12% quando isso poupa uma página.
+    papel.querySelectorAll(".fsem:not(.dia)").forEach(x => { const h = x.offsetHeight; if (h > 193 * mm && h < 216 * mm) for (let z = 1; x.offsetHeight * z > 193 * mm && z > .88; ) x.style.zoom = z = +(z - .02).toFixed(2); });
+    // Com espaço sobrando na página, a letra da tabela do bloco cresce até 20%.
+    papel.querySelectorAll(".fsem:not(.dia) .semT").forEach(t => { const x = t.closest(".folha"); if (x.offsetHeight > 193 * mm || x.style.zoom) return; let z = 1.2; for (t.style.zoom = z; x.offsetHeight > 191 * mm && z > 1; ) t.style.zoom = z = +(z - .05).toFixed(2); });
     papel.removeAttribute("style");
     Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
   }
@@ -301,5 +305,5 @@ const Ficha = (() => {
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
     return l.slice().sort((a, b) => g(a) - g(b) || n(a) - n(b) || c(bl(a), bl(b)) || !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { VARIADOS, monta, sequencia, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
+  return { DIAS, VARIADOS, monta, sequencia, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();
