@@ -430,7 +430,7 @@ function fontes(r, n, v, ref) {
 /* ---------- janelas ---------- */
 // O que é aberto a partir de Configurações traz a volta para lá no alto, até a janela ser fechada.
 let deAjustes = false; $("#dlg").addEventListener("close", () => setTimeout(() => { if (!$("#dlg").open) deAjustes = false; })); // algumas telas fecham e abrem outra em seguida
-function janela(tit, busca, corpo) { const d = $("#dlg"); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? el("button", { cls: "btn voltaAj", onclick: () => Ajustes.tela() }, "‹ Configurações") : null, el("h2", {}, tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), busca), corpo); if (!d.open) d.showModal(); return d; }
+function janela(tit, busca, corpo) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? el("button", { cls: "btn voltaAj", onclick: () => Ajustes.tela() }, "‹ Configurações") : null, el("h2", {}, g ? g.nome : tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
 // solto: a escolha não faz parte da dieta aberta.
 function escolher(tit, ops, por, solto) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
