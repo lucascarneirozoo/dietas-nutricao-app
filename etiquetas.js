@@ -3,7 +3,7 @@
 // Em cada uma: a dieta, o recinto, a alimentação e a data do preparo, que é o dia escolhido na tela. Uma etiqueta por vasilha, só do que a cozinha prepara: o que o tratador oferece direto não está na ficha.
 // As do dia são as vasilhas que ficam prontas nele, as mesmas que o Painel conta em "vasilhas preparadas", sem as das dietas que não levam etiqueta: as refeições servidas no dia, menos as que ficaram inteiras prontas na véspera, e as que ficam inteiras prontas para o dia seguinte. Assim a data do preparo é sempre a verdadeira. A vasilha que recebe a ração na véspera e o resto no dia tem uma etiqueta só, a do dia em que fica completa.
 // A ordem é a do trabalho: os blocos e as dietas como na bancada e, no fim, as vasilhas só de ração, na ordem das telas de ração e, em cada uma, por ponto de distribuição.
-// Dietas de vasilha única, como as dos leões, não levam etiqueta: o formulador tira a marca na etapa 1 (campo `semEtiqueta` da dieta; Lucas, 27/12/2026, 18h07). A tela diz quais ficaram de fora.
+// Dietas de vasilha única, como as dos leões, não levam etiqueta: o formulador tira a marca na etapa 1 ou, se for só uma refeição, como a recompensa do elefante, na etapa 3 (campo `semEtiqueta`, da dieta e da refeição; Lucas, 27/12/2026, 18h07 e 18h11). A tela diz quais ficaram de fora.
 // Guardado no aparelho, em "etiquetas": { x, y }, o acerto da impressora, em mm.
 const Etiquetas = (() => {
   // Folha Pimaco A4251, A4 em pé, 65 etiquetas de 38,2 × 21,2 mm. A caixa só traz o tamanho: as margens e o passo são os do padrão de 65 por folha (o mesmo da Avery L7651), centrados na página.
@@ -25,7 +25,7 @@ const Etiquetas = (() => {
   function doDia(l, d, todas = l) {
     const am = (d + 1) % 7, serve = (o, k) => o.itens.filter(i => i.dias.includes(k)), pronta = (o, k) => { const v = serve(o, k); return v.length > 0 && v.every(i => i.ant); };
     const x = Blocos.doDia(l, d, todas), foi = new Set(), ordem = [...x.lista, ...x.resto].map(dono).filter(id => !foi.has(id) && foi.add(id)), de = new Map(l.map(f => [f.id, f]));
-    const etq = (f, o) => f.semEtq ? [] : vasilhas(f, o).map(v => ({ t: Ficha.titulo(f).t, vet: !!f.vet, ...v, o: alimentacao(o) }));
+    const etq = (f, o) => f.semEtq === 1 || f.semEtq?.includes(o.nome) ? [] : vasilhas(f, o).map(v => ({ t: Ficha.titulo(f).t, vet: !!f.vet, ...v, o: alimentacao(o) }));
     const daRacao = new Map(x.racoes.flatMap(y => y.dietas.map(id => [id, y]))), soRacao = (f, o) => { const y = daRacao.get(f.id); return !!y && serve(o, am).every(i => y.cols.includes(i.nome)); };
     const r = ordem.flatMap(id => { const f = de.get(id); return f.refeicoes.flatMap(o => [...(serve(o, d).length && !pronta(o, d) ? etq(f, o) : []), ...(pronta(o, am) && !soRacao(f, o) ? etq(f, o) : [])]); });
     x.racoes.forEach(y => {
@@ -63,7 +63,7 @@ const Etiquetas = (() => {
   function tela() {
     const d = $("#dlg"), y = d.scrollTop, aberto = !!$(".etqI[open]"), fichas = fonte.fichas(), data = dm(dia), hj = new Date(), am = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() + 1), de = quais ? pos : 1, a = acerto();
     const por = escolhidas().map(b => ({ b, l: doDia(fichas.filter(f => f.bancada === b && f.refeicoes.length), nDia(dia), fichas) })).filter(x => x.l.length);
-    const fora = [...new Set(fichas.filter(f => f.semEtq && f.refeicoes.length && escolhidas().includes(f.bancada)).map(f => Ficha.titulo(f).t))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true })), abreFora = !!$(".etqS[open]");
+    const fora = [...new Set(fichas.filter(f => f.semEtq && f.refeicoes.length && escolhidas().includes(f.bancada)).flatMap(f => { const r = f.semEtq === 1 ? [] : f.refeicoes.filter(o => f.semEtq.includes(o.nome)).map(o => alimentacao(o)); return f.semEtq === 1 ? [Ficha.titulo(f).t] : r.length ? [`${Ficha.titulo(f).t} (só ${r.join(", ")})`] : []; }))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true })), abreFora = !!$(".etqS[open]");
     const nf1 = x => Math.ceil((x.l.length + de - 1) / POR), n = por.reduce((s, x) => s + x.l.length, 0), nF = por.reduce((s, x) => s + nf1(x), 0), fim = por.length === 1 ? (por[0].l.length + de - 1) % POR : 0;
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t), noDia = (t, x) => escolha(`${t}, ${dm(x)}`, diaTxt(x) === diaTxt(dia), () => { dia = x; });
     const mm = (t, k) => el("label", {}, t, el("input", { cls: "sel", inputmode: "decimal", "data-f": "etq" + k, value: nf(a[k], 1), onchange: e => { guarda.por("etiquetas", { ...a, [k]: Math.max(-10, Math.min(10, lerNum(e.target.value))) }); tela(); } }), "mm");
@@ -80,7 +80,7 @@ const Etiquetas = (() => {
         el("p", { cls: "lida" }, "Folha Pimaco A4251. Na impressora: papel A4, escala 100%."),
         el("p", { cls: "lida" }, fonte.situacao())),
       quais ? el("div", { cls: "etqG" }, el("p", {}, "Folha já começada? Toque na primeira etiqueta livre."), el("div", { role: "group", "aria-label": "Primeira etiqueta livre" }, Array.from({ length: POR }, (_, k) => el("button", { cls: k < de - 1 ? "foi" : k < de - 1 + n ? "vai" : "", "aria-label": `Etiqueta ${k + 1}`, "aria-pressed": String(k === de - 1), onclick: () => { pos = k + 1; tela(); } })))) : null),
-      fora.length ? el("details", { cls: "etqA etqS", open: abreFora }, el("summary", {}, `Sem etiqueta: ${conta(fora.length, "dieta", "dietas")}`), el("p", {}, fora.join(", ") + "."), el("p", { cls: "lida" }, "Para mudar, abra a dieta, etapa 1, Imprimir etiquetas das vasilhas.")) : "",
+      fora.length ? el("details", { cls: "etqA etqS", open: abreFora }, el("summary", {}, `Sem etiqueta: ${conta(fora.length, "dieta", "dietas")}`), el("p", {}, fora.join(", ") + "."), el("p", { cls: "lida" }, "Para mudar, abra a dieta: etapa 1, para a dieta inteira, ou etapa 3, para uma refeição.")) : "",
       el("details", { cls: "etqA etqI", open: aberto }, el("summary", {}, "Acertar a impressora"), el("p", {}, "Imprima o teste em papel comum e ponha contra a luz, sobre uma folha de etiquetas. Se as linhas não baterem, mova a impressão. Para a esquerda ou para cima, use o sinal de menos."),
         el("div", { cls: "linha" }, el("button", { cls: "btn", "data-f": "etqTeste", onclick: teste }, "Imprimir teste"), mm("Para a direita", "x"), mm("Para baixo", "y"))));
     if (!d.open) d.showModal(); d.scrollTop = y;
