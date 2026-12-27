@@ -44,7 +44,7 @@ const Impressao = (() => {
   }
 
   /* ---------- folhas ---------- */
-  const cabecalho = (t, b, c) => el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, t), el("b", {}, "Bancada " + b), c ? el("strong", {}, c) : null), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })));
+  const cabecalho = (t, b, c) => el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, t), el("b", {}, "Bancada " + b), c ? el("strong", c.length > 32 ? { cls: "lg" } : {}, c) : null), el("small", {}, "Impressa em " + new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })));
   const nomeia = f => { const { t } = Ficha.titulo(f); return [el("b", {}, t), f.vet ? el("em", { cls: "vt" }, "Veterinária") : null]; };
   // "1ª, 2ª (07:00), 3ª (14:30)": a hora aparece uma vez para as refeições seguidas da mesma hora.
   const comHora = l => l.map((o, k) => Ficha.curto(o) + (o.prep && o.prep !== l[k + 1]?.prep ? ` (${o.prep})` : "")).join(", ");
@@ -81,9 +81,8 @@ const Impressao = (() => {
   // O cabeçalho se repete no alto de cada página, para nenhuma ficar na pasta sem o nome da bancada e do bloco.
   const paginada = (cls, cab, ...f) => el("section", { cls }, el("table", { cls: "pag" }, el("thead", {}, el("tr", {}, el("td", {}, cab))), el("tbody", {}, el("tr", {}, el("td", {}, f)))));
   function folhaBloco(b, x) {
-    const varia = x.linhas.some(Blocos.muda);
     return paginada("folha fsem", cabecalho("O que separar", b, x.nome),
-      el("p", { cls: "ler" }, varia ? [el("b", {}, "Separe o que está em Todos os dias e na coluna de hoje. ")] : null, "É o total de todas as dietas do bloco.", x.vesp ? [" Já soma o que tem ", el("i", { cls: "fv" }, "V"), " na ficha e é preparado hoje para amanhã."] : ""),
+      el("p", { cls: "ler" }, el("b", {}, "Leia a coluna de hoje. "), "É o total de todas as dietas do bloco.", x.vesp ? [" Já soma o que tem ", el("i", { cls: "fv" }, "V"), " na ficha e é preparado hoje para amanhã."] : ""),
       Blocos.tabelaSemana(x.linhas),
       el("p", { cls: "nota" }, el("b", {}, `${conta(x.fichas.length, "dieta", "dietas")}, nesta ordem: `), x.fichas.map(naLista).join(" · ") + "."),
       el("p", { cls: "nota" }, "Peso sem casca nem perda da limpeza.", daBancada(b).some(f => f.vet) ? " A Veterinária não entra." : "", " As rações estão na folha das rações, no fim da pasta. Vale até ser trocada por uma nova."));
@@ -92,7 +91,7 @@ const Impressao = (() => {
     const so = racoes.some(f => f.linhas.some(x => x.ds.length < 7)), total = f => f.tot.length > 1 ? f.tot.map(([q, ds]) => `${q} (${Blocos.osDias(ds)})`).join(" · ") : f.tot[0][0] + (f.tot[0][1].length < 7 ? ` (${Blocos.osDias(f.tot[0][1])})` : "");
     return paginada("folha dia fsem", cabecalho("Para o dia seguinte", b, t),
       el("p", { cls: "ler" }, el("b", {}, "Pesar hoje o que será servido amanhã. "), "As vasilhas ficam separadas por ponto de distribuição.", so ? [" Onde houver ", el("em", { cls: "dds" }, "Pesar só"), ", o dia marcado é o dia de pesar. Sem isso, é todos os dias."] : null),
-      el("div", { cls: "bls" }, gel.map(f => el("section", { cls: f.linhas.some(Blocos.muda) ? "toda" : "" }, el("h3", {}, f.nome, el("small", {}, "geladeira")), Blocos.tabelaSemana(f.linhas))), racoes.map(f => el("section", { cls: f.linhas.length > 9 ? "longo" : "" }, Blocos.tabelaRacao(f, f.linhas, [el("b", {}, f.nome), el("small", {}, total(f))])))),
+      el("div", { cls: "bls" }, gel.map(f => el("section", { cls: f.linhas.some(Blocos.muda) ? "toda" : "" }, el("h3", {}, f.nome, el("small", {}, "geladeira")), Blocos.tabelaSemana(f.linhas, true))), racoes.map(f => el("section", { cls: f.linhas.length > 9 ? "longo" : "" }, Blocos.tabelaRacao(f, f.linhas, [el("b", {}, f.nome), el("small", {}, total(f))])))),
       el("p", { cls: "nota" }, gel.length ? `Geladeira: ${gel.length > 1 ? "uma caixa para cada tabela" : "tudo em uma caixa"}, para porcionar só no dia. ` : "", daBancada(b).some(f => f.vet) ? "As rações da Veterinária estão nas fichas dela. " : "", "Vale até ser trocada por uma nova."));
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),

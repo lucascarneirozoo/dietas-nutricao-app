@@ -150,14 +150,15 @@ const Blocos = (() => {
     });
     return { blocos, gel, racoes, noDia };
   }
-  // Uma linha para cada item. O que é igual todos os dias fica só na coluna "Todos os dias", e o que muda, nas colunas dos dias. Se nada muda, elas não aparecem.
+  // Uma linha para cada item e uma coluna para cada dia, com o valor repetido também no que é igual a semana toda (Lucas, 26/12/2026, 22h33), como na ficha. O que muda tem um fundo leve.
+  // junta: uma coluna só quando nada muda, para a tabela estreita da geladeira.
   const muda = x => x.qs.some(q => q !== x.qs[0]);
-  function tabelaSemana(l) {
-    const varia = l.some(muda), parte = q => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(q) || []; return g ? [n.replace(/unidades?$/, "un"), el("span", { cls: "eq" }, g)] : q; };
-    const cels = x => !varia ? el("td", { cls: "td1" }, parte(x.qs[0])) : !muda(x) ? [el("td", { cls: "td1" }, parte(x.qs[0])), el("td", { colspan: 7 })] : [el("td", {}), ...x.qs.map(q => el("td", { cls: q ? "tdv" : "tdv nada" }, q ? parte(q) : "–"))];
-    // As partes da mistura: em uma linha só, como na ficha; por dia, se elas mudam.
-    const partes = x => !x.partes.length ? null : x.partes.some(muda) ? x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), cels(p))) : el("tr", { cls: "blParte" }, el("td", { colspan: varia ? 9 : 2 }, x.partes.map(p => `${p.nome} ${p.qs[0]}`.replace(/ /g, "\u00a0")).join(" · ")));
-    return el("table", { cls: "semT" + (varia ? "" : " fixa") }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Todos os dias"), varia ? Ficha.DIAS.map(d => el("th", {}, d)) : null)),
+  function tabelaSemana(l, junta) {
+    const dias = !junta || l.some(muda), parte = q => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(q) || []; return g ? [n.replace(/unidades?$/, "un"), el("span", { cls: "eq" }, g)] : q; };
+    const cels = x => !dias ? el("td", { cls: "td1" }, parte(x.qs[0])) : x.qs.map(q => el("td", { cls: q ? "tdv" : "tdv nada" }, q ? parte(q) : "–"));
+  // As partes da mistura: em uma linha só, como na ficha; por dia, se elas mudam.
+    const partes = x => !x.partes.length ? null : x.partes.some(muda) ? x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), cels(p))) : el("tr", { cls: "blParte" }, el("td", { colspan: dias ? 8 : 2 }, x.partes.map(p => `${p.nome} ${p.qs[0]}`.replace(/ /g, "\u00a0")).join(" · ")));
+    return el("table", { cls: "semT" + (dias ? "" : " fixa") }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), dias ? Ficha.DIAS.map(d => el("th", {}, d)) : el("th", {}, "Todos os dias"))),
       l.map((x, n) => el("tbody", { cls: (muda(x) ? "varia" : "") + (l[n - 1]?.nome === x.nome ? " mesmo" : "") }, el("tr", {}, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), cels(x)), partes(x))));
   }
   // Quantas linhas a tabela ocupa, com as partes das misturas, que são mais baixas.
