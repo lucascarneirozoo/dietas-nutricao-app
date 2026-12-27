@@ -568,7 +568,7 @@ function mostraNuvem() {
   const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
-  b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); if (!DB) desenha();
+  b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); if (!DB) desenha();
 }
 $("#bNuvem").onclick = () => Nuvem.sumico() ? Copia.telaSumico() : Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
 const trocaNaLista = (id, f) => guarda.por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));

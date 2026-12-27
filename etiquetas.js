@@ -1,0 +1,90 @@
+"use strict";
+// Etiquetas das vasilhas, no Painel, aba Bancadas, para quem imprime (o Líder), no lugar das preenchidas a mão (Lucas, 27/12/2026).
+// Em cada uma: a dieta, o recinto, a alimentação e a data do preparo, que é o dia escolhido na tela. Uma etiqueta por vasilha, só do que a cozinha prepara: o que o tratador oferece direto não está na ficha.
+// As do dia são as vasilhas que ficam prontas nele, as mesmas que o Painel conta em "vasilhas preparadas": as refeições servidas no dia, menos as que ficaram inteiras prontas na véspera, e as que ficam inteiras prontas para o dia seguinte. Assim a data do preparo é sempre a verdadeira. A vasilha que recebe a ração na véspera e o resto no dia tem uma etiqueta só, a do dia em que fica completa.
+// A ordem é a do trabalho: os blocos e as dietas como na bancada e, no fim, as vasilhas só de ração, na ordem das telas de ração e, em cada uma, por ponto de distribuição.
+// Guardado no aparelho, em "etiquetas": { x, y }, o acerto da impressora, em mm.
+const Etiquetas = (() => {
+  // Folha Pimaco A4251, A4 em pé, 65 etiquetas de 38,2 × 21,2 mm. A caixa só traz o tamanho: as margens e o passo são os do padrão de 65 por folha (o mesmo da Avery L7651), centrados na página.
+  const F = { cols: 5, lins: 13, l: 38.2, a: 21.2, x: 4.62, y: 10.7, px: 40.64, py: 21.2 }, POR = F.cols * F.lins;
+  let fonte = null, dia = null, quais = null, pos = 1; // dia: o de preparo; quais: a bancada, ou nada, para todas; pos: a primeira etiqueta livre da folha
+  const liga = f => { fonte = f; };
+  const conta = (n, um, varios) => `${nf(n)} ${n === 1 ? um : varios}`, dm = d => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), dono = f => f.dieta || f.id;
+
+  /* ---------- quais etiquetas ---------- */
+  // Quando a bandeja sai com o nome do animal, ele vem antes do recinto.
+  const recinto = r => !r || /recinto/i.test(r) ? r || "" : `Recinto ${r}`, onde = x => x.onde != null ? { a: x.r, r: recinto(x.onde) } : { r: recinto(x.r) };
+  // As vasilhas de uma refeição, na ordem em que a bancada as monta: por número de animais, ponto de distribuição e recinto.
+  function vasilhas(f, o) {
+    if (!f.recintos) return Array.from({ length: o.vasilhas }, () => ({ r: recinto(f.recinto), s: Ficha.setorDe(f, {}) }));
+    return Ficha.grupos(f).flatMap(g => Ficha.porSetor({ ...f, recintos: g.recs }).flatMap(({ s, recs }) => recs.flatMap(x => Array.from({ length: Ficha.vasNo(o, x.n) }, () => ({ ...onde(x), s })))));
+  }
+  const alimentacao = o => o.nome.replace(/refeição$/i, "alimentação");
+  // l: as fichas de uma bancada; todas: as de todas elas; d: o dia da semana do preparo. [{ t: dieta, vet, a: nome do animal, r: recinto, s: ponto de distribuição, o: alimentação }].
+  function doDia(l, d, todas = l) {
+    const am = (d + 1) % 7, serve = (o, k) => o.itens.filter(i => i.dias.includes(k)), pronta = (o, k) => { const v = serve(o, k); return v.length > 0 && v.every(i => i.ant); };
+    const x = Blocos.doDia(l, d, todas), foi = new Set(), ordem = [...x.lista, ...x.resto].map(dono).filter(id => !foi.has(id) && foi.add(id)), de = new Map(l.map(f => [f.id, f]));
+    const etq = (f, o) => vasilhas(f, o).map(v => ({ t: Ficha.titulo(f).t, vet: !!f.vet, ...v, o: alimentacao(o) }));
+    const daRacao = new Map(x.racoes.flatMap(y => y.dietas.map(id => [id, y]))), soRacao = (f, o) => { const y = daRacao.get(f.id); return !!y && serve(o, am).every(i => y.cols.includes(i.nome)); };
+    const r = ordem.flatMap(id => { const f = de.get(id); return f.refeicoes.flatMap(o => [...(serve(o, d).length && !pronta(o, d) ? etq(f, o) : []), ...(pronta(o, am) && !soRacao(f, o) ? etq(f, o) : [])]); });
+    x.racoes.forEach(y => {
+      const v = Ficha.ordena(l, d).filter(f => y.dietas.includes(f.id)).flatMap(f => f.refeicoes.flatMap(o => pronta(o, am) && soRacao(f, o) ? etq(f, o) : []));
+      r.push(...v.map((e, n) => ({ e, n })).sort((a, b) => limpa(a.e.s).localeCompare(limpa(b.e.s), "pt", { numeric: true }) || a.n - b.n).map(z => z.e));
+    });
+    return r;
+  }
+
+  /* ---------- papel ---------- */
+  const acerto = () => ({ x: 0, y: 0, ...guarda.ler("etiquetas", {}) });
+  const lugar = k => { const a = acerto(); return `left:${(F.x + a.x + k % F.cols * F.px).toFixed(2)}mm;top:${(F.y + a.y + Math.floor(k / F.cols) * F.py).toFixed(2)}mm;width:${F.l}mm;height:${F.a}mm`; };
+  const lugares = e => { const vet = e.vet && /^recinto vet/i.test(e.r) ? "" : e.r, t = [e.vet && "Veterinária", vet].filter(Boolean).join(" · "); return e.a || t ? el("span", {}, e.a ? el("b", {}, e.a) : null, e.a && t ? " · " : "", t) : null; };
+  const uma = (e, data) => k => el("div", { cls: "etqV", style: lugar(k) }, el("div", {}, el("b", {}, e.t), lugares(e), el("strong", {}, e.o), el("span", { cls: "dt" }, "Preparo: ", el("b", {}, data))));
+  // l: funções que montam a etiqueta no lugar k; de: a primeira posição livre, a partir de 1.
+  function folhas(l, de = 1) {
+    const r = []; l.forEach((f, n) => { const k = n + de - 1; if (!r.length || k % POR === 0) r.push(el("section", { cls: "etqF" })); r[r.length - 1].append(f(k % POR)); });
+    return r;
+  }
+  // O nome comprido diminui até tudo caber na etiqueta.
+  function cabe(fs) {
+    const m = el("div", { style: "position:absolute;left:-400mm;top:0;width:210mm" }, fs); document.body.append(m);
+    m.querySelectorAll(".etqV>div").forEach(x => { for (let z = 1; (x.scrollHeight > x.clientHeight || x.scrollWidth > x.clientWidth) && z > .5; ) x.style.setProperty("--z", (z -= .04).toFixed(2)); });
+    m.remove(); return fs;
+  }
+  // A folha de etiquetas é em pé e sem margem, ao contrário das outras: a regra vale só enquanto ela é impressa.
+  function imprime(fs) {
+    const pg = el("style", {}, "@page{size:A4 portrait;margin:0}"); document.head.append(pg);
+    addEventListener("afterprint", () => { pg.remove(); $("#papel")?.remove(); }, { once: true }); Ficha.imprime(cabe(fs));
+  }
+  const teste = () => imprime(folhas(Array.from({ length: POR }, (_, n) => k => el("div", { cls: "etqV tst", style: lugar(k) }, el("div", {}, el("b", {}, String(n + 1)))))));
+
+  /* ---------- tela ---------- */
+  const escolhidas = () => quais ? [quais] : fonte.bancadas();
+  function tela() {
+    const d = $("#dlg"), y = d.scrollTop, aberto = !!$(".etqA[open]"), fichas = fonte.fichas(), data = dm(dia), hj = new Date(), am = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() + 1), de = quais ? pos : 1, a = acerto();
+    const por = escolhidas().map(b => ({ b, l: doDia(fichas.filter(f => f.bancada === b && f.refeicoes.length), nDia(dia), fichas) })).filter(x => x.l.length);
+    const nf1 = x => Math.ceil((x.l.length + de - 1) / POR), n = por.reduce((s, x) => s + x.l.length, 0), nF = por.reduce((s, x) => s + nf1(x), 0), fim = por.length === 1 ? (por[0].l.length + de - 1) % POR : 0;
+    const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t), noDia = (t, x) => escolha(`${t}, ${dm(x)}`, diaTxt(x) === diaTxt(dia), () => { dia = x; });
+    const mm = (t, k) => el("label", {}, t, el("input", { cls: "sel", inputmode: "decimal", "data-f": "etq" + k, value: nf(a[k], 1), onchange: e => { guarda.por("etiquetas", { ...a, [k]: Math.max(-10, Math.min(10, lerNum(e.target.value))) }); tela(); } }), "mm");
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir etiquetas"), el("button", { cls: "btn", onclick: volta }, "Voltar")),
+      el("h3", {}, "Dia do preparo"),
+      el("div", { cls: "linha" }, noDia("Hoje", hj), noDia("Amanhã", am), el("label", { cls: "etqD" }, "Outro dia", el("input", { type: "date", cls: "sel", "data-f": "etqDia", value: dia.toLocaleDateString("sv"), onchange: e => { const [A, M, D] = e.target.value.split("-").map(Number); if (A > 2000 && D) dia = new Date(A, M - 1, D); tela(); } }))),
+      el("h3", {}, "Bancada"),
+      el("div", { cls: "linha" }, escolha("Todas", !quais, () => { quais = null; pos = 1; }), fonte.bancadas().map(b => escolha(b, quais === b, () => { if (quais !== b) pos = 1; quais = b; }))),
+      el("div", { cls: "etqT" }, el("div", {},
+        el("p", { cls: "etqN" }, n ? [el("b", {}, conta(n, "etiqueta", "etiquetas")), ` em ${conta(nF, "folha", "folhas")}`] : "Nenhuma etiqueta para este dia"),
+        por.length > 1 ? [el("ul", {}, por.map(x => el("li", {}, `${x.b}: ${conta(x.l.length, "etiqueta", "etiquetas")}, ${conta(nf1(x), "folha", "folhas")}`))), el("p", { cls: "lida" }, "Cada bancada começa em uma folha nova.")] : null,
+        fim ? el("p", { cls: "lida" }, `Na última folha ${POR - fim > 1 ? "sobram" : "sobra"} ${conta(POR - fim, "etiqueta", "etiquetas")}.`) : null,
+        el("button", { cls: "btn pri", disabled: !n, "data-f": "etqVai", onclick: () => imprime(por.flatMap(x => folhas(x.l.map(e => uma(e, data)), de))) }, "Imprimir etiquetas"),
+        el("p", { cls: "lida" }, "Folha Pimaco A4251. Na impressora: papel A4, escala 100%."),
+        el("p", { cls: "lida" }, fonte.situacao())),
+      quais ? el("div", { cls: "etqG" }, el("p", {}, "Folha já começada? Toque na primeira etiqueta livre."), el("div", { role: "group", "aria-label": "Primeira etiqueta livre" }, Array.from({ length: POR }, (_, k) => el("button", { cls: k < de - 1 ? "foi" : k < de - 1 + n ? "vai" : "", "aria-label": `Etiqueta ${k + 1}`, "aria-pressed": String(k === de - 1), onclick: () => { pos = k + 1; tela(); } })))) : null),
+      el("details", { cls: "etqA", open: aberto }, el("summary", {}, "Acertar a impressora"), el("p", {}, "Imprima o teste em papel comum e ponha contra a luz, sobre uma folha de etiquetas. Se as linhas não baterem, mova a impressão. Para a esquerda ou para cima, use o sinal de menos."),
+        el("div", { cls: "linha" }, el("button", { cls: "btn", "data-f": "etqTeste", onclick: teste }, "Imprimir teste"), mm("Para a direita", "x"), mm("Para baixo", "y"))));
+    if (!d.open) d.showModal(); d.scrollTop = y;
+  }
+  const volta = () => { $("#dlg").classList.remove("impr"); fonte.volta(); };
+  // Busca as dietas antes, e a tela se refaz quando elas chegam.
+  function abre() { dia = new Date(); quais = null; pos = 1; tela(); fonte.atualiza(); }
+  const refaz = () => { const d = $("#dlg"); if (d.open && d.classList.contains("impr") && $(".etqT") && document.activeElement?.tagName !== "INPUT") tela(); };
+  return { liga, abre, refaz, doDia, POR };
+})();
