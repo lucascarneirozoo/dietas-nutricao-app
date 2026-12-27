@@ -1,5 +1,5 @@
 "use strict";
-// Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), a instituição (instituicao.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js) e o Banco de alimentos.
+// Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), a instituição (instituicao.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js), a cópia de segurança (copia.js) e o Banco de alimentos.
 // Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], blocos: { bancada: [nomes, na ordem] }, geladeira: { bancada: [ids das dietas com caixa própria] }, data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
@@ -98,15 +98,28 @@ const Ajustes = (() => {
   /* ---------- telas ---------- */
   const corpo = (...f) => el("div", { cls: "corpo" }, ...f), nDietas = n => n === 1 ? "1 dieta" : n + " dietas";
   const usa = (d, s) => Recintos.setores(d).some(x => igual(x, s));
+  // As partes parecidas ficam juntas, em abas no alto da janela: [título, como abre].
+  const GRUPOS = [
+    ["Pontos de distribuição e blocos", [["Pontos de distribuição", () => telaSetores()], ["Blocos de preparo", () => telaBlocos()]]],
+    ["Alimentos e medidas", [["Rações em uso", () => Marcas.tela()], ["Tamanho das presas", () => Medidas.telaPresas()], ["Pesos por unidade", () => Medidas.telaPesos()], ["Medidores de ração", () => Medidas.telaRacao()]]]
+  ];
+  // O grupo da janela tit, com as abas, ou nada se ela não é de um grupo.
+  function grupo(tit) {
+    const g = GRUPOS.find(([, l]) => l.some(([t]) => t === tit)); if (!g) return null;
+    return { nome: g[0], abas: el("nav", { cls: "abas", "aria-label": g[0] }, g[1].map(([t, vai]) => el("button", { "aria-current": t === tit ? "page" : null, onclick: () => { mudando = mudandoB = null; vai(); $("#dlg").scrollTop = 0; $("#dlg .abas [aria-current]")?.focus(); } }, t))) };
+  }
+  const opcao = (t, s, vai) => el("button", { cls: "op", onclick: () => { deAjustes = true; vai(); } }, el("b", {}, t), el("small", {}, s));
   function tela() {
+    deAjustes = false; mudando = mudandoB = null; const abre = k => GRUPOS[k][1][0][1]();
+    janela("Configurações", null, corpo(opcao(GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
+      opcao(GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade e medidores de ração", () => abre(1)),
+      opcao("Animais internados", Internados.resumo(), () => Internados.tela()),
+      opcao("Instituição, pessoas e arquivos", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela())));
+  }
+  // No fim da tela da instituição e das pessoas (acesso.js): o que quase nunca é usado.
+  function arquivos() {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
-    deAjustes = false; mudando = mudandoB = null;
-    const op = (t, s, vai) => el("button", { cls: "op", onclick: () => { deAjustes = true; vai(); } }, el("b", {}, t), el("small", {}, s));
-    janela("Configurações", null, corpo(op("Instituição e pessoas", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela()), op("Pontos de distribuição", `${setores().length} pontos. Onde a cozinha deixa cada dieta`, () => telaSetores()), op("Blocos de preparo", `${resumoBlocos()} Dietas parecidas, feitas em sequência na bancada`, () => telaBlocos()), op("Rações em uso", "A marca que está sendo usada de cada produto do Estoque", () => Marcas.tela()),
-      op("Tamanho das presas", Medidas.resumoPresas(), () => Medidas.telaPresas()), op("Pesos por unidade", "O nome e o peso: feixe, fardo, codorna, medida de suplemento", () => Medidas.telaPesos()), op("Medidores de ração", Medidas.resumoRacao(), () => Medidas.telaRacao()),
-      op("Animais internados", Internados.resumo(), () => Internados.tela()),
-      op("Cópia de segurança", Copia.resumo(), () => Copia.tela()),
-      op("Banco de alimentos", `Trocar o arquivo. Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp));
+    return [el("h3", {}, "Arquivos do sistema"), opcao("Cópia de segurança das dietas", Copia.resumo(), () => Copia.tela()), opcao("Trocar o Banco de alimentos", `Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp];
   }
   const pessoas = () => { deAjustes = true; Acesso.tela(); }; // direto, com a volta para Configurações no alto
   let mudando = null; // o setor com o nome aberto para alterar
@@ -139,7 +152,7 @@ const Ajustes = (() => {
     janela("Pontos de distribuição", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes."), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com ponto de distribuição fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha)));
   }
-  const resumoBlocos = () => { const n = BANCADAS.reduce((s, b) => s + blocos(b).length, 0); return n ? n === 1 ? "1 bloco." : n + " blocos." : ""; };
+  const resumoBlocos = () => { const n = BANCADAS.reduce((s, b) => s + blocos(b).length, 0); return n ? n === 1 ? " (1 bloco)" : ` (${n} blocos)` : ""; };
   let bancadaB = null, mudandoB = null; // a bancada à vista e o bloco com o nome aberto para alterar
   function telaBlocos(recado) {
     const b = bancadaB ||= BANCADAS[0], emUso = salvas().filter(d => !d.fora && (d.bancada || Especies.bancada(d)) === b), dele = s => emUso.filter(d => d.bloco === s), nome = v => v.trim().replace(/\s+/g, " ");
@@ -180,5 +193,5 @@ const Ajustes = (() => {
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), l.length ? [el("label", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, "Legumes na geladeira"), el("small", {}, "Picados no fim do dia e porcionados só no dia")), el("input", { type: "checkbox", style: "width:24px;height:24px;accent-color:var(--verde)", checked: geladeira(b), onchange: e => telaBlocos(gravaGeladeira(b, e.target.checked ? [] : null) ? `Legumes na geladeira: ${e.target.checked ? "ligado" : "desligado"} em ${b}.` : erro) })), geladeira(b) ? asCaixas() : null,
         el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, Blocos.RACOES), el("small", {}, "Sempre o último. Reúne as rações da bancada" + (dele(Blocos.RACOES).length ? ` e ${nDietas(dele(Blocos.RACOES).length)} que só ${dele(Blocos.RACOES).length > 1 ? "têm" : "tem"} ração` : ""))))] : null));
   }
-  return { ARQUIVO, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, pessoas, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, grupo, arquivos, pessoas, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
