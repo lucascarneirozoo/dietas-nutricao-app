@@ -91,6 +91,13 @@ const Ficha = (() => {
      O que o formulador escreveu vale sempre: se a dieta já descreve o mix da categoria ("Mix frutas: ..."), a proporção do Painel não aparece nela. */
   const DESCREVE = { "Frutas variadas": /\bfr?utas?\b/, "Legumes variados": /\blegumes?\b/, "Folhas variadas": /\b(folhas?|verduras?)\b/ };
   const observacoes = f => { const l = f.obs ? f.obs.split("\n") : [], ditas = l.map(limpa).filter(t => /\bmix\b|\bvariad[oa]s\b/.test(t)); return [...l, ...Object.entries(f.mix || {}).filter(([n]) => !ditas.some(t => DESCREVE[n]?.test(t))).map(([n, t]) => `${n}: ${t}`), ...obsRecintos(f)]; };
+  // Só no papel: os gramas de cada alimento da mistura, embaixo dela, no lugar da linha de proporção das observações. Se a dieta descreve a própria mistura, vale o texto dela.
+  // Se a dieta descreve a própria mistura, os gramas só aparecem quando ela cita os mesmos alimentos da proporção em uso, uma vez só. Com outros, vale o texto dela.
+  const itensDe = t => t.replace(/\([^)]*\)/g, "").replace(/\b(dentre |e )?outr[ao]s? \S+ da (estação|época)/gi, "").split(/[,;.]| e /).map(x => limpa(x).replace(/\bcozid[oa]s?\b/g, "").trim()).filter(Boolean).sort().join("|");
+  const noPe = (f, n) => { if (!f.mix?.[n]) return false; const l = (f.obs || "").split("\n").filter(t => /\bmix\b|\bvariad[oa]s\b/.test(limpa(t)) && DESCREVE[n].test(limpa(t))); return !l.length || l.length === 1 && l[0].includes(":") && itensDe(l[0].slice(l[0].indexOf(":") + 1)) === itensDe(Blocos.leTexto(f.mix[n]).map(x => x[0]).join(",")); };
+  const obsPapel = f => observacoes(f).filter(t => !Object.keys(f.mix || {}).some(n => t === `${n}: ${f.mix[n]}`));
+  const mistura = (f, x) => { if (!noPe(f, x.nome) || x.un) return ""; const l = Blocos.leTexto(f.mix[x.nome]), t = l.reduce((s, y) => s + y[1], 0); return l.map(([n, p]) => `${n}\u00a0${pesa(Math.ceil(+(x.g * p / t).toFixed(4))).replace(" ", "\u00a0")}`).join(" · "); };
+  const temMistura = (f, x) => noPe(f, x.nome) && !x.un, medidor = (f, x) => { const m = Medidores.naBancada(f, x, x.g).med; return m ? el("b", { cls: "mdr" }, m.replace(/ /g, "\u00a0")) : null; };
   // Com vários recintos, a medida de suplemento é comparada pelo que se serve: a conta e o passo por trás dela não aparecem na bancada.
   const servido = f => f.recintos ? { ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.map(i => i.med ? { ...i, a: grupos(f).map(g => porcao(i, o, g)), s: 0 } : i) })) } : f;
   const igual = (a, b) => { const s = f => { const { elaborada, liberada, rec, mix, secos, bloco, blocoN, ...x } = servido(f); x.refeicoes = x.refeicoes.map(o => ({ ...o, itens: o.itens.map(({ cx, ...i }) => i) })); return JSON.stringify([x, bloco]); }; return s(a) === s(b); };
@@ -186,9 +193,9 @@ const Ficha = (() => {
      Se algum item muda com o dia, cada porção traz a tabela de segunda a domingo da ficha de um recinto só: duas por folha quando cabem sem diminuir a letra, senão uma. */
   function folhasVarios(f) {
     const { t, s } = titulo(f), { cols, linhas } = semana(f), gs = grupos(f), V = () => el("i", { cls: "fv" }, "V"), nomeRef = o => o.tipo ? el("em", { cls: o.tipo }, curto(o)) : curto(o), regras = vasRegras(cols);
-    const dado = (r, v) => el("div", {}, el("small", {}, r), el("b", {}, v || "–")), obs = observacoes(f).join("\n"), nObs = obs.split("\n").length;
+    const dado = (r, v) => el("div", {}, el("small", {}, r), el("b", {}, v || "–")), obs = obsPapel(f).join("\n"), nObs = obs.split("\n").length;
     const varia = linhas.some(x => x.dias.length < 7), caixas = g => porSetor({ ...f, recintos: g.recs }), umSetor = g => caixas(g).length === 1, noAlto = g => umSetor(g) && (g.t || g.recs.length === 1), embaixo = g => noAlto(g) ? [] : caixas(g), pe = Math.max(6 * (cols.length + 1), 5.2 * (nObs > 4 ? nObs / 2 + 2 : nObs + 1)) + 9;
-    const bloco = g => 14 + 6.3 * linhas.length + 6.3 * embaixo(g).reduce((n, p) => n + Math.ceil((40 + p.recs.map(x => x.r).join(", ").length) / 120), 0), cabemDuas = varia && gs.length > 1 && 31 + 2 * Math.max(...gs.map(bloco)) + pe <= 191;
+    const bloco = g => 14 + 6.3 * linhas.length + 4.6 * linhas.filter(x => temMistura(f, x)).length + 6.3 * embaixo(g).reduce((n, p) => n + Math.ceil((40 + p.recs.map(x => x.r).join(", ").length) / 120), 0), cabemDuas = varia && gs.length > 1 && 31 + 2 * Math.max(...gs.map(bloco)) + pe <= 191;
     const folhas = [], nf = Math.ceil(gs.length / (varia ? cabemDuas ? 2 : 1 : 3)); for (let k = 0, i = 0; k < nf; k++) { const q = Math.ceil((gs.length - i) / (nf - k)); folhas.push(gs.slice(i, i += q)); }
     const nomes = (p, g) => p.recs.map(x => x.r + (g.n ? "" : ` (${x.n})`)).join(", ");
     const caixa = (p, g, sep) => umSetor(g) ? el("p", {}, el("b", {}, soNomes(f) ? "Bandejas" : "Recintos"), ": ", nomes(p, g)) : el("p", {}, el("b", {}, p.s ? comSetor(p.s) : "Sem ponto de distribuição"), ": " + vasTexto(regras, { ...g, recs: p.recs }), sep || el("br"), nomes(p, g));
@@ -197,13 +204,13 @@ const Ficha = (() => {
     const cartao = g => el("div", { cls: "cart" }, el("h2", {}, cab(g), el("small", {}, [umSetor(g) && setorAlto(g), nRecs(g)].filter(Boolean).join(" · "))),
       el("table", {}, el("colgroup", {}, [54, 18, 28].map(w => el("col", { style: `width:${w}%` }))),
         el("tbody", {}, regras.map(x => { const c = x.conta(g); return el("tr", { cls: "vs" }, el("td", { colspan: 2 }, "Vasilhas", regras.length > 1 ? el("small", {}, " " + x.os.map(curto).join(", ")) : ""), el("td", { cls: "n" }, el("b", {}, c.total))); }),
-          linhas.map(y => { const x = serve(y, y, y.refs[0].o, g), [n, u] = partido(x); return el("tr", { cls: x.parcial ? "parcial" : "" },
-            el("td", {}, x.nome, el("small", {}, [x.forma, uma(x, true)].filter(Boolean).join(" · "))), el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", nomeRef(r.o), r.ant ? V() : null])), el("td", { cls: "n" }, el("b", {}, n), " ", x.pr ? el("b", { cls: "cod" }, u) : x.med && !x.nu ? "med." : noPapel(u))); }))),
+          linhas.flatMap(y => { const x = serve(y, y, y.refs[0].o, g), [n, u] = partido(x), mx = mistura(f, x), par = x.parcial ? "parcial" : ""; return [el("tr", { cls: par + (mx ? " cmx" : "") },
+            el("td", {}, x.nome, medidor(f, x), el("small", {}, [x.forma, uma(x, true)].filter(Boolean).join(" · "))), el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", nomeRef(r.o), r.ant ? V() : null])), el("td", { cls: "n" }, el("b", {}, n), " ", x.pr ? el("b", { cls: "cod" }, u) : x.med && !x.nu ? "med." : noPapel(u))), mx ? el("tr", { cls: par + " mx" }, el("td", { colspan: 3 }, mx)) : null].filter(Boolean); }))),
       pes(g));
     const semanal = g => el("div", { cls: "bloco fdieta" }, el("h2", {}, cab(g), el("span", {}, regras.map(x => el("span", {}, "Vasilhas ", regras.length > 1 ? x.os.map(curto).join(", ") + " " : "", el("b", {}, x.conta(g).total))), umSetor(g) ? el("span", {}, setorAlto(g)) : null), el("small", {}, nRecs(g))),
-      tabelaSemana(linhas.map(x => serve(x, x, x.refs[0].o, g)), V), pes(g, " · "));
+      tabelaSemana(f, linhas.map(x => serve(x, x, x.refs[0].o, g)), V), pes(g, " · "));
     // Diminui a letra só quando a folha não daria conta. Medidas em mm, com folga.
-    const alto = l => varia ? 31 + l.reduce((h, g) => h + bloco(g), 0) + pe : 42 + 7.5 * regras.length + 9.6 * linhas.length + Math.max(...l.map(g => embaixo(g).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + 9 + pe;
+    const alto = l => varia ? 31 + l.reduce((h, g) => h + bloco(g), 0) + pe : 42 + 7.5 * regras.length + 9.6 * linhas.length + (l.length > 2 ? 9 : 4.8) * linhas.filter(x => temMistura(f, x)).length + Math.max(...l.map(g => embaixo(g).reduce((h, p) => h + 6.5 + 5 * Math.ceil(nomes(p, g).length / (l.length > 2 ? 34 : 54)), 0))) + 9 + pe;
     return folhas.map((l, k) => el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto(l)).toFixed(3)}` },
       el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), folhas.length > 1 ? dado("Folha", `${k + 1} de ${folhas.length}`) : null, soNomes(f) ? null : dado("Recintos", f.recintos.length), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), f.rec ? dado(f.rec.setor ? "Ponto de distribuição atualizado em" : f.individual ? "Animais atualizados em" : "Recintos atualizados em", data(f.rec.em)) : null, dado("Impressa em", data(new Date().toISOString()))),
@@ -214,9 +221,9 @@ const Ficha = (() => {
       el("p", { cls: "frod" }, f.individual ? "Vale até a dieta ser liberada de novo ou a lista de animais mudar." : "Vale até a dieta ser liberada de novo ou o número de animais mudar.")));
   }
   // De segunda a domingo: a quantidade aparece só nos dias em que o item vai.
-  const tabelaSemana = (linhas, V) => el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
-    el("tbody", {}, linhas.map(x => { const [n, u] = partido(x); return el("tr", { cls: x.parcial ? "parcial" : "" }, el("td", {}, x.nome, x.med || x.pr ? el("small", { cls: x.pr ? "med pz" : "med" }, " " + uma(x)) : null),
-      el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, x.med && !x.nu ? el("small", {}, "med.") : x.pr ? el("b", { cls: "cod" }, u) : noPapel(u)), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? [" ", el("small", {}, uma(x, true))] : null)); })));
+  const tabelaSemana = (f, linhas, V) => el("table", {}, el("thead", {}, el("tr", {}, el("th", { cls: "al" }, "Item"), el("th", { cls: "re" }, "Refeição"), el("th", { cls: "u" }, "Un"), DIAS.map(d => el("th", {}, d)), el("th", { cls: "ap" }, "Apresentação"))),
+    el("tbody", {}, linhas.flatMap(x => { const [n, u] = partido(x), mx = mistura(f, x), par = x.parcial ? "parcial" : ""; return [el("tr", { cls: par + (mx ? " cmx" : "") }, el("td", {}, x.nome, medidor(f, x), x.med || x.pr ? el("small", { cls: x.pr ? "med pz" : "med" }, " " + uma(x)) : null),
+      el("td", { cls: "re" }, x.refs.map((r, k) => [k ? ", " : "", r.o.tipo ? el("em", { cls: r.o.tipo }, curto(r.o)) : curto(r.o), r.ant ? V() : null])), el("td", { cls: "u" }, x.med && !x.nu ? el("small", {}, "med.") : x.pr ? el("b", { cls: "cod" }, u) : noPapel(u)), DIAS.map((_, d) => el("td", { cls: "n" }, x.dias.includes(d) ? n : "")), el("td", { cls: "ap" }, x.forma, x.un && !x.med ? [" ", el("small", {}, uma(x, true))] : null)), mx ? el("tr", { cls: par + " mx" }, el("td", { colspan: 11 }, mx)) : null].filter(Boolean); })));
   const quadroHoras = (cols, V) => el("table", {}, el("thead", {}, el("tr", {}, ["Refeição", "Preparo", "Oferta"].map(x => el("th", {}, x)))),
     el("tbody", {}, cols.map(o => el("tr", {}, el("td", {}, o.tipo ? el("em", { cls: o.tipo }, curto(o)) : el("b", {}, curto(o))), el("td", {}, el("b", {}, o.prep || "–"), o.vesp ? V() : null), el("td", {}, o.oferta || "–")))));
   /* Folha A4 em pé, para a semana toda, no desenho da planilha antiga: ao lado do alimento, em quais refeições ele entra; os horários ficam embaixo.
@@ -239,13 +246,15 @@ const Ficha = (() => {
   }
   function folha(f) {
     if (f.recintos) return folhasVarios(f);
-    const { t, s } = titulo(f), { cols, linhas } = semana(f), V = () => el("i", { cls: "fv" }, "V"), obs = observacoes(f);
+    const { t, s } = titulo(f), { cols, linhas } = semana(f), V = () => el("i", { cls: "fv" }, "V"), obs = obsPapel(f), lObs = obs.reduce((n, t) => n + Math.max(1, Math.ceil(t.length / (obs.length > 4 ? 48 : 105))), 0);
+    // Altura da folha em mm, com folga, para diminuir a letra só quando ela não caberia em uma folha A4.
+    const alto = 43 + linhas.reduce((n, x) => n + (x.refs.filter(r => r.ant).length > 2 ? 11 : 6.35) + (temMistura(f, x) ? 4.8 : 0), 0) + 3 + Math.max(6 * (cols.length + 1), 5.2 * (obs.length > 4 ? lObs / 2 + 2 : lObs + 1)) + 11;
     const dado = (r, v, c = "") => el("div", { cls: c }, el("small", {}, r), el("b", {}, v || "–"));
-    return el("section", { cls: "folha", style: `--l:${linhas.length > 18 ? 18 / linhas.length : 1}` },
+    return el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / alto).toFixed(3)}` },
       el("div", { cls: "fcab" }, Instituicao.cabeca(), el("div", {}, el("small", {}, "Ficha de preparo"), el("b", {}, "Bancada " + (f.bancada || "–"))), f.vet ? el("div", { cls: "fvet" }, "VETERINÁRIA: preparar primeiro") : null),
       el("div", { cls: "fdados" }, el("h1", {}, t, s ? el("small", {}, s) : null), dado("Recinto", f.recinto), dado("Ponto de distribuição", f.setor), dado("Animais", f.animais), dado("Liberada para o preparo em", f.liberada ? data(f.liberada) : "ainda não"), dado("Impressa em", data(new Date().toISOString()))),
       el("div", { cls: "fdieta" + (linhas.some(x => x.nu) ? " nomes" : "") }, vasilhas(cols, f),
-        tabelaSemana(linhas, V)),
+        tabelaSemana(f, linhas, V)),
       el("div", { cls: "fpe" },
         quadroHoras(cols, V),
         el("div", { cls: "fobs" + (obs.length > 4 ? " longa" : "") }, el("b", {}, "Observações"), el("div", { cls: "ob" }, (obs.length ? obs : ["–"]).map(l => el("p", {}, l))))),

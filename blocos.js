@@ -118,5 +118,5 @@ const Blocos = (() => {
   const altura = r => r.reduce((s, x) => s + 1 + .8 * (x.partes?.length || 0), 0);
   // A ficha f com o bloco da ficha de origem.
   const acerta = (f, de) => { if (!f || f.bloco === de.bloco && f.blocoN === de.blocoN) return f; const { bloco, blocoN, ...x } = f; return { ...x, ...(de.bloco && { bloco: de.bloco, ...(de.blocoN != null && { blocoN: de.blocoN }) }) }; };
-  return { RACOES, GELADEIRA, tabelaGeladeira, racoes, trechos, tem, itens, tabela, acerta, doDia, tabelaRacao, totais, inteiro, altura };
+  return { leTexto, RACOES, GELADEIRA, tabelaGeladeira, racoes, trechos, tem, itens, tabela, acerta, doDia, tabelaRacao, totais, inteiro, altura };
 })();

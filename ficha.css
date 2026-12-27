@@ -18,6 +18,10 @@
 .folha .fv{display:inline-block;font-style:normal;font-weight:800;font-size:.75em;line-height:1.2;color:#4A3000;background:#FFE08A;border:.5pt solid #E39A00;border-radius:3px;padding:0 3px;margin-left:2px}
 .fpe{display:grid;grid-template-columns:30% 1fr;gap:10px;margin-top:3mm;align-items:start}.fpe th{background:var(--o);color:#fff;height:5.6mm;font-size:.9em}.fpe td{height:5.6mm;white-space:nowrap}.fpe th:first-child{width:46%}
 .fobs{border:1pt solid var(--o);border-radius:6px;padding:3px 10px;font-size:.95em}.fobs p{margin:0;break-inside:avoid}.fobs p:empty{height:.5em}.fobs.longa .ob{columns:2;column-gap:16px}.fleg{margin:4px 0 0;font-size:.9em;display:flex;align-items:center;gap:5px;line-height:1}.fleg .fv{margin:0}.frod{font-size:8pt;color:#555;margin:4px 0 0}
+/* Medidor ao lado da ração e gramas de cada alimento da mistura */
+.folha .mdr{display:inline-block;margin-left:7px;padding:0 6px;border:1.2pt solid var(--v);border-radius:4px;color:var(--v);font-weight:800;line-height:1.15;white-space:nowrap}
+.cart .mdr{display:table;border-collapse:separate;margin:1px 0 0}
+.folha .cmx td{border-bottom:0}.folha .mx td,.folha .mx td:first-child{height:auto;text-align:left;font-weight:500;font-size:.86em;line-height:1.15;color:#222;padding:0 8px 3px 14px;border-left:0}.cart .mx td:first-child{padding-left:8px}
 /* Folha do dia e lista do que retirar da pasta */
 .dia{font-size:10.5pt}.dia .fcab strong{font-size:13pt}.dia .fcab strong::first-letter{text-transform:uppercase}.dia small{font-size:.86em;color:#444}.dia em.vt{background:#1F5F8B;margin-left:4px}
 .dia h2{font-size:12.5pt;margin:5px 0 3px;color:var(--v)}.dia .tn{display:grid;grid-template-columns:1fr 1fr;gap:3px 6mm;align-items:start}.dia .semh{grid-column:1/-1}.dia h3{font-size:10.5pt;margin:0;background:var(--v);color:#fff;padding:1px 6px}
