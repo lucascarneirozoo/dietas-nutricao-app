@@ -542,8 +542,9 @@ const Painel = (() => {
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
   // Imprimir, na aba Bancadas: as fichas, com as mesmas opções e o mesmo registro das fichas de preparo, e as etiquetas das vasilhas.
+  // semEtq: a dieta não leva etiqueta. É da dieta, e não da ficha: vale ao salvar, sem liberar de novo. A do internado segue a da dieta dele.
   [Impressao, Etiquetas].forEach(x => x.liga({
-    fichas: () => naBancada().map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })),
+    fichas: () => { const fora = new Set(salvas().filter(d => d.semEtiqueta).map(d => d.id)); return naBancada().map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de, ...(fora.has(d ? d.id : f.de) && { semEtq: 1 }) })); },
     bancadas: () => [...new Set([...BANCADAS, ...naBancada().map(x => x.f.bancada)])].filter(Boolean),
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
