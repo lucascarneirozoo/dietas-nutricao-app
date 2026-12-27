@@ -77,21 +77,23 @@ const Blocos = (() => {
     Ficha.ordena(l, d).forEach(f => { if (f.vet) return; m.get("").push(so(f, i => i.cx === 1)); const p = so(f, i => i.cx === 2); if (p.refeicoes.some(o => o.itens.length)) m.set(id(f), [...(m.get(id(f)) || []), p]); });
     return [...m].map(([k, v]) => {
       const linhas = itens(v, d, true), premio = v.every(f => f.refeicoes.every(o => o.tipo || !o.itens.length));
-      return linhas.length && { id: "geladeira" + (k && "|" + k), racao: 1, gel: 1, nome: !k ? m.size > 1 ? "Legumes das demais dietas" : "Legumes" : `${premio ? "Recompensas" : "Legumes"}: ${v[0].nome}`, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: GELADEIRA, linhas, dietas: [], liberada: JSON.stringify(linhas.map(({ partes, ...x }) => x)) };
+      return linhas.length && { id: "geladeira" + (k && "|" + k), racao: 1, gel: 1, nome: !k ? m.size > 1 ? "Legumes das demais dietas" : "Legumes" : `${premio ? "Recompensas" : "Legumes"}: ${v[0].nome}`, comum: "", bancada: l[0].bancada, setor: "", recinto: "", refeicoes: [], bloco: GELADEIRA, linhas, dietas: [], liberada: JSON.stringify(linhas.map(({ partes, k, g, ...x }) => x)) };
     }).filter(Boolean);
   }
   // A tabela de uma caixa.
   const tabelaGeladeira = (f, r = f.linhas) => tabela(null, 0, r);
+  // cab, só no papel: o nome da ração vai no alto da própria tabela e cada ponto é um corpo, para tudo se repetir ou ficar junto quando a folha acaba.
   // A tabela de uma combinação de rações, com uma faixa para cada ponto de distribuição. Quando o formulador escolheu algum medidor, ele vem em destaque, e os gramas são a referência para conferir na balança. r: as linhas, quando a tela divide em colunas.
-  function tabelaRacao(f, r = f.linhas) {
-    const uma = f.cols.length === 1, med = f.linhas.some(x => Object.values(x.q).some(y => y.med)), vas = p => f.linhas.reduce((s, x) => s + (x.p === p ? x.n : 0), 0), chip = t => t ? el("small", { cls: "forma" }, t) : null;
+  function tabelaRacao(f, r = f.linhas, cab) {
+    const uma = f.cols.length === 1, med = f.linhas.some(x => Object.values(x.q).some(y => y.med)), vas = p => f.vas ? f.vas.get(p) : f.linhas.reduce((s, x) => s + (x.p === p ? x.n : 0), 0), chip = t => t ? el("small", { cls: "forma" }, t) : null;
     // A forma de preparo igual na coluna inteira vai só no título dela.
     const formas = Object.fromEntries(f.cols.map(n => { const s = new Set(f.linhas.filter(x => x.q[n]).map(x => x.q[n].forma)); return [n, s.size === 1 ? [...s][0] : ""]; }));
     const cels = x => uma ? (y => [med ? el("td", { cls: y.med ? "med" : "bal" }, y.med || "na balança") : null, el("td", { cls: y.med ? "blPeso" : "hoje" }, y.q)])(x.q[f.cols[0]]) : f.cols.map(n => { const y = x.q[n]; return el("td", { cls: y?.med ? "med" : "hoje" }, y ? [y.med || y.q, y.med ? el("span", { cls: "eq" }, y.q) : null, formas[n] ? null : chip(y.forma)] : ""); });
     const ths = ["Dieta", "Vasilhas", ...(uma ? med ? ["Medida em cada", "Peso"] : ["Em cada"] : f.cols.map(n => [n, chip(formas[n])]))];
-    return el("table", { cls: "blItens blRacao" + (uma ? "" : " varias") }, el("thead", {}, el("tr", {}, ths.map(t => el("th", {}, t)))),
-      el("tbody", {}, r.flatMap((x, n) => [!n || x.faixa ? el("tr", { cls: "blFaixa" }, el("td", { colspan: ths.length }, x.p || "Sem ponto de distribuição", el("span", {}, x.faixa ? `${vas(x.p)} ${vas(x.p) > 1 ? "vasilhas" : "vasilha"}` : "continuação"))) : null,
-        el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", ")].filter(Boolean).join(" · ")), uma ? chip(x.q[f.cols[0]].forma) : null), el("td", {}, String(x.n)), cels(x))])));
+    const linhas = r.map((x, n) => [!n || x.faixa ? el("tr", { cls: "blFaixa" }, el("td", { colspan: ths.length }, x.p || "Sem ponto de distribuição", el("span", {}, x.faixa ? `${vas(x.p)} ${vas(x.p) > 1 ? "vasilhas" : "vasilha"}` : "continuação"))) : null,
+        el("tr", {}, el("td", {}, el("b", {}, x.t), el("small", {}, " " + [x.o, x.r.join(", ")].filter(Boolean).join(" · ")), x.ds?.length < 7 ? el("em", { cls: "dds" }, "Pesar só " + osDias(x.ds)) : null, uma ? chip(x.q[f.cols[0]].forma) : null), el("td", {}, String(x.n)), cels(x))]);
+    const corpos = cab ? linhas.reduce((v, x, n) => { if (!n || r[n].faixa) v.push([]); v[v.length - 1].push(x); return v; }, []) : [linhas];
+    return el("table", { cls: "blItens blRacao" + (uma ? "" : " varias") }, cab && uma ? el("colgroup", {}, (med ? [52, 13, 19, 16] : [62, 16, 22]).map(w => el("col", { style: `width:${w}%` }))) : null, el("thead", {}, cab ? el("tr", { cls: "nomeR" }, el("td", { colspan: ths.length }, cab)) : null, el("tr", {}, ths.map(t => el("th", {}, t)))), corpos.map(c => el("tbody", {}, c)));
   }
   const tem = l => l.some(f => f.bloco && !f.vet);
   /* O que separar para um grupo de fichas no dia d: uma linha para cada alimento e forma de preparo, [{ nome, forma, q, partes: [{ nome, q }], só nas misturas }], com q já escrito. É tudo o que se separa no dia, com o que se adianta para o dia seguinte: em todas as telas de separar, o que é para amanhã não é indicado, só na ficha, na hora de fazer (Lucas, 26/12/2026, 17h19).
@@ -102,10 +104,10 @@ const Blocos = (() => {
     l.forEach(f => (f.recintos ? Ficha.grupos(f) : [null]).forEach(g => f.refeicoes.forEach(o => o.itens.forEach(i => {
       const forma = [i.forma, i.cx && !gel && "já na geladeira"].filter(Boolean).join(", "); if (gel && !i.cx || i.ant && i.rl || !i.dias.includes(i.ant || gel ? (d + 1) % 7 : d)) return;
       const x = g ? Ficha.serve(i, i, o, g) : i, n = !g ? o.vasilhas : g.recs.reduce((s, r) => s + (o.porAnimal ? r.n : o.vasilhas), 0), tam = i.pr ? Ficha.presa(x).c : "", un = i.med || i.pr ? 0 : i.un, k = [i.nome, forma, i.pr ? "presa" : un ? un + "|" + (i.nu || "") : "", tam].join("|");
-      let y = m.get(k); if (!y) m.set(k, y = { nome: i.nome, forma, un, nu: i.nu, tam, pr: i.pr, partes: i.cx && !gel ? [] : partes(i.nome), g: 0, n: 0 }); y.g += x.g * n; y.n += (x.pr?.n || 0) * n; total.set(i.nome, (total.get(i.nome) || 0) + x.g * n);
+      let y = m.get(k); if (!y) m.set(k, y = { k, nome: i.nome, forma, un, nu: i.nu, tam, pr: i.pr, partes: i.cx && !gel ? [] : partes(i.nome), g: 0, n: 0 }); y.g += x.g * n; y.n += (x.pr?.n || 0) * n; total.set(i.nome, (total.get(i.nome) || 0) + x.g * n);
     }))));
     const escreve = y => y.pr ? Ficha.quanto({ g: y.g, pr: { t: y.pr.t, n: y.n, c: y.tam } }) : y.un ? `${Ficha.quanto({ g: +y.g.toFixed(3), un: y.un, nu: y.nu })} (${inteiro(y.g)})` : inteiro(y.g);
-    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(y => ({ nome: y.nome, forma: y.forma, q: escreve(y), partes: y.partes.map(([nome, p]) => ({ nome, q: inteiro(y.g * p) })) }));
+    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(y => ({ k: y.k, g: y.g, nome: y.nome, forma: y.forma, q: escreve(y), partes: y.partes.map(([nome, p]) => ({ nome, q: inteiro(y.g * p) })) }));
   }
   const inteiro = g => Ficha.pesa(g < 1000 ? Math.ceil(+g.toFixed(4)) : g); // no total, a grama inteira basta
   // A mesma tabela na tela e no papel. r: as linhas, quando a tela divide a tabela em colunas.
@@ -114,9 +116,53 @@ const Blocos = (() => {
     return el("table", { cls: "blItens" }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Quantidade"))),
       el("tbody", {}, r.flatMap((x, n) => [el("tr", { cls: r[n - 1]?.nome === x.nome ? "mesmo" : "" }, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), valor(x)), ...x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), valor(p)))])));
   }
+  /* ---------- a semana, para as folhas que ficam na pasta (impressao.js) ----------
+     Pedido do Lucas (26/12/2026, 22h05): no papel, manter os blocos com o resumo dos pesos e, no fim, só as rações, sem folha com data.
+     O dia é sempre o de trabalho: o que se separa nele, com o que se adianta para o seguinte, como na tela. Na ficha da dieta é outro: o dia em que o animal come. Por isso cada folha diz como ler.
+     { blocos: [{ nome, fichas, linhas: [{ nome, forma, qs: a quantidade em cada dia, ou "", partes: [{ nome, qs }] }], vesp: há algo da véspera }], gel: [{ nome, linhas }], racoes: as de deRacao, com ds, os dias de pesar, em cada linha, vas: as vasilhas de cada ponto, e tot: [[o total, os dias]] }.
+     Em blocos, "Porcionar no dia" são as dietas do bloco Rações com algo a fazer no próprio dia. */
+  const DS = [0, 1, 2, 3, 4, 5, 6], PORCIONAR = "Porcionar no dia";
+  const osDias = ds => { const l = ds.map(d => Ficha.DIAS[d]); return l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0]; };
+  function juntaDias(porDia) {
+    const m = new Map(), peso = new Map();
+    porDia.forEach((l, d) => l.forEach(x => {
+      let y = m.get(x.k); if (!y) m.set(x.k, y = { nome: x.nome, forma: x.forma, g: 0, qs: DS.map(() => ""), partes: x.partes.map(p => ({ nome: p.nome, qs: DS.map(() => "") })) });
+      y.qs[d] = x.q; y.g += x.g; x.partes.forEach((p, n) => y.partes[n].qs[d] = p.q); peso.set(x.nome, (peso.get(x.nome) || 0) + x.g);
+    }));
+    return [...m.values()].sort((a, b) => peso.get(b.nome) - peso.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(({ g, ...x }) => x);
+  }
+  function semana(l, todas = l) {
+    if (!tem(l)) return { blocos: [], gel: [], racoes: [] };
+    const dias = DS.map(d => doDia(l, d, todas)), ordem = Ficha.ordena(l).filter(f => !f.vet && f.bloco), noDia = new Set(dias.flatMap(x => x.lista.filter(f => f.bloco === RACOES && !f.vet).map(f => f.id)));
+    const um = (nome, fichas) => { const ids = new Set(fichas.map(f => f.id)), delas = d => dias[d].lista.filter(f => ids.has(f.id)); return { nome, fichas, linhas: juntaDias(DS.map(d => itens(delas(d), d))), vesp: DS.some(d => delas(d).some(f => f.refeicoes.some(o => o.itens.some(i => i.ant && !i.rl)))) }; };
+    const blocos = [...[...new Set(ordem.map(f => f.bloco))].filter(b => b !== RACOES).map(b => um(b, ordem.filter(f => f.bloco === b))), um(PORCIONAR, ordem.filter(f => noDia.has(f.id)))].filter(b => b.linhas.length);
+    const gel = [...new Map(dias.flatMap(x => x.gel.map(g => [g.id, g.nome])))].map(([id, nome]) => ({ nome, linhas: juntaDias(dias.map(x => x.gel.find(g => g.id === id)?.linhas || [])) }));
+    const m = new Map(), de = x => x.p + "|" + x.t + "|" + x.o;
+    dias.forEach((x, d) => x.racoes.forEach(f => {
+      let y = m.get(f.id); if (!y) m.set(f.id, y = { id: f.id, nome: f.nome, cols: [], linhas: new Map(), vas: new Map(), tot: new Map() });
+      f.cols.forEach(n => y.cols.includes(n) || y.cols.push(n)); const v = new Map(), t = f.rs.map(r => inteiro(r.total)).join(" + "); y.tot.set(t, [...(y.tot.get(t) || []), d]);
+      f.linhas.forEach(({ faixa, ...z }) => { const c = JSON.stringify(z), u = y.linhas.get(c); if (u) u.ds.push(d); else y.linhas.set(c, { ...z, ds: [d] }); v.set(z.p, (v.get(z.p) || 0) + z.n); });
+      v.forEach((n, p) => y.vas.set(p, Math.max(n, y.vas.get(p) || 0)));
+    }));
+    const racoes = [...m.values()].map(y => {
+      const v = [...y.linhas.values()], vez = new Map(); v.forEach(x => vez.has(de(x)) || vez.set(de(x), vez.size));
+      const linhas = v.sort((a, b) => a.p.localeCompare(b.p, "pt", { numeric: true }) || vez.get(de(a)) - vez.get(de(b)) || a.ds[0] - b.ds[0]); linhas.forEach((x, n) => { if (x.p !== linhas[n - 1]?.p) x.faixa = 1; }); return { ...y, linhas, tot: [...y.tot] };
+    });
+    return { blocos, gel, racoes, noDia };
+  }
+  // Uma linha para cada item. O que é igual todos os dias fica só na coluna "Todos os dias", e o que muda, nas colunas dos dias. Se nada muda, elas não aparecem.
+  const muda = x => x.qs.some(q => q !== x.qs[0]);
+  function tabelaSemana(l) {
+    const varia = l.some(muda), parte = q => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(q) || []; return g ? [n.replace(/unidades?$/, "un"), el("span", { cls: "eq" }, g)] : q; };
+    const cels = x => !varia ? el("td", { cls: "td1" }, parte(x.qs[0])) : !muda(x) ? [el("td", { cls: "td1" }, parte(x.qs[0])), el("td", { colspan: 7 })] : [el("td", {}), ...x.qs.map(q => el("td", { cls: q ? "tdv" : "tdv nada" }, q ? parte(q) : "–"))];
+    // As partes da mistura: em uma linha só, como na ficha; por dia, se elas mudam.
+    const partes = x => !x.partes.length ? null : x.partes.some(muda) ? x.partes.map(p => el("tr", { cls: "blParte" }, el("td", {}, p.nome), cels(p))) : el("tr", { cls: "blParte" }, el("td", { colspan: varia ? 9 : 2 }, x.partes.map(p => `${p.nome} ${p.qs[0]}`.replace(/ /g, "\u00a0")).join(" · ")));
+    return el("table", { cls: "semT" + (varia ? "" : " fixa") }, el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Todos os dias"), varia ? Ficha.DIAS.map(d => el("th", {}, d)) : null)),
+      l.map((x, n) => el("tbody", { cls: (muda(x) ? "varia" : "") + (l[n - 1]?.nome === x.nome ? " mesmo" : "") }, el("tr", {}, el("td", {}, el("b", {}, x.nome), x.forma ? el("small", { cls: "forma" }, x.forma) : null), cels(x)), partes(x))));
+  }
   // Quantas linhas a tabela ocupa, com as partes das misturas, que são mais baixas.
   const altura = r => r.reduce((s, x) => s + 1 + .8 * (x.partes?.length || 0), 0);
   // A ficha f com o bloco da ficha de origem.
   const acerta = (f, de) => { if (!f || f.bloco === de.bloco && f.blocoN === de.blocoN) return f; const { bloco, blocoN, ...x } = f; return { ...x, ...(de.bloco && { bloco: de.bloco, ...(de.blocoN != null && { blocoN: de.blocoN }) }) }; };
-  return { leTexto, RACOES, GELADEIRA, tabelaGeladeira, racoes, trechos, tem, itens, tabela, acerta, doDia, tabelaRacao, totais, inteiro, altura };
+  return { semana, muda, tabelaSemana, osDias, PORCIONAR, leTexto, RACOES, GELADEIRA, tabelaGeladeira, racoes, trechos, tem, itens, tabela, acerta, doDia, tabelaRacao, totais, inteiro, altura };
 })();
