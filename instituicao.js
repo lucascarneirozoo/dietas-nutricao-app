@@ -73,5 +73,5 @@ const Instituicao = (() => {
     return cx;
   }
   aplica(); addEventListener("storage", aplica); // a página inicial fica aberta enquanto a logo muda em outra aba
-  return { ARQUIVO, cabeca, assina, naTela, convida, quadro, resumo, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, img, cabeca, assina, naTela, convida, quadro, resumo, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

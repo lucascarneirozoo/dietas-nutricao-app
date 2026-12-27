@@ -306,7 +306,7 @@ const Painel = (() => {
   function telaBancadas() {
     const l = porBancada(dados.l, dia), horas = [...new Set(l.flatMap(x => Object.keys(x.hora)))].sort((a, b) => a.localeCompare(b)), maior = Math.max(1, ...l.flatMap(x => [...Object.values(x.hora), x.adianta]));
     const cel = (x, n) => el("div", { cls: "pCel" + (n && n === Math.max(...Object.values(x.hora)) ? " pico" : "") }, n ? [el("i", { style: `width:${n / maior * 100}%` }), el("span", {}, nf(n))] : null);
-    return [semana(), el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Folha do dia, fichas da pasta ou só o que mudou, para uma bancada ou para todas."), el("button", { cls: "btn pri", onclick: Impressao.abre }, "Imprimir fichas")),
+    return [semana(), el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Fichas e etiquetas das vasilhas, para uma bancada ou para todas."), el("button", { cls: "btn pri", onclick: Impressao.abre }, "Imprimir fichas"), el("button", { cls: "btn pri", onclick: Etiquetas.abre }, "Imprimir etiquetas")),
       el("div", { cls: "pNum" }, numero(nf(soma(l, x => x.vas)), "vasilhas preparadas"), numero(kg(soma(l, x => x.g)), "de alimento na cozinha"), numero(nf(dados.usadas.length), "dietas em uso"), numero(nf(soma(dados.usadas, x => x.f.animais)), "animais")),
       el("h3", {}, "O trabalho de cada bancada"),
       el("div", { cls: "pTab", style: `--n:${l.length}` }, el("div"), l.map(x => el("b", {}, x.b)),
@@ -541,12 +541,19 @@ const Painel = (() => {
   }
   const folhaFeira = (p, cs, q, cx, caixa) => folha("Pedido de hortifrúti", `${p.t}: ${p.s}`, tabela([["Item", 105], ["Pedir em kg", 40], ["Pedir em caixas", 55], ["Chegou", 30], ["Observação", 51]], cs.flatMap(c => [sub(c.t, 5), ...c.l.filter(q).map(x => el("tr", {}, el("td", {}, el("b", {}, x.n)), el("td", {}, nf(q(x), 1) + " kg"), el("td", {}, cx(x) ? `${plural(cx(x), "caixa", "caixas")} de ${nf(caixa[x.n], 1)} kg` : ""), el("td", { cls: "c" }, quadrinho()), el("td")))])));
 
-  // Imprimir, na aba Bancadas: as mesmas opções e o mesmo registro das fichas de preparo.
-  Impressao.liga({
-    fichas: () => naBancada().map(({ d, f }) => ({ ...f, id: d ? d.id : "vet" + f.de })),
+  // Imprimir, na aba Bancadas: as fichas, com as mesmas opções e o mesmo registro das fichas de preparo, e as etiquetas das vasilhas.
+  // semEtq, na ficha: 1 se a dieta não leva etiqueta, ou os nomes das refeições que não levam. A marca é da dieta, e não da ficha: vale ao salvar, sem liberar de novo. A do internado segue a da dieta dele.
+  // A ficha tem as refeições de quando foi liberada: se depois mudaram de lugar, a marca é procurada pela refeição correspondente.
+  function semEtiquetas(d) {
+    if (d.semEtiqueta) return 1; if (!d.refeicoes?.some(o => o.semEtiqueta)) return null;
+    const v = (d.ref || d).refeicoes, { par } = Historico.pares(v, d.refeicoes);
+    return comDieta({ ...d, refeicoes: v }, () => v.flatMap((o, k) => par[k] != null && d.refeicoes[par[k]].semEtiqueta ? [Manejo.rot(k) + (o.tipo ? "" : " refeição")] : []));
+  }
+  [Impressao, Etiquetas].forEach(x => x.liga({
+    fichas: () => { const m = new Map(salvas().map(d => [d.id, semEtiquetas(d)]).filter(x => x[1])); return naBancada().map(({ d, f }) => { const s = m.get(d ? d.id : f.de); return { ...f, id: d ? d.id : "vet" + f.de, ...(s && { semEtq: s }) }; }); },
     bancadas: () => [...new Set([...BANCADAS, ...naBancada().map(x => x.f.bancada)])].filter(Boolean),
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
-  });
+  }));
   return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
 })();

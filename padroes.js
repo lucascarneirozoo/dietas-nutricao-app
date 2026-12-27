@@ -31,7 +31,7 @@ const Padroes = (() => {
 
   /* ---------- da dieta para a padrão, e da padrão para a dieta ---------- */
   // O que é do animal, e não da dieta.
-  const DO_ANIMAL = ["bloco", "recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe"];
+  const DO_ANIMAL = ["bloco", "recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe", "semEtiqueta"];
   const semAnimal = d => { semGuardados(d); DO_ANIMAL.forEach(k => delete d[k]); return Object.assign(d, { id: Date.now().toString(36), animais: 1, setor: "", recinto: "", vet: false }); };
   function deDieta(x) {
     const d = arruma(x), n = +d.animais || 1, sps = (d.especie || "").split(/\),\s*/);
@@ -79,7 +79,7 @@ const Padroes = (() => {
     if (dir && !dias) { const { par } = Historico.pares(n.refeicoes, d.refeicoes); n.refeicoes.forEach((o, k) => { if (par[k] != null) poeDiretos(o, d.refeicoes[par[k]]); else if (o.diretos) fica.push(DIR); }); }
     if (dias) {
       const { par } = Historico.pares(b.refeicoes, n.refeicoes);
-      d.refeicoes = n.refeicoes.map((o, z) => { const k = par.indexOf(z), de = k >= 0 && refB[k], r = structuredClone(o); if (de && !dir) poeDiretos(de, r); if (de && vasos(de) !== vasos(b.refeicoes[k])) { r.vasilhas = de.vasilhas; if (de.porAnimal) r.porAnimal = true; else delete r.porAnimal; } else if (r.porAnimal) r.vasilhas = d.recintos ? 1 : +d.animais || 1; return r; });
+      d.refeicoes = n.refeicoes.map((o, z) => { const k = par.indexOf(z), de = k >= 0 && refB[k], r = structuredClone(o); delete r.semEtiqueta; if (de && de.semEtiqueta) r.semEtiqueta = true; if (de && !dir) poeDiretos(de, r); if (de && vasos(de) !== vasos(b.refeicoes[k])) { r.vasilhas = de.vasilhas; if (de.porAnimal) r.porAnimal = true; else delete r.porAnimal; } else if (r.porAnimal) r.vasilhas = d.recintos ? 1 : +d.animais || 1; return r; });
     }
     // Vasilhas: só as que a dieta não mudou.
     if (!dias && mesmoTanto) d.refeicoes.forEach((o, k) => { const y = n.refeicoes[k], z = b.refeicoes[k]; if (vasos(y) === vasos(z)) return; mudou = true; if (vasos(o) !== vasos(z)) { if (vasos(o) !== vasos(y)) fica.push("vasilhas"); return; } if (y.porAnimal) { o.porAnimal = true; o.vasilhas = d.recintos ? 1 : +d.animais || 1; } else { delete o.porAnimal; o.vasilhas = y.vasilhas; } });
