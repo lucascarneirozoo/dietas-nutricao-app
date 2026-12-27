@@ -4,6 +4,7 @@
 // As do dia são as vasilhas que ficam prontas nele, as mesmas que o Painel conta em "vasilhas preparadas", sem as das dietas que não levam etiqueta: as refeições servidas no dia, menos as que ficaram inteiras prontas na véspera, e as que ficam inteiras prontas para o dia seguinte. Assim a data do preparo é sempre a verdadeira. A vasilha que recebe a ração na véspera e o resto no dia tem uma etiqueta só, a do dia em que fica completa.
 // A ordem é a do trabalho: os blocos e as dietas como na bancada e, no fim, as vasilhas só de ração, na ordem das telas de ração e, em cada uma, por ponto de distribuição.
 // Dietas de vasilha única, como as dos leões, não levam etiqueta: o formulador tira a marca na etapa 1 ou, se for só uma refeição, como a recompensa do elefante, na etapa 3 (campo `semEtiqueta`, da dieta e da refeição; Lucas, 27/12/2026, 18h07 e 18h11). A tela diz quais ficaram de fora.
+// No canto de baixo vai a logo da instituição, se houver (Lucas, 27/12/2026, 18h15). Ela só ocupa o que sobra ao lado da alimentação e da data, e não diminui o texto.
 // Guardado no aparelho, em "etiquetas": { x, y }, o acerto da impressora, em mm.
 const Etiquetas = (() => {
   // Folha Pimaco A4251, A4 em pé, 65 etiquetas de 38,2 × 21,2 mm. A caixa só traz o tamanho: as margens e o passo são os do padrão de 65 por folha (o mesmo da Avery L7651), centrados na página.
@@ -39,7 +40,7 @@ const Etiquetas = (() => {
   const acerto = () => ({ x: 0, y: 0, ...guarda.ler("etiquetas", {}) });
   const lugar = k => { const a = acerto(); return `left:${(F.x + a.x + k % F.cols * F.px).toFixed(2)}mm;top:${(F.y + a.y + Math.floor(k / F.cols) * F.py).toFixed(2)}mm;width:${F.l}mm;height:${F.a}mm`; };
   const lugares = e => { const vet = e.vet && /^recinto vet/i.test(e.r) ? "" : e.r, t = [e.vet && "Veterinária", vet].filter(Boolean).join(" · "); return e.a || t ? el("span", {}, e.a ? el("b", {}, e.a) : null, e.a && t ? " · " : "", t) : null; };
-  const uma = (e, data) => k => el("div", { cls: "etqV", style: lugar(k) }, el("div", {}, el("b", {}, e.t), lugares(e), el("strong", {}, e.o), el("span", { cls: "dt" }, "Preparo: ", el("b", {}, data))));
+  const uma = (e, data) => k => el("div", { cls: "etqV", style: lugar(k) }, el("div", {}, el("b", {}, e.t), lugares(e), el("div", { cls: "pe" }, el("div", {}, el("strong", {}, e.o), el("span", { cls: "dt" }, "Preparo: ", el("b", {}, data))), Instituicao.img())));
   // l: funções que montam a etiqueta no lugar k; de: a primeira posição livre, a partir de 1.
   function folhas(l, de = 1) {
     const r = []; l.forEach((f, n) => { const k = n + de - 1; if (!r.length || k % POR === 0) r.push(el("section", { cls: "etqF" })); r[r.length - 1].append(f(k % POR)); });
