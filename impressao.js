@@ -19,7 +19,7 @@ const Impressao = (() => {
      [{ id, bancada, l: muda quando o conteúdo muda, t: nome, folha(): o papel, antes: as fichas que vêm depois dela }] */
   const resumo = x => { let h = 5381; for (const c of JSON.stringify(x)) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
   function fixas(b) {
-    const s = Blocos.semana(daBancada(b), fonte.fichas()), r = s.blocos.map(x => ({ id: "folha:" + x.nome, bancada: b, l: resumo([x.linhas, x.vesp, x.fichas.map(naLista)]), t: x.nome === Blocos.PORCIONAR ? "Folha " + x.nome : "Folha do bloco " + x.nome, folha: () => folhaBloco(b, x), fichas: x.fichas.map(f => f.id) }));
+    const s = Blocos.semana(daBancada(b), fonte.fichas()), r = s.blocos.map(x => ({ id: "folha:" + x.nome, bancada: b, l: resumo([x.linhas, x.vesp]), t: x.nome === Blocos.PORCIONAR ? "Folha " + x.nome : "Folha do bloco " + x.nome, folha: () => folhaBloco(b, x), fichas: x.fichas.map(f => f.id) }));
     if (s.gel.length || s.racoes.length) { const { gel, racoes } = s, t = gel.length ? "Geladeira e rações" : "Rações"; r.push({ id: "folha:" + Blocos.RACOES, bancada: b, l: resumo([gel, racoes.map(({ vas, ...x }) => x)]), t: "Folha " + t, folha: () => folhaRacoes(b, t, s), fichas: daBancada(b).filter(f => !f.vet && f.bloco === Blocos.RACOES && !s.noDia.has(f.id)).map(f => f.id) }); }
     return r;
   }
@@ -76,23 +76,20 @@ const Impressao = (() => {
       el("p", { cls: "nota" }, dd.gel.length ? `Geladeira: ${dd.gel.length > 1 ? "uma caixa para cada tabela" : "tudo em uma caixa"}, para porcionar só no dia. ` : "", "As rações são o último bloco do dia, e as vasilhas ficam separadas por ponto de distribuição. As rações da Veterinária estão nas fichas dela.")) : null;
     return itens?.length || rac ? [folha, itens?.length && el("section", { cls: "folha dia" }, cabecalho("O que separar para cada bloco", b, porExtenso(data)), el("div", { cls: "bls" }, itens), el("p", { cls: "nota" }, "Total de todas as dietas do bloco, sem casca nem perda da limpeza. A Veterinária e as dietas sem bloco não entram. As rações vão em outra folha.")), rac] : folha;
   }
-  // "Seriema (10:30)", na ordem do preparo, para conferir se as fichas do bloco estão atrás da folha dele.
-  const naLista = f => { const h = Ficha.horaDoDia(f); return Ficha.titulo(f).t + (h && h !== "99" ? ` (${h})` : ""); };
   // O cabeçalho se repete no alto de cada página, para nenhuma ficar na pasta sem o nome da bancada e do bloco.
   const paginada = (cls, cab, ...f) => el("section", { cls }, el("table", { cls: "pag" }, el("thead", {}, el("tr", {}, el("td", {}, cab))), el("tbody", {}, el("tr", {}, el("td", {}, f)))));
+  // Só o quanto separar de cada item: sem lista de dietas nem notas (Lucas, 26/12/2026, 22h37).
   function folhaBloco(b, x) {
     return paginada("folha fsem", cabecalho("O que separar", b, x.nome),
       el("p", { cls: "ler" }, el("b", {}, "Leia a coluna de hoje. "), "É o total de todas as dietas do bloco.", x.vesp ? [" Já soma o que tem ", el("i", { cls: "fv" }, "V"), " na ficha e é preparado hoje para amanhã."] : ""),
-      Blocos.tabelaSemana(x.linhas),
-      el("p", { cls: "nota" }, el("b", {}, `${conta(x.fichas.length, "dieta", "dietas")}, nesta ordem: `), x.fichas.map(naLista).join(" · ") + "."),
-      el("p", { cls: "nota" }, "Peso sem casca nem perda da limpeza.", daBancada(b).some(f => f.vet) ? " A Veterinária não entra." : "", " As rações estão na folha das rações, no fim da pasta. Vale até ser trocada por uma nova."));
+      Blocos.tabelaSemana(x.linhas));
   }
   function folhaRacoes(b, t, { gel, racoes }) {
     const so = racoes.some(f => f.linhas.some(x => x.ds.length < 7)), total = f => f.tot.length > 1 ? f.tot.map(([q, ds]) => `${q} (${Blocos.osDias(ds)})`).join(" · ") : f.tot[0][0] + (f.tot[0][1].length < 7 ? ` (${Blocos.osDias(f.tot[0][1])})` : "");
     return paginada("folha dia fsem", cabecalho("Para o dia seguinte", b, t),
       el("p", { cls: "ler" }, el("b", {}, "Pesar hoje o que será servido amanhã. "), "As vasilhas ficam separadas por ponto de distribuição.", so ? [" Onde houver ", el("em", { cls: "dds" }, "Pesar só"), ", o dia marcado é o dia de pesar. Sem isso, é todos os dias."] : null),
       el("div", { cls: "bls" }, gel.map(f => el("section", { cls: f.linhas.some(Blocos.muda) ? "toda" : "" }, el("h3", {}, f.nome, el("small", {}, "geladeira")), Blocos.tabelaSemana(f.linhas, true))), racoes.map(f => el("section", { cls: f.linhas.length > 9 ? "longo" : "" }, Blocos.tabelaRacao(f, f.linhas, [el("b", {}, f.nome), el("small", {}, total(f))])))),
-      el("p", { cls: "nota" }, gel.length ? `Geladeira: ${gel.length > 1 ? "uma caixa para cada tabela" : "tudo em uma caixa"}, para porcionar só no dia. ` : "", daBancada(b).some(f => f.vet) ? "As rações da Veterinária estão nas fichas dela. " : "", "Vale até ser trocada por uma nova."));
+      gel.length ? el("p", { cls: "nota" }, `Geladeira: ${gel.length > 1 ? "uma caixa para cada tabela" : "tudo em uma caixa"}, para porcionar só no dia.`) : null);
   }
   const folhaRetirar = (b, sai) => el("section", { cls: "folha dia" }, cabecalho("Fichas a retirar da pasta", b),
     el("table", { cls: "seq" }, el("colgroup", {}, [18, 120, 80, 63].map(w => el("col", { style: `width:${w}mm` }))), el("thead", {}, el("tr", {}, ["Retirada", "Dieta", "Motivo", "Ficha antiga de"].map(t => el("th", {}, t)))),

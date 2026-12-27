@@ -288,6 +288,8 @@ const Ficha = (() => {
     papel.querySelectorAll(".dia:has(.falt)").forEach(x => { const h = x.offsetHeight; for (let z = 1; x.offsetHeight * z > 193 * mm && h < 212 * mm && z > .9; ) x.style.zoom = z = +(z - .02).toFixed(2); });
     // As folhas da pasta encolhem até 12% quando isso poupa uma página.
     papel.querySelectorAll(".fsem:not(.dia)").forEach(x => { const h = x.offsetHeight; if (h > 193 * mm && h < 216 * mm) for (let z = 1; x.offsetHeight * z > 193 * mm && z > .88; ) x.style.zoom = z = +(z - .02).toFixed(2); });
+    // Com espaço sobrando na página, a letra da tabela do bloco cresce até 20%.
+    papel.querySelectorAll(".fsem:not(.dia) .semT").forEach(t => { const x = t.closest(".folha"); if (x.offsetHeight > 193 * mm || x.style.zoom) return; let z = 1.2; for (t.style.zoom = z; x.offsetHeight > 191 * mm && z > 1; ) t.style.zoom = z = +(z - .05).toFixed(2); });
     papel.removeAttribute("style");
     Promise.all([...document.querySelectorAll("#papel img")].map(i => i.decode().catch(() => {}))).then(() => print());
   }
