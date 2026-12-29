@@ -2,7 +2,7 @@
 // Painel: o que as dietas em uso representam em um dia. "Em uso" aqui é a dieta que já está na bancada: em uso e liberada. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
 //   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e pesagens previstas (itens × vasilhas), por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
-//   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
+//   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Preços (precos.js): o preço de cada entrega de hortifrúti e capins. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
 // Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em }, feira: { l: [{ desde, dias: [0, 3], antes: 1, uso: 1 }], em } }.
 // agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. feira é o mesmo para o hortifrúti: os dias em que chega, quantos dias antes é o pedido e se o uso começa no dia da entrega (0) ou no seguinte (1). Sem elas, valem os de AGENDA0.
@@ -232,13 +232,13 @@ const Painel = (() => {
   /* ---------- tela ---------- */
   let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
-  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
-  const DO_LIDER = ["bancadas", "entregas", "volumosos", "carnes", "feira"], abas = () => Acesso.atual() === "lider" ? ABAS.filter(x => DO_LIDER.includes(x[0])) : ABAS;
+  const DO_LIDER = ["bancadas", "entregas", "volumosos", "carnes", "feira"], abas = () => ABAS.filter(x => x[0] === "precos" ? Precos.ve() : Acesso.atual() !== "lider" || DO_LIDER.includes(x[0]));
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = abas()[0][0]; Carnes.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra() { aba = abas()[0][0]; Carnes.abre(); Precos.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
@@ -364,7 +364,7 @@ const Painel = (() => {
     const { dias, folga, outros } = ler(), [vol, resto] = separa(), es = entregas(), E = es[entrega], peso = E && pasta().entregas[E.id]?.peso, ds = E?.dias.map(semanaDe), f = E ? l => porDia(l, ds, peso) : l => levar(l, dias, folga), ss = setoresDe(vol, f), rs = setoresDe(resto, f);
     const feixes = [...new Set(vol.flatMap(x => x.itens.map(i => i.nome)))].filter(n => Medidas.pesoPadrao(n) && Medidas.ehFeixe(n)).sort(alfabeto), padrao = [...new Set(feixes.filter(n => !peso?.[n]).map(n => pesoF(Medidas.pesoPadrao(n))))];
     const imprime = () => { Ficha.imprime([E ? folhaEntrega(E, ss, outros ? rs : [], feixes, peso) : folhaVolumosos(ss, outros ? rs : [], dias, folga)]); if (E && !entrega) anota(E.id, { ok: 1 }); };
-    const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); } tela(); };
+    const poePeso = (n, v) => { const g = Math.round(lerNum(v) * 1000), p = { ...peso }; if (g && (g < 3000 || g > 25000)) toast("Confira o peso: um feixe costuma ter de 8 a 10 kg."); else { if (g) p[n] = g; else delete p[n]; anota(E.id, { peso: Object.keys(p).length ? p : null }); Precos.pesou(E.id, p); } tela(); };
     const quadro = (t, l) => el("section", { cls: "pVol", style: `--n:${ds.length}` }, el("h4", { cls: "pH" }, t), E.dias.map(d => el("small", {}, DIAS[semanaDe(d)].slice(0, 3))), el("small", {}, "Total"), l.flatMap(x => [el("span", {}, x.nome, el("small", {}, " " + naDieta(x))), x.qs.map(q => el("i", {}, q ? nf(q) : "")), el("b", {}, conta(x))]));
     return [el("div", { cls: "pAcao" }, linhaAgenda("agenda"), el("button", { cls: "btn", onclick: () => { noPedido = true; Pedido.abre(); tela(); } }, "Pedido de capim")), novaAg ? quadroAgenda() : null,
       escolhe("Entrega", [...es.map(x => dataDe(x.t)[0].toUpperCase() + dataDe(x.t).slice(1)), "Outro período"], entrega, k => { entrega = k; tela(); }),
@@ -456,6 +456,17 @@ const Painel = (() => {
   }
 
   function telaCarnes() { return Carnes.tela({ ...PED, soma, cat, fazEm, folha, tabela, sub, quadrinho, gramas: gr }, [...dados.l, ...dados.trat], escolhe); }
+
+  // Hortifrúti: o que as dietas usam na semana, com os variados divididos, como na compra. Capins: os do pedido (pedido.js), também das dietas que ainda não foram liberadas, e em "Outro item" os demais que vêm em feixe.
+  function telaPrecos() {
+    const capins = [...new Set(olhaSalvas().filter(d => !d.fora).flatMap(d => d.itens.map(i => i.alimento)))].filter(Pedido.daFazenda), e = pasta().entregas;
+    const ultima = q => { let t = mais(new Date(), 0); for (let k = 0; k < 30 && !(q === "feira" ? ehEntrega(t, "feira") : ehEntrega(t) && !e[iso(t)]?.nao); k++) t = mais(t, -1); return iso(t); };
+    return Precos.tela({ dia: dataDe, dm, escolhe, tela, ultimaEntrega: ultima, poeCaixa: (n, v) => poeItem("caixa", n, v),
+      itens: q => q === "feira" ? divideTodas(feira(dados, DIAS.map((_, d) => d))).map(x => ({ n: x.n, c: x.c })) : capins.map(n => ({ n, c: "" })),
+      grupos: q => q === "feira" ? [...CATF, ["", "Outros"]] : [["", ""]], grupoDe: (q, n) => q === "feira" ? catFeira().get(n) || "" : "",
+      outros: q => q === "feira" ? nomesFeira() : Object.keys(ALIM).filter(n => Medidas.ehFeixe(n)).sort(alfabeto),
+      peso: (q, n, id) => q === "feira" ? (pasta().caixa[n] || 0) * 1000 : e[id]?.peso?.[n] || Medidas.pesoPadrao(n) });
+  }
 
   function telaAlimento() {
     const achados = el("div"), todos = grupo([...dados.l, ...dados.trat].flatMap(x => x.itens.map(i => ({ ...i, x }))), i => i.nome).map(([nome, v]) => ({ nome, dia: soma(v, i => i.g * i.dias.length) / 7, dietas: grupo(v, i => i.x.f.nome).map(([n, w]) => ({ n, g: soma(w, i => i.g * i.dias.length) / 7, b: w[0].x.f.bancada, s: [...new Set(w.map(i => i.x.s))].join(", ") })).sort((a, b) => b.g - a.g) })).sort((a, b) => b.dia - a.dia);
