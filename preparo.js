@@ -203,7 +203,11 @@ function verItens(t, volta) {
 /* ---------- tela ---------- */
 function desenha() {
   const n = nDia(dia()), b = P.bancada, m = $("#tela"), tem = todas().length > 0;
-  lista = b ? doDia(b) : [];
+  if (b === MOTORISTA && tem) {
+    lista = []; $("header").classList.remove("ficha"); $("header").classList.add("mot"); $("#quem").replaceChildren(); $("#bMenu").classList.remove("hidden");
+    $("#aviso").textContent = window.EXEMPLO_FICHAS?.aviso || ""; return telaMotorista(m);
+  }
+  $("header").classList.remove("mot"); lista = b ? doDia(b) : [];
   if (!lista.some(f => f.id === P.id)) { const p = parou(); pag = 0; poe({ id: p ? p.id : null, fora: false }); }
   pos = lista.findIndex(f => f.id === P.id); const f = lista[pos], falta = faltam().length, urg = urgentes(), ja = urg.find(x => x.id === P.agora);
   if (P.agora && !ja) poe({ agora: null });
@@ -212,7 +216,7 @@ function desenha() {
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou();
   $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(Ficha.chamada).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.chamada(volta)}` : ""), velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
-  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
+  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length)))), el("button", { onclick: () => troca({ bancada: MOTORISTA }) }, MOTORISTA, el("small", {}, ((q) => q === 1 ? "1 entrega" : q + " entregas")(totalEntregas(entregas(n)))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
   const ant = $("#bAnt"), px = $("#bProx"), nome = x => (x.vet ? "Veterinária: " : "") + chama(x); ant.disabled = !fora && !!f && !pos && !pag; ant.replaceChildren(fora ? "Voltar" : "Anterior");
   if (ja) {
@@ -322,6 +326,33 @@ function indice(fica, exped) {
 }
 $("#bLista").onclick = () => indice();
 
+/* ---------- motorista ----------
+   As entregas do dia: uma marca por dieta, em cada ponto de distribuição, de manhã e de tarde (corte ao meio-dia, pela hora de preparo ou de oferta).
+   Entra o que o animal come no dia, preparado nele ou na véspera. No aparelho, em "entregas": { dia, m: { chave: hora da marca } }. As marcas não vão para a pasta. */
+const MOTORISTA = "Motorista";
+function entregas(d) {
+  const t = Ficha.TURNOS.map(() => new Map());
+  inteiras().forEach(f => {
+    const turnos = new Set(f.refeicoes.filter(o => o.itens.some(i => i.dias.includes(d))).map(o => { const h = o.prep || o.oferta; return !h ? 2 : h < "12:00" ? 0 : 1; }));
+    const pontos = f.recintos ? Ficha.porSetor(f).map(p => ({ s: p.s, onde: p.recs.map(x => x.r).join(", ") })) : [{ s: (f.setor || "").trim(), onde: f.recinto || "" }];
+    turnos.forEach(k => pontos.forEach(p => { const s = p.s || "Sem ponto"; if (!t[k].has(s)) t[k].set(s, []); t[k].get(s).push({ chave: [k, s, f.id].join("|"), nome: Ficha.titulo(f).t, onde: p.onde }); }));
+  });
+  return t.map(m => [...m].sort(([a], [b]) => a.localeCompare(b, "pt", { numeric: true })).map(([s, l]) => ({ s, l: l.sort((a, b) => a.nome.localeCompare(b.nome, "pt")) })));
+}
+const totalEntregas = t => t.flat().reduce((n, p) => n + p.l.length, 0);
+const marcadas = () => { const e = guarda.ler("entregas", {}); return e.dia === diaTxt(new Date()) ? e.m : {}; };
+function telaMotorista(m) {
+  const n = nDia(dia()), t = entregas(n), total = totalEntregas(t), sim = P.amanha ? {} : marcadas(), feitas = t.flat().flatMap(p => p.l).filter(x => sim[x.chave]).length;
+  $("#onde").replaceChildren("Entregas", el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`));
+  $("#conta").textContent = !total || P.amanha ? "" : feitas < total ? `${feitas} de ${total} entregues` : "tudo entregue";
+  if (!total) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma entrega neste dia")));
+  const linha = x => el("button", { cls: "entr", "aria-pressed": String(!!sim[x.chave]), disabled: !!P.amanha, onclick: () => {
+    const e = { ...marcadas() }, y = m.scrollTop; if (e[x.chave]) delete e[x.chave]; else e[x.chave] = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    guarda.por("entregas", { dia: diaTxt(new Date()), m: e }); desenha(); m.scrollTop = y;
+  } }, el("i", {}), el("span", {}, el("b", {}, x.nome), el("small", {}, x.onde)), sim[x.chave] ? el("em", {}, "Entregue ", sim[x.chave]) : null);
+  m.replaceChildren(el("div", { cls: "turnos" }, t.map((l, k) => l.length ? el("section", { cls: k === 2 ? "semh" : "" }, el("h3", {}, ["Manhã", "Tarde", Ficha.TURNOS[2]][k]), l.map(p => [el("h4", {}, p.s), p.l.map(linha)])) : null)));
+}
+
 /* ---------- primeira vez e menu ---------- */
 function inicio() {
   const con = Nuvem.conectado(), es = Nuvem.estado(), c = (t, ...x) => el("div", { cls: "centro" }, el("h1", {}, t), ...x);
@@ -368,7 +399,7 @@ const ponte = {
   }
 };
 Impressao.liga({
-  fichas: inteiras, bancadas, bancada: () => P.bancada, aberta: () => lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)),
+  fichas: inteiras, bancadas, bancada: () => P.bancada === MOTORISTA ? null : P.bancada, aberta: () => lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)),
   situacao: () => { const l = cofre().lida; return l ? "Dietas atualizadas em " + new Date(l).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) + "." : ""; },
   atualiza() { if (!window.EXEMPLO_FICHAS && Nuvem.conectado()) Nuvem.sincronizar(); }
 });
