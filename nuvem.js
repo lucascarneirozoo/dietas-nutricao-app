@@ -6,6 +6,8 @@
 const Nuvem = (() => {
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
   const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
+  // O link de compartilhamento da pasta de dados. Sozinho não abre nada: só entra a conta liberada pelo dono no OneDrive.
+  const LINK_PASTA = "https://1drv.ms/f/c/BA31E598BB7F2C19/Au8QrPGTYtFHnPrLbqg00Mc?e=v5mXMN", SEM_PASTA = [400, 403, 404];
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
@@ -122,9 +124,25 @@ const Nuvem = (() => {
     for (const i of prontas.filter(i => i.name !== dia).slice(COPIAS - 1)) await apaga(i);
     return true;
   }
-  // O dono tem a pasta na própria conta. As outras pessoas abrem pelo link de compartilhamento dela, colado uma vez neste aparelho.
+  // O dono tem a pasta na própria conta. As outras pessoas abrem pelo link de compartilhamento dela, que já vem no app; outro link, colado neste aparelho, vale antes dele.
   const linkPasta = () => guarda.ler("pastaLink", "");
-  const raizDe = async tok => graph(tok, linkPasta() ? `/shares/${idLink(linkPasta())}/driveItem` : `/me/drive/root:/${cam(PASTA)}`);
+  const raizDe = async tok => { const l = linkPasta(), p = await abre(tok, l, PASTA); return { ...p, dono: !l && !p.peloLink }; };
+  // Na primeira vez, o OneDrive pode pedir que o convite seja aceito: o segundo pedido aceita.
+  async function porLink(tok, l) {
+    const u = `/shares/${idLink(l)}/driveItem`;
+    try { return await graph(tok, u); }
+    catch (e) { if (!SEM_PASTA.includes(e.status)) throw e; try { return await graph(tok, u, { headers: { Prefer: "redeemSharingLink" } }); } catch { throw e; } }
+  }
+  async function abre(tok, link, caminho) {
+    try { return await (link ? porLink(tok, link) : graph(tok, `/me/drive/root:/${cam(caminho)}`)); }
+    catch (e) {
+      if (!SEM_PASTA.includes(e.status) || link === LINK_PASTA) throw e;
+      const p = await porLink(tok, LINK_PASTA);
+      // Na conta do dono, a pasta mudou de nome ou de lugar: quem resolve é ele, como antes.
+      if (p.parentReference?.driveId === (await graph(tok, "/me/drive?$select=id").catch(() => null))?.id) throw e;
+      return { ...p, peloLink: true };
+    }
+  }
   function usaLink(l) { guarda.por("pastaLink", l.trim()); return sincronizar(); }
   // Os nomes e os perfis, sem os e-mails, para o Estoque. A pasta dele está na conta do dono.
   async function perfisNoEstoque(tok) {
@@ -142,8 +160,7 @@ const Nuvem = (() => {
   /* Fichas de preparo: só leitura. Traz a ficha liberada de cada dieta em uso e baixa só o que mudou. */
   const idLink = u => "u!" + btoa(unescape(encodeURIComponent(u))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
   async function pastaDietas(tok, link) {
-    if (!link) return graph(tok, `/me/drive/root:/${cam(PASTA + "/" + SUBPASTA)}`);
-    const p = await graph(tok, `/shares/${idLink(link)}/driveItem`); if (p.name === SUBPASTA) return p; // vale o link da pasta Dietas ou o da pasta de dados
+    const p = await abre(tok, link, PASTA + "/" + SUBPASTA); if (p.name === SUBPASTA) return p; // vale o link da pasta Dietas ou o da pasta de dados
     const d = (await filhos(tok, p.parentReference.driveId, p.id)).find(i => i.folder && i.name === SUBPASTA);
     if (!d) { const e = new Error("sem a pasta Dietas"); e.status = 404; throw e; }
     return d;
@@ -185,10 +202,10 @@ const Nuvem = (() => {
       catch { conta = null; return muda("Entre de novo", true); }
       let raiz;
       try { raiz = await raizDe(tok); if (!raiz.folder) { const e = new Error("não é pasta"); e.status = 400; throw e; } }
-      catch (e) { if (e.status === 404 || linkPasta() && [400, 403].includes(e.status)) return muda("Pasta não encontrada nesta conta", true); throw e; }
+      catch (e) { if (SEM_PASTA.includes(e.status)) return muda("Pasta não encontrada nesta conta", true); throw e; }
       const drive = raiz.parentReference.driveId, dentro = await filhos(tok, drive, raiz.id);
 
-      app.acesso.entrou(conta, !linkPasta());
+      app.acesso.entrou(conta, raiz.dono);
       await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === app.acesso.ARQUIVO), app.acesso, app.acesso.ARQUIVO, "Os perfis");
       if (!app.acesso.real()) return muda("Conta sem perfil", true); // não está na lista: não baixa nem envia nada
       if (app.acesso.estoquePend()) try { await perfisNoEstoque(tok); } catch (e) { console.warn("perfis no Estoque", e); app.aviso("Os perfis ainda não chegaram ao Estoque. O app tenta de novo na próxima vez."); }
@@ -262,5 +279,5 @@ const Nuvem = (() => {
     do await espera(); while ((rodando || denovo || conta && !estado.erro && app.lista().some(x => x.pend)) && Date.now() < ate);
     return !!conta && !rodando && !estado.erro && !app.lista().some(x => x.pend);
   }
-  return { iniciar, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, quem: () => conta?.name || conta?.username || "" };
+  return { iniciar, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, email: () => conta?.username || "", quem: () => conta?.name || conta?.username || "" };
 })();
