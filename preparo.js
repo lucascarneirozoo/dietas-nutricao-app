@@ -40,10 +40,16 @@ const LINHAS = ["c1", "c2", "c3", "c4"]; // altura da linha, da folgada à apert
 const quanto = (i, o) => { const [n, u] = Ficha.partido(i); return el("span", { cls: "qt" + (u.length > 11 ? " longa" : "") }, o.vasilhas > 1 ? el("i", {}, o.vasilhas + " ×") : null, el("b", {}, n), el("small", { cls: i.pr ? "cod" : "" }, i.med ? `${u} de ${Ficha.pesa(i.un)}` : u), i.pr ? el("small", { cls: "pz" }, Ficha.uma(i)) : null); };
 const forma = x => x.forma + (x.un && !x.med ? ", " + Ficha.uma(x) : "");
 const vasos = (o, f) => o.vasilhas > 1 ? o.vasilhas : f.animais > 1 ? "1 (grupo)" : "1";
+// Na mesma ordem do papel: recinto, animais e ponto de distribuição. As vasilhas são a primeira linha da tabela.
+function ondeFica(f) {
+  const d = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–")), l = f.recintos; if (!l) return d("Recinto", f.recinto);
+  if (l.length === 1) return [d("Recinto", l[0].onde ?? l[0].r), l[0].onde != null && !f.parte?.t ? d("Nome", l[0].r) : null];
+  return d(Ficha.soNomes(f) ? "Bandejas" : "Recintos", l.length);
+}
 function cabeca(f) {
-  const { t, s } = Ficha.titulo(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
+  const { t, s } = Ficha.cabeca(f), dado = (r, v) => el("span", {}, r + " ", el("b", {}, v || "–"));
   return el("div", { cls: "quem" }, el("h1", {}, t, s ? el("small", {}, s) : null), f.vet ? el("div", { cls: "tv" }, "VETERINÁRIA" + (horaHoje(f) ? ": preparar primeiro" : "")) : null,
-    el("div", { cls: "dados" }, f.individual ? dado("Ponto", Ficha.setores(f).join(", ")) : f.recintos ? dado(f.recintos.length > 1 ? Ficha.soNomes(f) ? "Bandejas" : "Recintos" : Ficha.soNomes(f) ? "Nome" : "Recinto", f.recintos.length > 1 ? f.recintos.length : f.recintos[0].r) : dado("Recinto", f.recinto), f.recintos ? null : dado("Ponto", f.setor), f.parte?.de > 1 ? dado("Ficha", `${f.parte.k + 1} de ${f.parte.de}`) : dado("Animais", f.animais), dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
+    el("div", { cls: "dados" }, ondeFica(f), dado("Animais", f.animais), dado("Ponto", Ficha.setores(f.recintos ? f : { setor: f.setor }).join(", ")), f.parte?.de > 1 ? dado("Ficha", `${f.parte.k + 1} de ${f.parte.de}`) : null, dado("Liberada em", Ficha.data(f.liberada)), novo(f) ? el("span", { cls: "mudaRec" }, `${hojeMesmo(f.rec.em) ? "Mudou hoje" : "Mudou ontem"}: ${f.rec.mudou.join("; ")}`) : null));
 }
 // Um botão por refeição, para dizer que ela não foi achada. O nome da refeição só aparece quando há mais de uma.
 function acha(f, feito) {
@@ -204,7 +210,7 @@ function desenha() {
   $("#onde").replaceChildren(b && tem ? b : "Fichas de preparo", ...(b && tem ? [el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[n]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`)] : []));
   $("#conta").textContent = lista.length ? falta ? `falta${falta > 1 ? "m" : ""} ${falta}` : urg.length ? "" : "tudo pronto" : ""; $("header").classList.toggle("ficha", !!(b && lista.length)); $("#quem").replaceChildren(); $("#bMenu").classList.toggle("hidden", !tem);
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou();
-  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(x => Ficha.titulo(x).t).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.titulo(volta).t}` : ""), velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
+  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(Ficha.chamada).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.chamada(volta)}` : ""), velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
   if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
@@ -299,7 +305,7 @@ function faltou(f, ks, vai, volta) {
   if (!(f.recintos?.length > 1)) { anota(f, ks, FALTA); return vai(); }
   const d = $("#dlg"), sim = new Set(); d.className = "faltou";
   const pronto = q => { anota(f, ks, FALTA, q); vai(); };
-  const mostra = () => d.replaceChildren(el("h2", {}, Ficha.titulo(f).t + ": em quais faltou?"), el("div", { cls: "recs" }, f.recintos.map(x => el("button", { cls: "rec", "aria-pressed": String(sim.has(x.r)), onclick: () => { sim.has(x.r) ? sim.delete(x.r) : sim.add(x.r); mostra(); } }, x.r))),
+  const mostra = () => d.replaceChildren(el("h2", {}, Ficha.chamada(f) + ": em quais faltou?"), el("div", { cls: "recs" }, f.recintos.map(x => el("button", { cls: "rec", "aria-pressed": String(sim.has(x.r)), onclick: () => { sim.has(x.r) ? sim.delete(x.r) : sim.add(x.r); mostra(); } }, x.r))),
     el("div", { cls: "linha" }, el("button", { cls: "btn pri", disabled: !sim.size, onclick: () => pronto(sim.size < f.recintos.length ? f.recintos.map(x => x.r).filter(r => sim.has(r)) : null) }, sim.size ? `Preparar ${sim.size > 1 ? "estes " + sim.size : "este"}` : "Toque nos que faltam"), el("button", { cls: "btn", onclick: () => pronto(null) }, "Faltou em todos"), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, "Cancelar")));
   mostra(); if (!d.open) d.showModal();
 }
@@ -309,8 +315,8 @@ $("#dlg").addEventListener("close", () => { const u = novas && urgentes()[0]; no
 function indice(fica, exped) {
   const d = $("#dlg"), y = $(".itens")?.scrollTop, aberto = exped ?? (fica ? $(".exped")?.open : undefined), falta = faltam().length, p = parou(), u = urgentes(); d.className = "indice";
   d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : u.length ? "" : "tudo pronto")),
-    u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.titulo(u[0]).t) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.titulo(p).t) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
-    el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.titulo(f).t), el("span", {}, "Preparar agora"))), Blocos.tem(lista) ? trechos().map(t => [el("h3", { cls: "blT" }, el("span", {}, t.t, el("small", {}, [t.so && "só para adiantar", nBloco(t)].filter(Boolean).join(", "))), t.bloco ? el("button", { cls: "btn", onclick: () => verItens(t, () => indice(true)) }, "Itens") : null, t.bloco && !t.l.every(pronta) ? el("button", { cls: "btn", onclick: () => fazBloco(t) }, "Fazer bloco") : null), t.l.map(linha)]) : lista.map(linha)));
+    u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.chamada(u[0])) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.chamada(p)) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
+    el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.chamada(f)), el("span", {}, "Preparar agora"))), Blocos.tem(lista) ? trechos().map(t => [el("h3", { cls: "blT" }, el("span", {}, t.t, el("small", {}, [t.so && "só para adiantar", nBloco(t)].filter(Boolean).join(", "))), t.bloco ? el("button", { cls: "btn", onclick: () => verItens(t, () => indice(true)) }, "Itens") : null, t.bloco && !t.l.every(pronta) ? el("button", { cls: "btn", onclick: () => fazBloco(t) }, "Fazer bloco") : null), t.l.map(linha)]) : lista.map(linha)));
   if (!d.open) d.showModal();
   if (fica) $(".itens").scrollTop = y; else if (falta < lista.length) $(".itens .aqui")?.scrollIntoView({ block: "center" });
 }

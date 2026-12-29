@@ -61,9 +61,10 @@ const Nuvem = (() => {
     const t = JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
     let h = 5381; for (let k = 0; k < t.length; k++) h = h * 33 + t.charCodeAt(k) >>> 0; return t.length + "-" + h;
   };
+  // Devolve o que está lá, se for outra versão, ou nada.
   async function outroMudou(tok, drive, i, d) {
-    const r = await baixa(tok, drive, i); let m; try { m = marcaDe(await r.json()); } catch { return true; }
-    return m !== marcaDe(d) && m !== app.enviando(d.id);
+    const r = await baixa(tok, drive, i); let x, m; try { x = await r.json(); m = marcaDe(x); if (!Array.isArray(x.itens)) return null; } catch { return null; } // ilegível: vale a daqui
+    return m !== marcaDe(d) && m !== app.enviando(d.id) ? x : null;
   }
 
   // Um arquivo de cadastro que é lido e escrito: as marcas (Marcas.json) ou as configurações. m cuida do conteúdo; i é o arquivo na pasta, se existe.
@@ -216,9 +217,10 @@ const Nuvem = (() => {
         app.esqueceApagada(id);
       }
       // 2. o que mudou aqui
-      for (const d of app.lista().filter(x => x.pend)) {
+      for (let d of app.lista().filter(x => x.pend)) {
         let i = la[d.id];
-        if (i && i.cTag !== d.od?.tag && await outroMudou(tok, drive, i, d)) { app.separaConflito(d.id); continue; } // mudou nos dois lados: ficam as duas
+        const outra = i && i.cTag !== d.od?.tag && await outroMudou(tok, drive, i, d); // mudou nos dois lados: vale a salva por último
+        if (outra) { const { versao, ...x } = outra; d = app.conflito(d.id, { ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); if (!d) continue; }
         const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
         app.enviando(d.id, marcaDe(d));
         if (i) {

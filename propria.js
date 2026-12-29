@@ -37,7 +37,7 @@ const Propria = (() => {
     const { recintos, individual, plantel, ficha, elaborada, saiuDe, ...d } = semGuardados(arruma(g)), n = +d.animais || 1;
     d.refeicoes.forEach(o => { if (o.porAnimal || n > 1 && +o.vasilhas === n) o.vasilhas = 1; delete o.porAnimal; });
     if (kg && kg !== +g.peso) d.itens.forEach(i => delete i.revisto); // o peso muda, e o arredondamento precisa ser visto de novo
-    return Object.assign(d, { id: Date.now().toString(36), nome: `${g.nome} ${b.a}`, fora: false, animais: 1, peso: kg || g.peso, recinto: x.onde ?? x.r ?? "", setor: x.setor || g.setor || "", obs: [g.obs, x.obs].filter(Boolean).join("\n") });
+    return Nomes.acerta(Object.assign(d, { id: Date.now().toString(36), nome: "", animal: b.a, fora: false, animais: 1, peso: kg || g.peso, recinto: x.onde ?? x.r ?? "", setor: x.setor || g.setor || "", obs: [g.obs, x.obs].filter(Boolean).join("\n") }));
   }
   function abreGrupo(id) { const g = salvas().find(x => x.id === id); if (!g) return; abre(g); animalAberto = true; desenha(); }
   function cria(x, b) {

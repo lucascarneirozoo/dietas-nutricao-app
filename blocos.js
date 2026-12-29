@@ -106,10 +106,15 @@ const Blocos = (() => {
       const x = g ? Ficha.serve(i, i, o, g) : i, n = !g ? o.vasilhas : g.recs.reduce((s, r) => s + (o.porAnimal ? r.n : o.vasilhas), 0), tam = i.pr ? Ficha.presa(x).c : "", un = i.med || i.pr ? 0 : i.un, k = [i.nome, forma, i.pr ? "presa" : un ? un + "|" + (i.nu || "") : "", tam].join("|");
       let y = m.get(k); if (!y) m.set(k, y = { k, nome: i.nome, forma, un, nu: i.nu, tam, pr: i.pr, partes: i.cx && !gel ? [] : partes(i.nome), g: 0, n: 0 }); y.g += x.g * n; y.n += (x.pr?.n || 0) * n; total.set(i.nome, (total.get(i.nome) || 0) + x.g * n);
     }))));
-    const escreve = y => y.pr ? Ficha.quanto({ g: y.g, pr: { t: y.pr.t, n: y.n, c: y.tam } }) : y.un ? `${Ficha.quanto({ g: +y.g.toFixed(3), un: y.un, nu: y.nu })} (${inteiro(y.g)})` : inteiro(y.g);
-    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(y => ({ k: y.k, g: y.g, nome: y.nome, forma: y.forma, q: escreve(y), partes: y.partes.map(([nome, p]) => ({ nome, q: inteiro(y.g * p) })) }));
+    // Unidades: inteiras, menos o que é grande (feixe, fardo) e a única metade.
+    const un = n => n <= 1 ? n : Math.ceil(+n.toFixed(4)), total1 = y => { const n = y.un < 500 ? un(+(y.g / y.un).toFixed(4)) : y.g / y.un; return `${Ficha.quanto({ g: +(n * y.un).toFixed(3), un: y.un, nu: y.nu })} (${inteiro(n * y.un)})`; };
+    // Na mistura, o total é a soma das partes já arredondadas, para a conta fechar na bancada.
+    const escreve = (y, ps) => y.pr ? Ficha.quanto({ g: y.g, pr: { t: y.pr.t, n: un(y.n), c: y.tam } }) : y.un ? total1(y) : ps.length ? Ficha.pesa(ps.reduce((s, p) => s + p.g, 0)) : inteiro(y.g);
+    return [...m.values()].sort((a, b) => total.get(b.nome) - total.get(a.nome) || a.nome.localeCompare(b.nome, "pt") || b.g - a.g).map(y => { const ps = y.partes.map(([nome, p]) => ({ nome, g: redondo(y.g * p) })); return { k: y.k, g: y.g, nome: y.nome, forma: y.forma, q: escreve(y, ps), partes: ps.map(p => ({ nome: p.nome, q: Ficha.pesa(p.g) })) }; });
   }
-  const inteiro = g => Ficha.pesa(g < 1000 ? Math.ceil(+g.toFixed(4)) : g); // no total, a grama inteira basta
+  // O que se separa para o bloco é redondo e sempre para cima (Lucas, 28/12/2026): ninguém precisa separar gramas quebrados. A porção de cada vasilha, na ficha, não muda.
+  const PASSOS = [[50, 1], [200, 5], [1000, 10], [10000, 50], [Infinity, 100]];
+  const redondo = g => { const p = PASSOS.find(x => g < x[0])[1]; return Math.ceil(+(g / p).toFixed(4)) * p; }, inteiro = g => Ficha.pesa(redondo(g));
   // A mesma tabela na tela e no papel. r: as linhas, quando a tela divide a tabela em colunas.
   function tabela(l, d, r = itens(l, d)) {
     const valor = x => { const [, n, g] = /^(.*?)( \(.*\))$/.exec(x.q) || []; return el("td", { cls: "hoje" }, g ? [n, el("span", { cls: "eq" }, g)] : x.q); };
