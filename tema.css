@@ -1,0 +1,11 @@
+/* Cores, letras e cantos usados pela página inicial, pela Formulação (com o Painel) e pelo Preparo. Mudou aqui, muda em todas.
+   As folhas impressas (ficha.css) têm os tamanhos próprios, em milímetros e pontos. */
+:root{
+  --verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--borda:#A9AE9C;
+  --erro:#B3261E;--erro-cl:#FDECE9;--ambar:#8A5A00;--ambar-cl:#FFF0C2;--alerta:#E39A00;--alerta-t:#4A3000;
+  --vet:#1F5F8B;--enriq:#5B5FA3;--cond:#B5651D;
+  /* letras: apoio, texto e campos, destaque, título de seção, título de página, número principal */
+  --l1:14px;--l2:16px;--l3:18px;--l4:20px;--l5:28px;--l6:34px;
+  /* cantos: etiqueta, botão e campo, cartão, redondo */
+  --r1:8px;--r2:10px;--r3:14px;--rp:999px;
+}

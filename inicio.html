@@ -8,36 +8,36 @@
 <link rel="manifest" href="inicio.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="tema.css">
 <style>
-:root{--verde:#30582F;--oliva:#767E45;--oliva-cl:#EEF0E1;--fundo:#F6F7F2;--tinta:#1E2A1D;--cinza:#5F6459;--linha:#DADDD0;--alerta:#E39A00;--ambar-cl:#FFF0C2;--alerta-t:#4A3000}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--fundo);color:var(--tinta);font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{background:var(--fundo);color:var(--tinta);font:var(--l3)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 :focus-visible{outline:4px solid var(--oliva);outline-offset:3px}
 header{background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:12px}
 header .inst{height:46px;max-width:170px;object-fit:contain}
-.instV{display:grid;place-items:center;min-height:46px;padding:0 14px;border:2px dashed var(--oliva);border-radius:10px;background:var(--oliva-cl);color:var(--verde);font-size:16px;font-weight:600;text-decoration:none}
-.sis{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:14px;color:var(--cinza);white-space:nowrap}.sis img{height:26px}
-header div{font-weight:700;font-size:20px;color:var(--verde);line-height:1.15}
-header small{display:block;font-weight:400;font-size:15px;color:var(--cinza)}
+.instV{display:grid;place-items:center;min-height:46px;padding:0 14px;border:2px dashed var(--oliva);border-radius:var(--r2);background:var(--oliva-cl);color:var(--verde);font-size:var(--l2);font-weight:600;text-decoration:none}
+.sis{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:var(--l1);color:var(--cinza);white-space:nowrap}.sis img{height:26px}
+header div{font-weight:700;font-size:var(--l4);color:var(--verde);line-height:1.15}
+header small{display:block;font-weight:400;font-size:var(--l2);color:var(--cinza)}
 main{max-width:1080px;margin:0 auto;padding:clamp(20px,6vh,64px) 16px 32px}
-h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
+h1{font-size:var(--l5);line-height:1.2;margin:0 0 20px;color:var(--verde)}
 #apps{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
-.app{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-content:start;align-items:center;background:#fff;border:1px solid var(--linha);border-radius:16px;padding:20px;text-decoration:none;color:inherit}
+.app{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-content:start;align-items:center;background:#fff;border:1px solid var(--linha);border-radius:var(--r3);padding:20px;text-decoration:none;color:inherit}
 .app:hover{border-color:var(--verde);box-shadow:0 6px 18px rgba(30,42,29,.1)}
-.app svg{width:52px;height:52px;padding:11px;border-radius:14px;background:var(--verde);color:#fff}
-.app b{font-size:25px;line-height:1.15;color:var(--verde)}
+.app svg{width:52px;height:52px;padding:11px;border-radius:var(--r3);background:var(--verde);color:#fff}
+.app b{font-size:var(--l4);line-height:1.15;color:var(--verde)}
 .app span{grid-column:1/-1;margin-top:6px}
-.app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:16px;margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:10px;padding:6px 12px}
+.app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:var(--l2);margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:var(--r2);padding:6px 12px}
 .hidden,[hidden]{display:none!important}
-#config{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:16px;text-decoration:none;color:inherit}
-#config:hover{border-color:var(--verde)}#config i{font-style:normal;font-size:26px;line-height:1;color:var(--verde)}#config b{color:var(--verde);font-size:20px}#config span{color:var(--cinza);font-size:16px}
-#perfil{margin:22px 0 0;color:var(--cinza);font-size:16px}
+#config{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:var(--r3);text-decoration:none;color:inherit}
+#config:hover{border-color:var(--verde)}#config i{font-style:normal;font-size:var(--l5);line-height:1;color:var(--verde)}#config b{color:var(--verde);font-size:var(--l4)}#config span{color:var(--cinza);font-size:var(--l2)}
+#perfil{margin:22px 0 0;color:var(--cinza);font-size:var(--l2)}
 #vendo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:1px solid var(--alerta);padding:6px 16px}
-.btn,.versao button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linha);background:#fff;color:var(--tinta);font:inherit;font-weight:600;cursor:pointer}
-.versao{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--verde);color:#fff;border-radius:14px;padding:12px 14px}
-@media(min-width:1000px){.app{min-height:230px}}
-@media(max-width:620px){.instV:not([hidden])~.sis span{display:none}h1{font-size:24px;margin-bottom:14px}main{padding-top:18px}#apps{gap:12px}.app{padding:16px}}
+.btn,.versao button{min-height:44px;padding:0 16px;border-radius:var(--r2);border:1px solid var(--linha);background:#fff;color:var(--tinta);font:inherit;font-weight:600;cursor:pointer}
+.versao{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--verde);color:#fff;border-radius:var(--r3);padding:12px 14px}
+@media(min-width:621px) and (max-width:999px){#apps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.instV:not([hidden])~.sis span{display:none}h1{font-size:24px;margin-bottom:14px}main{padding-top:18px}#apps{gap:12px}.app{padding:16px}.app b{font-size:25px}}
 </style>
 </head>
 <body>
