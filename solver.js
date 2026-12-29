@@ -233,5 +233,5 @@ const Solver = (() => {
           linha("Energia atendida", "100%", en(agora.real), en(c.real)), linha("Total por animal", "–", pd(agora.real), pd(c.real)))),
         el("div", { cls: "solFim" }, el("span", { cls: "muted" }, "Nada muda na dieta até você aceitar."), el("button", { cls: "btn" + (a.ok ? " pri" : ""), type: "button", "data-f": "solAceita", onclick: aceita }, a.ok ? "Usar estas proporções" : "Usar mesmo assim"))] : null);
   }
-  return { aberto, botao, celulas, daCategoria, titulos, novos, painel, acha, monta, impede, _abre: abre, _st: () => st, _res: resultado };
+  return { aberto, zera: () => { st = null; }, botao, celulas, daCategoria, titulos, novos, painel, acha, monta, impede, _abre: abre, _st: () => st, _res: resultado };
 })();
