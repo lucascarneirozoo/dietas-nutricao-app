@@ -232,18 +232,21 @@ const Painel = (() => {
   /* ---------- tela ---------- */
   let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
-  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["volumosos", "Volumosos", telaVolumosos], ["carnes", "Carnes e presas", telaCarnes], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
-  // O Líder vê só o que usa no dia: o que preparar, entregar e pedir.
-  const DO_LIDER = ["bancadas", "entregas", "volumosos", "carnes", "feira"], abas = () => ABAS.filter(x => x[0] === "precos" ? Precos.ve() : Acesso.atual() !== "lider" || DO_LIDER.includes(x[0]));
+  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  // No menu do lado, as partes ficam juntas por assunto. A que vier depois entra em um destes grupos.
+  const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Consultar", ["alimento", "conferir"]]];
+  const abas = () => ABAS.filter(x => x[0] !== "precos" || Precos.ve());
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra() { aba = abas()[0][0]; Carnes.abre(); Precos.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra(qual) { aba = abas().some(x => x[0] === qual) ? qual : abas()[0][0]; Carnes.abre(); Precos.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
-    const barra = el("div", { cls: "pAbas", role: "group", "aria-label": "Partes do painel" }, abas().map(([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); } }, t)));
-    janela("Painel das dietas em uso", barra, el("div", { cls: "corpo" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda.")));
+    const esperam = Acesso.aprova() ? Liberacao.pedidos().length + Alimentos.esperando().length : 0;
+    const botao = ([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); } }, icone(k, "20"), el("span", {}, t), k === "conferir" && esperam ? el("i", { cls: "nPed" }, String(esperam)) : null);
+    const barra = el("nav", { cls: "pAbas", "aria-label": "Partes do painel" }, MENU.map(([g, l]) => [g && el("small", {}, g), abas().filter(x => l.includes(x[0])).map(botao)]));
+    janela("Painel das dietas em uso", null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     d.scrollTop = nova ? 0 : y;
   }
@@ -486,7 +489,7 @@ const Painel = (() => {
     const onde = d => el("small", {}, [d.ficha.bancada && "Bancada " + d.ficha.bancada, d.setor].filter(Boolean).join(" · "));
     const pd = Liberacao.pedidos().sort((a, b) => a.pedido.em < b.pedido.em ? -1 : 1), vePedido = d => { if (casosDe().find(x => x.t === MUDOU).l.some(x => x.id === d.id)) { conf.ab = MUDOU; mostraMuda(d.id); } else abrir(d); };
     const espera = pd.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Esperando aprovação"), pd.map(d => el("button", { cls: "op", onclick: () => vePedido(d) }, d.nome, el("small", {}, Liberacao.pediu(d))))) : null;
-    const al = Alimentos.esperando(), esperaAl = al.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Alimentos novos esperando aprovação"), al.map(a => el("button", { cls: "op", onclick: () => Acesso.aprova() ? Alimentos.doPainel(a.id, tela) : Alimentos.tela() }, a.pede.nome, el("small", {}, Alimentos.quem(a.pede))))) : null;
+    const al = Alimentos.esperando(), esperaAl = al.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Alimentos novos esperando aprovação"), al.map(a => el("button", { cls: "op", onclick: () => Acesso.aprova() ? Alimentos.doPainel(a.id, tela) : Acesso.formula() ? Alimentos.tela() : toast("Só o responsável técnico aprova.") }, a.pede.nome, el("small", {}, Alimentos.quem(a.pede))))) : null;
     return [espera, esperaAl].concat(casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")),
       t === MUDOU && conf.feitas ? el("p", { cls: "pFeitas" }, `${plural(conf.feitas, "dieta liberada", "dietas liberadas")} agora.`) : null,
       l.map(d => t !== MUDOU ? el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, onde(d)) : [el("button", { cls: "op pEspera", "data-id": d.id, "aria-expanded": String(conf.id === d.id), onclick: () => { conf.ab = t; mostraMuda(conf.id === d.id ? null : d.id); } }, d.nome, onde(d)), conf.id === d.id ? cartaMuda(d, l) : null]))));
@@ -510,7 +513,7 @@ const Painel = (() => {
       so ? el("p", {}, "A cozinha vai pesar as mesmas quantidades. A ficha só foi recalculada com as medidas atuais.") : null,
       d.pedido ? el("p", {}, el("b", {}, Liberacao.pediu(d))) : null,
       r.impede ? el("p", { cls: "pAlerta" }, r.impede) : !Acesso.aprova() ? el("p", { cls: "muted" }, "Espera o responsável técnico liberar.") : Historico.campoMotivo(d.id),
-      el("div", { cls: "botoes" }, r.impede || !Acesso.aprova() ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta")));
+      el("div", { cls: "botoes" }, r.impede || !Acesso.aprova() ? null : el("button", { cls: "btn pri", "data-f": "pLibera", onclick: vai }, "Liberar para a bancada " + r.f.bancada), Acesso.formula() ? el("button", { cls: "btn", onclick: () => abrir(d) }, "Abrir a dieta") : null));
   }
 
   /* ---------- papel ---------- */
@@ -567,5 +570,7 @@ const Painel = (() => {
     situacao: () => { const e = Nuvem.estado(); return !Nuvem.conectado() || !navigator.onLine || e.erro ? "Sem ligação com o OneDrive agora: vão as fichas que estão neste computador." : e.t === "Salvo no OneDrive" ? "Fichas em dia com o OneDrive." : e.t; },
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
   }));
-  return { PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
+  // Aberto pela página inicial, antes de a pasta responder: refaz as contas quando ela responde.
+  function atualiza() { const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { dados = null; tela(); } }
+  return { atualiza, PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
 })();

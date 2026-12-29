@@ -108,18 +108,18 @@ const Ajustes = (() => {
     const g = GRUPOS.find(([, l]) => l.some(([t]) => t === tit)); if (!g) return null;
     return { nome: g[0], abas: el("nav", { cls: "abas", "aria-label": g[0] }, g[1].map(([t, vai]) => el("button", { "aria-current": t === tit ? "page" : null, onclick: () => { mudando = mudandoB = null; vai(); $("#dlg").scrollTop = 0; $("#dlg .abas [aria-current]")?.focus(); } }, t))) };
   }
-  const opcao = (t, s, vai) => el("button", { cls: "op", onclick: () => { deAjustes = true; vai(); } }, el("b", {}, t), el("small", {}, s));
+  const opcao = (ic, t, s, vai) => el("button", { cls: "op cfg", onclick: () => { deAjustes = true; vai(); } }, icone(ic, "28"), el("span", {}, el("b", {}, t), el("small", {}, s)), icone("seta", "20"));
   function tela() {
     deAjustes = false; mudando = mudandoB = null; const abre = k => GRUPOS[k][1][0][1]();
-    janela("Configurações", null, corpo(opcao(GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
-      opcao(GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade, medidores de ração e alimentos novos", () => abre(1)),
-      opcao("Animais internados", Internados.resumo(), () => Internados.tela()),
-      opcao("Instituição, pessoas e arquivos", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela())));
+    janela("Configurações", null, corpo(opcao("pontos", GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
+      opcao("balanca", GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade, medidores de ração e alimentos novos", () => abre(1)),
+      opcao("internados", "Animais internados", Internados.resumo(), () => Internados.tela()),
+      opcao("instituicao", "Instituição, pessoas e arquivos", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela())));
   }
   // No fim da tela da instituição e das pessoas (acesso.js): o que quase nunca é usado.
   function arquivos() {
     const inp = el("input", { type: "file", accept: ".xlsm,.xlsx", cls: "hidden", "aria-label": "Arquivo do Banco", onchange: e => { $("#dlg").close(); carregaBanco(e.target.files[0]); } });
-    return [el("h3", {}, "Arquivos do sistema"), opcao("Cópia de segurança das dietas", Copia.resumo(), () => Copia.tela()), opcao("Trocar o Banco de alimentos", `Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp];
+    return [el("h3", {}, "Arquivos do sistema"), opcao("copia", "Cópia de segurança das dietas", Copia.resumo(), () => Copia.tela()), opcao("banco", "Trocar o Banco de alimentos", `Em uso: ${DB?.arquivo || "Banco"}`, () => inp.click()), inp];
   }
   const pessoas = () => { deAjustes = true; Acesso.tela(); }; // direto, com a volta para Configurações no alto
   let mudando = null; // o setor com o nome aberto para alterar

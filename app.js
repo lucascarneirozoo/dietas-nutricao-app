@@ -437,8 +437,32 @@ function fontes(r, n, v, ref) {
 
 /* ---------- janelas ---------- */
 // O que é aberto a partir de Configurações traz a volta para lá no alto, até a janela ser fechada.
-let deAjustes = false; $("#dlg").addEventListener("close", () => setTimeout(() => { if (!$("#dlg").open) deAjustes = false; })); // algumas telas fecham e abrem outra em seguida
-function janela(tit, busca, corpo) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? el("button", { cls: "btn voltaAj", onclick: () => Ajustes.tela() }, "‹ Configurações") : null, el("h2", {}, g ? g.nome : tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
+let deAjustes = false, deLista = false;
+// O que é aberto pela página inicial volta para ela ao ser fechado, pelo botão Fechar ou pela tecla Esc. Quem segue para uma dieta fica na Formulação.
+let doInicio = false, fechou = false;
+$("#dlg").addEventListener("click", e => { if (e.target.closest(".fechar")) fechou = true; }, true); $("#dlg").addEventListener("cancel", () => { fechou = true; });
+$("#dlg").addEventListener("close", () => setTimeout(() => {
+  if ($("#dlg").open) { fechou = false; return; } // algumas telas fecham e abrem outra em seguida
+  const volta = doInicio && fechou; deAjustes = deLista = doInicio = fechou = false; if (volta) voltaInicio();
+}));
+// Antes de sair, envia o que mudou: a página inicial não fala com o OneDrive. Sem internet, vai na próxima vez que abrir.
+async function voltaInicio() {
+  if (Nuvem.conectado() && navigator.onLine && pendentes()) {
+    toast("Enviando para o OneDrive…"); Nuvem.sincronizar();
+    for (const fim = Date.now() + 1e4; pendentes() && Date.now() < fim;) await new Promise(r => setTimeout(r, 200));
+  }
+  location.replace("inicio.html");
+}
+// A página inicial abre direto as Configurações ou o Painel: index.html#configuracoes, #instituicao, #painel ou #conferir.
+function veioDoInicio() {
+  const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir") }[h];
+  if (!vai) return; history.replaceState(null, "", location.pathname + location.search);
+  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : Acesso.aprova())) return;
+  doInicio = true; vai();
+  if (!painel) return;
+  const t = setInterval(() => { if (!doInicio) return clearInterval(t); if (Nuvem.estado().t === "Salvo no OneDrive") { clearInterval(t); Painel.atualiza(); } }, 300); setTimeout(() => clearInterval(t), 6e4);
+}
+function janela(tit, busca, corpo) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? Object.assign(botaoVoltar("Configurações", () => Ajustes.tela()), { className: "btn voltar voltaAj" }) : deLista ? botaoVoltar("Minhas dietas", () => verLista()) : null, el("h2", {}, g ? g.nome : tit), botaoFechar(() => d.close())), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
 // solto: a escolha não faz parte da dieta aberta. fim: o que aparece depois da lista.
 function escolher(tit, ops, por, solto, fim) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
@@ -526,7 +550,7 @@ function tirarDaqui() {
 // Onde a lista estava: reabre no mesmo filtro e na mesma altura, para seguir de onde parou.
 const naLista = { filtro: "", altura: 0 };
 function verLista(busca = "") {
-  let filtro = naLista.filtro;
+  deLista = false; let filtro = naLista.filtro;
   const { dietas: esp = {}, bancadas: sug = {} } = guarda.ler("especies", {}), banc = x => x.bancada || sug[x.id], falta = x => pendencias({ ...x, especie: x.especie || esp[x.id] });
   let l = salvas(); const jaVi = new Map(), mudou = x => { if (!x.ficha || x.fora) return false; if (!jaVi.has(x)) jaVi.set(x, Liberacao.mudou(x)); return jaVi.get(x); };
   const sai = f => () => { if (sujo && D.itens.length && !confirm("As mudanças desta dieta não foram salvas. Continuar mesmo assim?")) return; $("#dlg").close(); f(); };
@@ -560,7 +584,7 @@ function verLista(busca = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", ...(D.animal != null && { animal: D.animal ? D.animal + " (cópia)" : "cópia" }), fora: false }; Nomes.acerta(c); if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; delete c.pedido; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => Padroes.tela() }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", ...(D.animal != null && { animal: D.animal ? D.animal + " (cópia)" : "cópia" }), fora: false }; Nomes.acerta(c); if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; delete c.pedido; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => { deLista = true; Padroes.tela(); } }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus({ preventScroll: true });
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
@@ -569,11 +593,13 @@ function verLista(busca = "") {
 // No botão Painel, quantas dietas e quantos alimentos novos esperam aprovação.
 function contaPedidos() {
   const ap = DB && Acesso.aprova(), n = ap ? Liberacao.pedidos().length : 0, a = ap ? Alimentos.esperando().length : 0;
-  $("#bPainel").replaceChildren("Painel", n + a ? el("span", { cls: "nPed", title: esperaTxt(n, a) }, String(n + a)) : "");
+  $("#bPainel").replaceChildren(icone("painel"), " Painel", n + a ? el("span", { cls: "nPed", title: esperaTxt(n, a) }, String(n + a)) : "");
 }
 /* ---------- OneDrive ---------- */
+// Quantas mudanças ainda não chegaram à pasta.
+const pendentes = () => olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend() + Alimentos.pend() + Precos.pend();
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend() + Alimentos.pend() + Precos.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = pendentes();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); if (!DB) desenha();
@@ -631,6 +657,8 @@ $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.ab
   const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Medidas.acerta(semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }))); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D); }
   desenha();
   Versao.inicia();
-  const veio = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas }[location.hash]; if (veio) { history.replaceState(null, "", location.pathname + location.search); if (DB && Acesso.aprova()) veio(); } // veio da página inicial
-  Nuvem.iniciar(ponte);
+  for (const [b, i] of [["header .ini", "inicio"], ["#bLista", "dietas"], ["#bSalvar", "salvar"]]) $(b).prepend(icone(i), " ");
+  $("#bAjustes i").replaceChildren(icone("config"));
+  Nuvem.iniciar(ponte); // antes, porque o Painel já pede a sincronização
+  veioDoInicio();
 })();

@@ -68,7 +68,7 @@ const Etiquetas = (() => {
     const nf1 = x => Math.ceil((x.l.length + de - 1) / POR), n = por.reduce((s, x) => s + x.l.length, 0), nF = por.reduce((s, x) => s + nf1(x), 0), fim = por.length === 1 ? (por[0].l.length + de - 1) % POR : 0;
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t), noDia = (t, x) => escolha(`${t}, ${dm(x)}`, diaTxt(x) === diaTxt(dia), () => { dia = x; });
     const mm = (t, k) => el("label", {}, t, el("input", { cls: "sel", inputmode: "decimal", "data-f": "etq" + k, value: nf(a[k], 1), onchange: e => { guarda.por("etiquetas", { ...a, [k]: Math.max(-10, Math.min(10, lerNum(e.target.value))) }); tela(); } }), "mm");
-    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir etiquetas"), el("button", { cls: "btn", onclick: volta }, "Voltar")),
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, botaoVoltar("Painel", volta), el("h2", {}, "Imprimir etiquetas"), botaoFechar(() => { d.classList.remove("impr"); d.close(); })),
       el("h3", {}, "Dia do preparo"),
       el("div", { cls: "linha" }, noDia("Hoje", hj), noDia("Amanhã", am), el("label", { cls: "etqD" }, "Outro dia", el("input", { type: "date", cls: "sel", "data-f": "etqDia", value: dia.toLocaleDateString("sv"), onchange: e => { const [A, M, D] = e.target.value.split("-").map(Number); if (A > 2000 && D) dia = new Date(A, M - 1, D); tela(); } }))),
       el("h3", {}, "Bancada"),
