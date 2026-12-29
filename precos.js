@@ -8,8 +8,8 @@
 // As médias saem das entregas: corrigir uma entrega antiga corrige a média do mês dela. As entregas ficam por 12 meses, e as médias, para sempre.
 const Precos = (() => {
   const ARQUIVO = "Precos.json", QUAIS = { feira: "Hortifrúti", capim: "Capins" }, MESES = 12;
-  // Quem vê e quem preenche. O Líder não vê os preços.
-  const VE = ["rt", "formulador"], PREENCHE = ["rt"], ve = () => VE.includes(Acesso.atual()), preenche = () => PREENCHE.includes(Acesso.atual());
+  // Quem vê e quem preenche. O Líder preenche, porque recebe as entregas (Lucas).
+  const VE = ["rt", "formulador", "lider"], PREENCHE = ["rt", "lider"], ve = () => VE.includes(Acesso.atual()), preenche = () => PREENCHE.includes(Acesso.atual());
   const obj = x => !!x && typeof x === "object" && !Array.isArray(x), ordem = o => Object.fromEntries(Object.entries(o).sort((a, b) => a[0] < b[0] ? -1 : 1));
   const iso = t => t.toLocaleDateString("sv"), mesDe = d => d.slice(0, 7), mesAntes = n => { const t = new Date(); return iso(new Date(t.getFullYear(), t.getMonth() - n, 1)).slice(0, 7); };
   const estado = () => { const e = guarda.ler("precos", {}); return { ...e, entregas: { feira: {}, capim: {}, ...e.entregas }, medias: { feira: {}, capim: {}, ...e.medias } }; };
