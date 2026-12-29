@@ -29,7 +29,7 @@ module.exports = async function monta(opcoes = {}) {
     const u = url.replace(G, "").replace(/\?.*$/, ""), falha = /conflictBehavior=fail/.test(url); let k;
     if (m !== "GET") pedidos.push(`${m} ${u}`);
     if (u.startsWith("/me/drive/root:/")) return u.endsWith("Controle Estoque") ? j({}, 404) : j(fora(itens.ROOT));
-    if (k = /^\/drives\/D\/items\/(\w+)\/children$/.exec(u)) return m === "POST" ? j(fora(poe("P" + seq++, { name: JSON.parse(corpo).name, folder: {}, pai: k[1] })), 201) : j({ value: Object.values(itens).filter(i => i.pai === k[1]).map(fora) });
+    if (k = /^\/drives\/D\/items\/(\w+)\/children$/.exec(u)) return !itens[k[1]] ? j({}, 404) : m === "POST" ? j(fora(poe("P" + seq++, { name: JSON.parse(corpo).name, folder: {}, pai: k[1] })), 201) : j({ value: Object.values(itens).filter(i => i.pai === k[1]).map(fora) });
     if (k = /^\/drives\/D\/items\/(\w+)(?::\/(.+):)?\/(content|createUploadSession)$/.exec(u)) {
       const [, id, nome, que] = k; if (m === "GET") return itens[id] ? r.fulfill({ status: 200, body: itens[id].c }) : j({}, 404);
       await intervalo(nome || itens[id]?.name);
@@ -52,11 +52,11 @@ module.exports = async function monta(opcoes = {}) {
   await new Promise(ok => srv.listen(0, ok)); const nav = await chromium.launch(), erros = [];
 
   // Um aparelho. guardadas: as dietas que ele já tem.
-  async function aparelho() {
+  async function aparelho(pagina = "") {
     const c = await nav.newContext({ serviceWorkers: "block" });
     await c.route("**/msal-browser.min.js", r => r.fulfill({ contentType: "text/javascript", body: MSAL })); await c.route(G + "/**", rota); await c.route(ENVIO + "**", rota);
     const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", e => erros.push(e.message)); p.on("dialog", d => d.accept());
-    await p.goto(`http://localhost:${srv.address().port}/`);
+    await p.goto(`http://localhost:${srv.address().port}/${pagina}`);
     const a = {
       p,
       quieto: () => p.waitForFunction(() => { const e = Nuvem.estado(); const n = JSON.stringify(e); if (!e.t || /…$/.test(e.t) || window._n !== n) { window._n = n; window._d = Date.now(); return false; } return Date.now() - window._d > 700; }, null, { polling: 50 }),

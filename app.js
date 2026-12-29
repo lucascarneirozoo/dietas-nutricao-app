@@ -669,6 +669,7 @@ $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.ab
   Versao.inicia();
   for (const [b, i] of [["header .ini", "inicio"], ["#bLista", "dietas"], ["#bSalvar", "salvar"]]) $(b).prepend(icone(i), " ");
   $("#bAjustes i").replaceChildren(icone("config"));
+  Entregas.liga({ avisa: () => Painel.marcou(), pede: () => Nuvem.entregas() });
   Nuvem.iniciar(ponte); // antes, porque o Painel já pede a sincronização
   veioDoInicio();
 })();

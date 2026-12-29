@@ -90,3 +90,7 @@ dialog.painel .pCorpo{display:grid;grid-template-columns:212px minmax(0,1fr);gap
 .prMes{max-width:900px}.prDs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:6px 0 10px 18px}
 @media(max-width:700px){.prL:not(:has(.prV)):not(.prC){grid-template-columns:96px minmax(0,1fr) auto;padding:8px 0}.prL:not(:has(.prV)):not(.prC)>span{grid-column:1/-1}.prL.prC{display:none}.prU,.prU label{gap:5px}.prL .prU select.sel{width:80px}.prL .prU input.sel{width:52px}.prL:has(.prV){grid-template-columns:minmax(0,1fr) auto auto}}
 .prRec{font-weight:600;color:var(--verde)}
+
+/* Conferência da entrega */
+.pItem em{font-style:normal;font-weight:700;color:var(--verde);flex:0 0 150px;text-align:right}.pItem em.falta{color:var(--alerta-t)}.pItem>b{white-space:nowrap}.pItem.ok{opacity:1}.pItem.ok span{color:var(--cinza)}.pSet.ok .pNome{opacity:.65}.pOk{color:var(--verde);text-align:right}.pLin>:is(small,b){text-align:right}.pTudo{margin:4px 0 0 18px}.pConf{margin:4px 0 12px;padding:10px 14px;border-radius:10px;background:var(--oliva-cl)}
+@media(max-width:700px){.pItem{flex-wrap:wrap}.pItem span{flex:1 1 60%}.pItem em{flex:1 0 100%;text-align:left;padding-left:32px}.pLin>:is(small,b){grid-column:1/-1;justify-self:start}}
