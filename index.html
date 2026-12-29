@@ -193,6 +193,14 @@ label.c>:is(select,input).falta{border:2px solid var(--alerta);background:var(--
 .intS{margin:6px 0;font-size:15px}.inter .plFim{flex-wrap:wrap;gap:8px}.inter .plFim>div{flex:1 1 220px}.inter .plFim small{display:block;font-size:14px;color:var(--cinza)}.intDesc{background:var(--oliva-cl);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}.intDesc p{margin:4px 0}
 .intF{margin-top:28px}.intL .chips button.sim{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:600}.intL .link{background:none;border:0;padding:6px 4px;font:inherit;font-weight:600;color:var(--verde);text-decoration:underline;cursor:pointer}
 @media(max-width:620px){.intL{grid-template-columns:1fr}}
+/* Alimentos novos */
+.alAcoes,.alFim{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:12px 0}.alAcoes .btn,.alFim .btn{flex:0 1 auto}.alFim textarea{flex:1 1 100%}.alC{margin:12px 0 4px}.alim h3{font-size:17px;color:var(--verde);margin-top:18px}
+.alL{display:grid;grid-template-columns:minmax(0,1fr) 96px 78px 112px;gap:4px 8px;align-items:center;padding:3px 0;font-size:15px}.alL .sel{margin:0;padding:0 8px;min-height:42px}.alL input.sel{text-align:right;font-weight:700}.alL small{color:var(--cinza);font-size:13px}.alL .ruim{border:2px solid var(--erro);background:#FDF0EE}.alV{font-variant-numeric:tabular-nums}
+.alG{border-top:1px solid var(--linha)}.alG:last-of-type{border-bottom:1px solid var(--linha)}.alG summary{min-height:46px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:var(--verde)}.alG summary::before{content:"▸"}.alG[open] summary::before{content:"▾"}.alG summary small{font-weight:400;color:var(--cinza)}
+.alim .aviso ul{margin:4px 0 0;padding-left:18px}.alim .aviso li .lnk{border:0;background:none;min-height:0;padding:3px 0;color:inherit;font-weight:400;border-radius:0}.alim .aviso li.falta .lnk{font-weight:700}.alOk{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--oliva-cl);color:var(--verde);font-weight:600}.op small.alAv{color:var(--alerta-t)}.op small.alBom{color:var(--verde);font-weight:600}
+.alTopo{display:grid;gap:2px;margin:10px 0}.alTopo b{font-size:20px;color:var(--verde)}.alTopo small{color:var(--cinza);font-size:14px}.alTopo small.baixo{color:var(--erro)}.alQ{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px;font-variant-numeric:tabular-nums}.alQ :is(th,td){padding:6px;border-top:1px solid var(--linha);text-align:right}.alQ th:first-child{text-align:left;font-weight:500}.alQ thead th{border:0;font-size:13px;font-weight:400;color:var(--cinza)}.alQ .mudou{background:var(--ambar-cl)}
+.alQ td{white-space:nowrap}.alim .chk input{flex:none}.painel .alim{width:100%;max-width:760px;margin:0 auto}
+@media(max-width:520px){.alL{grid-template-columns:minmax(0,1fr) 72px}.alL>span,.alL>.alV{grid-column:1/-1}.alL{padding:6px 0}}
 /* Sugerir proporções */
 .comSolver .lin{grid-template-columns:minmax(0,1fr) 142px 74px 74px 92px}.comSolver .lin>:is(.antes,.ms,.g){display:none}.comSolver .lin>.pct,.comSolver .titulos>span:first-child{grid-column:2}.comSolver .lin>.min{grid-column:3}.comSolver .lin>.max{grid-column:4}.comSolver .lin>.sug{grid-column:5}.comSolver .titulos>span{text-align:center}
 .lim{width:100%;height:44px;border:1px solid #A9AE9C;border-radius:10px;background:#fff;text-align:center;font-weight:600;padding:0 4px}.sug{text-align:center;font-size:17px;font-weight:700;color:var(--cinza);white-space:nowrap;font-variant-numeric:tabular-nums}.titulos .sug{font-size:13px;font-weight:400}.sug.sobe,.sug.desce{color:var(--verde);background:var(--oliva-cl);border-radius:10px;padding:8px 2px}.sug.tot{font-weight:600;font-size:15px}.novoS{background:var(--oliva-cl);border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700;color:var(--verde);white-space:nowrap}.btn.pct{display:block;padding:0 6px;font-size:14px}
@@ -215,6 +223,7 @@ label.c>:is(select,input).falta{border:2px solid var(--alerta);background:var(--
 <script src="msal-browser.min.js"></script>
 <script src="nuvem.js"></script>
 <script src="marcas.js"></script>
+<script src="alimentos.js"></script>
 <script src="plantel.js"></script>
 <script src="ajustes.js"></script>
 <script src="instituicao.js"></script>

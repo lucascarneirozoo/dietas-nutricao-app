@@ -17,8 +17,8 @@ const perfil = e => Acesso.vendo() || (guarda.ler("acesso", null) ? Acesso.real(
 function mostra() {
   const e = doEstoque("v1"), p = perfil(e), pend = (e?.regs || []).filter(r => !r.exp).length;
   if (p === "preparador") return location.replace("preparo.html"); // só tem um destino: entra direto
-  const pedidos = p === "rt" ? olhaPedidos() : 0;
-  const nota = { formulacao: pedidos && (pedidos > 1 ? pedidos + " dietas esperando aprovação" : "1 dieta esperando aprovação"), estoque: pend && (pend > 1 ? pend + " lançamentos não enviados" : "1 lançamento não enviado") };
+  const pedidos = p === "rt" ? olhaPedidos() : 0, alimentos = p === "rt" ? Object.values(guarda.ler("alimentos", {}).alimentos || {}).filter(a => a.pede && !a.volta && !a.fora).length : 0;
+  const nota = { formulacao: pedidos + alimentos && esperaTxt(pedidos, alimentos), estoque: pend && (pend > 1 ? pend + " lançamentos não enviados" : "1 lançamento não enviado") };
   $("#apps").replaceChildren(...(Acesso.PERFIS[p]?.abre || Object.keys(APPS)).map(k => {
     const a = APPS[k], s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), c = document.createElementNS("http://www.w3.org/2000/svg", "path");
     for (const [n, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(n, v);
