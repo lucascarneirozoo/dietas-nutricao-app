@@ -28,6 +28,7 @@ const UN = { "Relação Ca/P": "", "EM/PB": " kcal/g" };
 function prepara(b) {
   DB = b; ALIM = {}; REQ = {}; TAXA = {};
   Leitor.objetos(b.al).forEach(a => ALIM[a.Alimento = nomeAtual(a.Alimento)] = a);
+  Alimentos.poe(); // os cadastrados fora do Banco, já aprovados
   Proporcao.doBancoNovo();
   Leitor.objetos(b.tm).forEach(t => TAXA[t.Grupo] = t);
   const c = b.al.cols, ini = c.indexOf("PB (%MN)"), fim = c.findIndex(x => /^Lactose/.test(x));
@@ -297,7 +298,8 @@ function cartaoDieta(r) {
       el("div", { cls: "soma" + (Math.abs(falta) > 0.05 && !jaViu("total") ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"), Solver.botao(r), Math.abs(falta) > 0.05 && !jaViu("total") && bCiente("total")), sol ? Solver.painel() : null) : null,
     r?.fixos.length ? el("div", { cls: "muted somaFixos" }, `Mais ${Manejo.media(r.fixos.reduce((s, x) => s + x.pesadoG, 0) / (+D.animais || 1))} por dia${D.animais > 1 || D.recintos ? ", por animal," : ""} em ${Manejo.tiposFixos()}, fora dos 100%.`) : null,
     livres.length ? [el("div", { cls: "muted", style: "margin-top:14px" }, "Adicionar"), el("div", { cls: "chips" }, vistas.map(c => el("button", { onclick: () => novaCat(c) }, "+ " + c.nome)),
-      vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
+      vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null,
+    el("div", { style: "margin-top:6px" }, Alimentos.atalho()));
 }
 // Quanto um ou mais itens representam da matéria seca da dieta, a partir da % em matéria natural escolhida pelo formulador.
 function msDe(xs, r) {
@@ -311,7 +313,7 @@ function novaCat(c) {
   if (c.media && ALIM[c.media]) return mudou(() => poeItem(c.media, inc));
   pegaAlimento(c, v => poeItem(v, inc));
 }
-const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: (a.servidos ? Proporcao.texto(c.id) + " · " : "") + `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
+const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: (a.servidos ? Proporcao.texto(c.id) + " · " : "") + `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) + (a.novo ? " · cadastrado no app" : "") })), por, false, Alimentos.atalho());
 function linhaCat(c, r, calado, sol) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
   const g = rs.reduce((t, x) => t + x.pesadoG, 0), an = +D.animais || 1, soMedia = l.length === 1 && l[0].alimento === c.media;
@@ -437,10 +439,10 @@ function fontes(r, n, v, ref) {
 // O que é aberto a partir de Configurações traz a volta para lá no alto, até a janela ser fechada.
 let deAjustes = false; $("#dlg").addEventListener("close", () => setTimeout(() => { if (!$("#dlg").open) deAjustes = false; })); // algumas telas fecham e abrem outra em seguida
 function janela(tit, busca, corpo) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? el("button", { cls: "btn voltaAj", onclick: () => Ajustes.tela() }, "‹ Configurações") : null, el("h2", {}, g ? g.nome : tit), el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
-// solto: a escolha não faz parte da dieta aberta.
-function escolher(tit, ops, por, solto) {
+// solto: a escolha não faz parte da dieta aberta. fim: o que aparece depois da lista.
+function escolher(tit, ops, por, solto, fim) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
-  const mostra = () => { const p = limpa(q.value).split(/\s+/).filter(Boolean), l = ops.filter(o => p.every(x => limpa(o.t).includes(x))); corpo.replaceChildren(...(l.length ? l.map(o => el("button", { cls: "op", onclick: () => { d.close(); solto ? por(o.v) : mudou(() => por(o.v)); } }, o.t, o.s ? el("small", {}, o.s) : null)) : [el("p", { cls: "muted" }, "Nada encontrado.")])); };
+  const mostra = () => { const p = limpa(q.value).split(/\s+/).filter(Boolean), l = ops.filter(o => p.every(x => limpa(o.t).includes(x))); corpo.replaceChildren(...(l.length ? l.map(o => el("button", { cls: "op", onclick: () => { d.close(); solto ? por(o.v) : mudou(() => por(o.v)); } }, o.t, o.s ? el("small", {}, o.s) : null)) : [el("p", { cls: "muted" }, "Nada encontrado.")]), fim || ""); };
   mostra(); const d = janela(tit, q, corpo); if (matchMedia("(pointer:fine)").matches) q.focus();
 }
 function escolheNuts() {
@@ -564,14 +566,14 @@ function verLista(busca = "") {
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
   d.onscroll = () => { if (d.open && q.isConnected && !q.value.trim()) naLista.altura = d.scrollTop; };
 }
-// No botão Painel, quantas dietas esperam aprovação.
+// No botão Painel, quantas dietas e quantos alimentos novos esperam aprovação.
 function contaPedidos() {
-  const n = DB && Acesso.aprova() ? Liberacao.pedidos().length : 0;
-  $("#bPainel").replaceChildren("Painel", n ? el("span", { cls: "nPed", title: n > 1 ? n + " dietas esperando aprovação" : "1 dieta esperando aprovação" }, String(n)) : "");
+  const ap = DB && Acesso.aprova(), n = ap ? Liberacao.pedidos().length : 0, a = ap ? Alimentos.esperando().length : 0;
+  $("#bPainel").replaceChildren("Painel", n + a ? el("span", { cls: "nPed", title: esperaTxt(n, a) }, String(n + a)) : "");
 }
 /* ---------- OneDrive ---------- */
 function mostraNuvem() {
-  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend();
+  const b = $("#bNuvem"), es = Nuvem.estado(), n = olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend() + Alimentos.pend();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
   b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); if (!DB) desenha();
@@ -591,7 +593,7 @@ const ponte = {
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
-  padroes: Padroes,
+  padroes: Padroes, alimentos: Alimentos,
   acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {

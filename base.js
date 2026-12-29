@@ -21,6 +21,7 @@ const leitura = (k, p, f = x => x) => {
 // Alimentos que mudaram de nome (é o mesmo produto). O Banco, as dietas e as marcas que ainda trazem o nome antigo são lidos com o novo.
 const RENOMEADOS = { "Mazuri® Girafa": "Mazuri Wild Herbivore" };
 const nomeAtual = a => RENOMEADOS[a] || a;
+const esperaTxt = (dietas, alimentos) => [dietas && (dietas > 1 ? dietas + " dietas" : "1 dieta"), alimentos && (alimentos > 1 ? alimentos + " alimentos novos" : "1 alimento novo")].filter(Boolean).join(" e ") + " esperando aprovação";
 const diaTxt = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const nDia = d => (d.getDay() + 6) % 7; // 0: segunda
 const limpa = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

@@ -101,7 +101,7 @@ const Ajustes = (() => {
   // As partes parecidas ficam juntas, em abas no alto da janela: [título, como abre].
   const GRUPOS = [
     ["Pontos de distribuição e blocos", [["Pontos de distribuição", () => telaSetores()], ["Blocos de preparo", () => telaBlocos()]]],
-    ["Alimentos e medidas", [["Rações em uso", () => Marcas.tela()], ["Tamanho das presas", () => Medidas.telaPresas()], ["Pesos por unidade", () => Medidas.telaPesos()], ["Medidores de ração", () => Medidas.telaRacao()]]]
+    ["Alimentos e medidas", [["Rações em uso", () => Marcas.tela()], ["Tamanho das presas", () => Medidas.telaPresas()], ["Pesos por unidade", () => Medidas.telaPesos()], ["Medidores de ração", () => Medidas.telaRacao()], ["Alimentos novos", () => Alimentos.tela()]]]
   ];
   // O grupo da janela tit, com as abas, ou nada se ela não é de um grupo.
   function grupo(tit) {
@@ -112,7 +112,7 @@ const Ajustes = (() => {
   function tela() {
     deAjustes = false; mudando = mudandoB = null; const abre = k => GRUPOS[k][1][0][1]();
     janela("Configurações", null, corpo(opcao(GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
-      opcao(GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade e medidores de ração", () => abre(1)),
+      opcao(GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade, medidores de ração e alimentos novos", () => abre(1)),
       opcao("Animais internados", Internados.resumo(), () => Internados.tela()),
       opcao("Instituição, pessoas e arquivos", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela())));
   }
