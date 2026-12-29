@@ -190,6 +190,44 @@ const Nuvem = (() => {
   // Responde se a cópia ficou pronta.
   function fazCopia() { if (!conta || !navigator.onLine || pedida) return Promise.resolve(false); return new Promise(r => { pedida = r; sincronizar(); }); }
 
+  /* ---------- conferência da entrega (entregas.js) ---------- */
+  // Manda as marcas deste aparelho e traz as dos outros, só do dia de hoje. Roda à parte da sincronização e nunca a interrompe: se falhar, as marcas ficam guardadas para a próxima vez.
+  let indo = false, outraVez = false, levarVisto = "";
+  async function entregas() {
+    if (!conta || !navigator.onLine) return; if (indo) { outraVez = true; return; }
+    const p = app.fichas ? Entregas.pasta() : guarda.ler("pastaEntregas", null); if (!p) return Entregas.situa("acesso");
+    indo = true;
+    try {
+      const tok = await token();
+      try { await trocaMarcas(tok, p.drive, p.id); }
+      catch (e) { if (!SEM_PASTA.includes(e.status) || !p.url) throw e; const i = await porLink(tok, p.url); await trocaMarcas(tok, i.parentReference.driveId, i.id); } // na primeira vez, o convite da pasta pode precisar ser aceito
+      Entregas.situa("");
+    } catch (e) { console.warn("entregas", e); Entregas.situa([400, 401, 403, 404].includes(e.status) ? "acesso" : "rede"); }
+    finally { indo = false; if (outraVez) { outraVez = false; setTimeout(entregas, 300); } }
+  }
+  async function trocaMarcas(tok, drive, id) {
+    const meses = (await filhos(tok, drive, id)).filter(i => i.folder), hj = Entregas.hoje();
+    const doMes = async dia => { const n = dia.slice(0, 7); let m = meses.find(i => i.name === n); if (!m) { try { m = await novaPasta(tok, drive, id, n); } catch (e) { if (e.status !== 409) throw e; m = (await filhos(tok, drive, id)).find(i => i.name === n); } meses.push(m); } return m; };
+    for (const x of Entregas.porEnviar()) { // o arquivo é só deste aparelho: pode ir por cima
+      await graph(tok, `/drives/${drive}/items/${(await doMes(x.dia)).id}:/${encodeURIComponent(x.nome)}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: x.corpo }); Entregas.enviado(x);
+    }
+    const mes = meses.find(i => i.name === hj.slice(0, 7)), tinha = Entregas.conhecidos(hj), arqs = {};
+    for (const i of mes ? await filhos(tok, drive, mes.id) : []) {
+      if (!i.file || !i.name.startsWith(hj + " ") || Entregas.meu(i.name)) continue;
+      if (tinha[i.id]?.tag === i.cTag) { arqs[i.id] = tinha[i.id]; continue; }
+      try { const x = await (await baixa(tok, drive, i)).json(); if (Entregas.vale(x)) arqs[i.id] = { tag: i.cTag, m: x.m }; } catch (e) { if (e.status) throw e; console.warn("arquivo ignorado", i.name); }
+    }
+    Entregas.recebe(hj, arqs);
+  }
+  // Na formulação, depois de tudo em dia: cria a pasta Entregas, se falta, e deixa na pasta das dietas o que o motorista precisa saber. Só grava se mudou.
+  async function poeLevar(tok, drive, raiz, dentro, dietas, i) {
+    const p = dentro.find(x => x.folder && x.name === Entregas.PASTA) || await novaPasta(tok, drive, raiz.id, Entregas.PASTA); guarda.por("pastaEntregas", { drive, id: p.id });
+    const x = app.painel.levar(); if (!x) return; const corpo = JSON.stringify({ versao: 1, ...x, pasta: { drive, id: p.id, url: p.webUrl } }, null, 1);
+    if (i && levarVisto === i.cTag + corpo) return; // já está assim
+    if (i && (await (await baixa(tok, drive, i)).text()) === corpo) { levarVisto = i.cTag + corpo; return; }
+    try { levarVisto = (await grava(tok, drive, raiz.id, i, dietas, Entregas.ARQ_LEVAR, corpo)).cTag + corpo; } catch (e) { if (!mudouLa(e)) throw e; } // outro computador acabou de gravar: fica para a próxima
+  }
+
   /* Fichas de preparo: só leitura. Traz a ficha liberada de cada dieta em uso e baixa só o que mudou. */
   const idLink = u => "u!" + btoa(unescape(encodeURIComponent(u))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
   async function pastaDietas(tok, link) {
@@ -210,6 +248,7 @@ const Nuvem = (() => {
       const drive = dir.parentReference.driveId, tinha = app.fichas.guardadas(), novas = {}, baixar = [];
       for (const i of await filhos(tok, drive, dir.id)) {
         if (i.name === app.instituicao.ARQUIVO && i.cTag !== app.instituicao.tag()) try { app.instituicao.junta(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn("instituição", e); } // sem ela, as fichas seguem
+        if (i.name === Entregas.ARQ_LEVAR && i.cTag !== Entregas.tagLevar()) try { Entregas.recebeLevar(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn("o que levar", e); }
         const id = i.file && idDe(i.name); if (!id) continue; if (tinha[id]?.tag === i.cTag && (id !== "internados" || tinha[id].vet)) novas[id] = tinha[id]; else baixar.push([id, i]); }
       while (baixar.length) await Promise.all(baixar.splice(0, 6).map(async ([id, i]) => {
         const r = await baixa(tok, drive, i); let ficha = null, vet;
@@ -219,7 +258,7 @@ const Nuvem = (() => {
       // Sumiu mais da metade das fichas: é a pasta que mudou, e não as dietas. As daqui continuam valendo até alguém confirmar no Menu.
       const some = Object.keys(tinha).filter(id => !novas[id]), eram = Object.keys(tinha).filter(id => tinha[id].ficha), n = eram.filter(id => !novas[id]).length, segura = n >= 3 && n > eram.length / 2 && !app.fichas.podeTirar();
       if (segura) some.forEach(id => novas[id] = tinha[id]);
-      sumico = segura ? { n } : null; app.fichas.recebe(novas); muda(segura ? "Fichas sumiram da pasta" : "Atualizado", segura);
+      sumico = segura ? { n } : null; app.fichas.recebe(novas); muda(segura ? "Fichas sumiram da pasta" : "Atualizado", segura); entregas();
     } catch (e) { console.warn(e); muda("Não consegui atualizar", true); }
     finally { rodando = false; avisa(); }
   }
@@ -251,8 +290,8 @@ const Nuvem = (() => {
 
       const pastas = {}, achaPasta = fora => dentro.find(i => i.folder && i.name === (fora ? SUBFORA : SUBPASTA)); // a pasta diz se a dieta está em uso
       const pasta = async fora => pastas[fora] ||= achaPasta(fora) || await novaPasta(tok, drive, raiz.id, fora ? SUBFORA : SUBPASTA);
-      const la = {}; let inst;
-      for (const fora of [true, false]) if (achaPasta(fora)) (await filhos(tok, drive, achaPasta(fora).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; else if (!fora && i.name === app.instituicao.ARQUIVO) inst = i; }); // nas duas pastas, vale a em uso
+      const la = {}; let inst, lev;
+      for (const fora of [true, false]) if (achaPasta(fora)) (await filhos(tok, drive, achaPasta(fora).id)).forEach(i => { const id = i.file && idDe(i.name); if (id) la[id] = { ...i, fora }; else if (!fora && i.name === app.instituicao.ARQUIVO) inst = i; else if (!fora && i.name === Entregas.ARQ_LEVAR) lev = i; }); // nas duas pastas, vale a em uso
       const inter = la[app.internados.ID]; delete la[app.internados.ID]; // não é uma dieta
 
       sumico = await procuraSumico(tok, drive, dentro, la);
@@ -308,6 +347,7 @@ const Nuvem = (() => {
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
+      if (!denovo) try { await poeLevar(tok, drive, raiz, dentro, (await pasta(false)).id, lev); entregas(); } catch (e) { console.warn("o que levar", e); } // as dietas já estão salvas: tenta de novo na próxima vez
       if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       recusas = recusou ? recusas + 1 : 0;
@@ -323,5 +363,5 @@ const Nuvem = (() => {
     do await espera(); while ((rodando || denovo || conta && !estado.erro && app.lista().some(x => x.pend)) && Date.now() < ate);
     return !!conta && !rodando && !estado.erro && !app.lista().some(x => x.pend);
   }
-  return { iniciar, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, email: () => conta?.username || "", quem: () => conta?.name || conta?.username || "" };
+  return { iniciar, entregas, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, email: () => conta?.username || "", quem: () => conta?.name || conta?.username || "" };
 })();

@@ -203,7 +203,11 @@ function verItens(t, volta) {
 /* ---------- tela ---------- */
 function desenha() {
   const n = nDia(dia()), b = P.bancada, m = $("#tela"), tem = todas().length > 0;
-  lista = b ? doDia(b) : [];
+  if (b === MOTORISTA && tem) {
+    lista = []; $("header").classList.remove("ficha"); $("header").classList.add("mot"); $("#quem").replaceChildren(); $("#bMenu").classList.remove("hidden");
+    return telaMotorista(m);
+  }
+  $("header").classList.remove("mot"); lista = b ? doDia(b) : [];
   if (!lista.some(f => f.id === P.id)) { const p = parou(); pag = 0; poe({ id: p ? p.id : null, fora: false }); }
   pos = lista.findIndex(f => f.id === P.id); const f = lista[pos], falta = faltam().length, urg = urgentes(), ja = urg.find(x => x.id === P.agora);
   if (P.agora && !ja) poe({ agora: null });
@@ -212,7 +216,7 @@ function desenha() {
   const c = cofre(), velha = c.lida && Date.now() - new Date(c.lida) > 864e5, fora = f && !ja && P.fora, volta = fora && parou();
   $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Fichas de AMANHÃ", ja && "Não foi achada pronta de ontem", !ja && urg.length && `Preparar agora: ${urg.map(Ficha.chamada).join(", ")}`, fora && "Fora da ordem" + (volta ? `: você parou em ${Ficha.chamada(volta)}` : ""), velha && `Sem atualização desde ${new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. As dietas podem ter mudado.`, tem && Nuvem.sumico() ? "Muitas fichas sumiram da pasta: continue com estas e avise o responsável pelas dietas" : tem && Nuvem.estado().erro && navigator.onLine && !window.EXEMPLO_FICHAS && Nuvem.estado().t + ": abra o Menu"].filter(Boolean).join(" · ");
   if (!tem) return m.replaceChildren(inicio());
-  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length))))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
+  if (!b) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Qual é a bancada?"), el("div", { cls: "escolhas" }, bancadas().map(x => el("button", { onclick: () => troca({ bancada: x }) }, x, el("small", {}, quantas(doDia(x).length)))), el("button", { onclick: () => troca({ bancada: MOTORISTA }) }, MOTORISTA, el("small", {}, (q => q === 1 ? "1 entrega" : q + " entregas")(Entregas.todas(asEntregas()).length)))), el("p", {}, el("button", { cls: "btn", onclick: Impressao.abre }, "Imprimir fichas"))));
   if (!lista.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma ficha para este dia"), el("p", {}, `A bancada ${b} não tem dieta liberada para ${Ficha.NOMEDIA[n]}.`)));
   const ant = $("#bAnt"), px = $("#bProx"), nome = x => (x.vet ? "Veterinária: " : "") + chama(x); ant.disabled = !fora && !!f && !pos && !pag; ant.replaceChildren(fora ? "Voltar" : "Anterior");
   if (ja) {
@@ -322,6 +326,26 @@ function indice(fica, exped) {
 }
 $("#bLista").onclick = () => indice();
 
+/* ---------- motorista ----------
+   As entregas do dia, por ponto de distribuição: as dietas da manhã e da tarde e o total do dia de volumosos, rações e frutas. Uma marca em cada uma, ou em todas do ponto. As marcas vão para a pasta (entregas.js). */
+const MOTORISTA = "Motorista", asEntregas = () => Entregas.lista(inteiras(), Entregas.iso(dia()), nDia(dia()));
+function telaMotorista(m) {
+  const l = asEntregas(), t = Entregas.todas(l), sim = P.amanha ? {} : Entregas.marcas(), feitas = t.filter(x => sim[x.chave]).length, y = m.querySelector(".entrG") ? m.scrollTop : 0;
+  $("#onde").replaceChildren("Entregas", el("span", {}, ` · ${P.amanha ? "amanhã, " : ""}${Ficha.NOMEDIA[nDia(dia())]}, ${dia().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`));
+  $("#conta").textContent = !t.length || P.amanha ? "" : feitas < t.length ? `${feitas} de ${t.length} entregues` : "tudo entregue";
+  $("#aviso").textContent = [window.EXEMPLO_FICHAS?.aviso, P.amanha && "Entregas de AMANHÃ", !P.amanha && Entregas.recado()].filter(Boolean).join(" · ");
+  if (!t.length) return m.replaceChildren(el("div", { cls: "centro" }, el("h1", {}, "Nenhuma entrega neste dia")));
+  const poeMarca = (cs, v) => { if (!Entregas.marca(cs, v)) alert("Não consegui guardar a marca neste aparelho."); desenha(); };
+  const linha = x => { const f = sim[x.chave]; return el("button", { cls: "entr" + (x.levar ? " lev" : ""), "aria-pressed": String(!!f), disabled: !!P.amanha, onclick: () => poeMarca([x.chave], !f) }, el("i", {}), el("span", {}, el("b", {}, x.nome), el("small", {}, x.onde)), f ? el("em", {}, "Entregue ", f.h) : null); };
+  // São centenas de entregas: cada ponto fica fechado, com a conta do que já foi, e abre um de cada vez.
+  const ponto = (k, p) => { const id = k + p.s, ab = pontoAberto === id, falta = p.l.filter(x => !sim[x.chave]).map(x => x.chave), n = p.l.length - falta.length;
+    return el("div", { cls: "entrG" + (ab ? " ab" : "") }, el("button", { cls: "entrP" + (falta.length || P.amanha ? "" : " ok"), "aria-expanded": String(ab), onclick: e => { const antes = e.currentTarget.getBoundingClientRect().top; pontoAberto = ab ? null : id; desenha(); const c = [...m.querySelectorAll(".entrP")].find(x => x.dataset.p === id); m.scrollTop += c.getBoundingClientRect().top - antes; }, "data-p": id }, el("b", {}, p.s), el("span", {}, P.amanha ? String(p.l.length) : falta.length ? `${n} de ${p.l.length}` : "✓ tudo entregue"), icone("seta", "20")),
+      ab ? [P.amanha || p.l.length < 2 || !falta.length ? null : el("button", { cls: "btn entrT", onclick: () => poeMarca(falta, true) }, n ? `Marcar as ${falta.length} que faltam`.replace(/^Marcar as 1 que faltam$/, "Marcar a que falta") : `Marcar todas (${falta.length})`), p.l.map(linha)] : null); };
+  m.replaceChildren(el("div", { cls: "turnos" }, l.map(x => el("section", {}, el("h3", {}, x.t), x.pontos.map(p => ponto(x.t, p)))),
+    Entregas.temLevar(Entregas.iso(dia())) ? null : el("p", { cls: "semh" }, "Sem a lista de volumosos, rações e frutas deste dia. Ela chega quando alguém abre a Formulação ou o Painel no computador, com internet."))); m.scrollTop = y;
+}
+let pontoAberto = null, vaiEntregas; Entregas.liga({ avisa: () => { if (P.bancada === MOTORISTA) desenha(); }, pede: () => { clearTimeout(vaiEntregas); vaiEntregas = setTimeout(() => { if (!window.EXEMPLO_FICHAS) Nuvem.entregas(); }, 1200); } });
+
 /* ---------- primeira vez e menu ---------- */
 function inicio() {
   const con = Nuvem.conectado(), es = Nuvem.estado(), c = (t, ...x) => el("div", { cls: "centro" }, el("h1", {}, t), ...x);
@@ -368,11 +392,11 @@ const ponte = {
   }
 };
 Impressao.liga({
-  fichas: inteiras, bancadas, bancada: () => P.bancada, aberta: () => lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)),
+  fichas: inteiras, bancadas, bancada: () => P.bancada === MOTORISTA ? null : P.bancada, aberta: () => lista[pos] && inteiras().find(x => x.id === (lista[pos].dieta || lista[pos].id)),
   situacao: () => { const l = cofre().lida; return l ? "Dietas atualizadas em " + new Date(l).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) + "." : ""; },
   atualiza() { if (!window.EXEMPLO_FICHAS && Nuvem.conectado()) Nuvem.sincronizar(); }
 });
-viraDia(); desenha(); acorda();
+viraDia(); desenha(); acorda(); addEventListener("offline", () => { if (P.bancada === MOTORISTA) desenha(); });
 let gira; addEventListener("resize", () => { clearTimeout(gira); gira = setTimeout(desenha, 150); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { acorda(); if (viraDia()) desenha(); if (!window.EXEMPLO_FICHAS) Nuvem.sincronizar(); } });
 if (!window.EXEMPLO_FICHAS) {
