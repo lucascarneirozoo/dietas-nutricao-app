@@ -35,9 +35,10 @@ const Copia = (() => {
 
   /* ---------- cópias ---------- */
   function tela(recado) {
+    const protege = guarda.ler("gravaDireta", null); // o teste da gravação neste navegador (nuvem.js)
     const l = el("div", {}, el("p", { cls: "muted" }, "Procurando as cópias…")), diz = el("div", { cls: "recado", role: "status" }, recado);
     const faz = el("button", { onclick: async () => { faz.disabled = true; diz.replaceChildren("Fazendo a cópia…"); const ok = await Nuvem.fazCopia(); if (diz.isConnected) tela(ok ? "Cópia feita." : "Não consegui fazer a cópia. Confira a internet e o aviso no alto da tela."); } }, "Fazer uma cópia agora");
-    janela("Cópia de segurança", null, corpo(el("p", { cls: "muted" }, "Uma por semana, no OneDrive. Ficam as 12 últimas."), chips(faz), diz, l));
+    janela("Cópia de segurança", null, corpo(el("p", { cls: "muted" }, "Uma por semana, no OneDrive. Ficam as 12 últimas."), chips(faz), diz, l, protege && el("p", { cls: "muted" }, `Proteção quando duas pessoas salvam ao mesmo tempo: ${protege.ok ? "completa" : "parcial"}.`)));
     Nuvem.copias().then(c => l.replaceChildren(...(c.length ? c.map((x, k) => el("button", { cls: "op", onclick: () => abreCopia(x) }, el("b", {}, dataTxt(x.data)), el("small", {}, k ? "Ver e recuperar" : "A mais recente. Ver e recuperar"))) : [el("p", { cls: "muted" }, "Nenhuma cópia ainda.")])),
       () => l.replaceChildren(el("p", { cls: "muted" }, "Não consegui ver as cópias. Confira a internet e tente de novo.")));
   }

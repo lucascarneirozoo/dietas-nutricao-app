@@ -11,7 +11,7 @@ const Nuvem = (() => {
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
-  let pca = null, conta = null, rodando = false, denovo = false, estado = { t: "" }, avisa = () => {}, app = null, sumico = null, pedida = null, tentou = 0;
+  let pca = null, conta = null, rodando = false, denovo = false, estado = { t: "" }, avisa = () => {}, app = null, sumico = null, pedida = null, tentou = 0, recusou = false, recusas = 0, provada = null;
   const muda = (t, erro) => { estado = { t, erro: !!erro }; avisa(); };
 
   async function iniciar(a) {
@@ -52,6 +52,37 @@ const Nuvem = (() => {
     if (!r.ok) { const e = new Error("download " + r.status); e.status = r.status; throw e; }
     return r;
   }
+
+  /* ---------- gravação protegida ---------- */
+  // Só grava se o arquivo ainda for a versão que o app leu (tag) ou, sem tag, se ele ainda não existe. Se não for, dá erro 412 ou 409, e quem chamou lê de novo antes de mandar.
+  // A Microsoft documenta essa condição na sessão de envio (createUploadSession), mas não na gravação direta. Por isso cada navegador experimenta a direta uma vez, em um arquivo de teste que é apagado, e só a usa se ela recusar como deve.
+  // Na sessão, a versão é conferida ao abrir o envio, logo antes de mandar: sobra um intervalo bem menor, e não nenhum.
+  const mudouLa = e => [409, 412].includes(e.status), NOVO = "?@microsoft.graph.conflictBehavior=fail";
+  async function direta(tok, drive, raiz) {
+    const g = provada || guarda.ler("gravaDireta", null); if (g?.drive === drive) return g.ok;
+    const nome = `Teste de gravação ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.txt`, novo = `/drives/${drive}/items/${raiz}:/${encodeURIComponent(nome)}:/content${NOVO}`;
+    const poe = (url, corpo, tag) => graph(tok, url, { method: "PUT", headers: { "Content-Type": "text/plain", ...(tag && { "If-Match": tag }) }, body: corpo });
+    const recusa = (p, s) => p.then(() => false, e => { if (e.status === s) return true; throw e; });
+    let a = null, ok = false;
+    try {
+      a = await poe(novo, "1"); const url = `/drives/${drive}/items/${a.id}/content`;
+      const b = await poe(url, "2", a.cTag).catch(e => { if ([400, 412].includes(e.status)) return null; throw e; }); // nem a versão certa ele aceita
+      ok = !!b && b.cTag !== a.cTag && await recusa(poe(url, "3", a.cTag), 412) && await recusa(poe(novo, "4"), 409);
+      provada = { drive, ok }; guarda.por("gravaDireta", provada);
+    } catch (e) { console.warn("teste de gravação", e); ok = false; } // não deu para testar: desta vez vai pela sessão
+    finally { if (a) await graph(tok, `/drives/${drive}/items/${a.id}`, { method: "DELETE" }).catch(() => {}); }
+    return ok;
+  }
+  // i: o arquivo como o app leu, se existe. pai e nome: onde criar, se não existe. raiz: a pasta de dados, para o teste.
+  async function grava(tok, drive, raiz, i, pai, nome, corpo) {
+    const url = i ? `/drives/${drive}/items/${i.id}` : `/drives/${drive}/items/${pai}:/${encodeURIComponent(nome)}:`, cond = i && { "If-Match": i.cTag };
+    if (await direta(tok, drive, raiz)) return graph(tok, `${url}/content${i ? "" : NOVO}`, { method: "PUT", headers: { "Content-Type": "application/json", ...cond }, body: corpo });
+    const o = json("POST", { item: { "@microsoft.graph.conflictBehavior": i ? "replace" : "fail" } }), s = await graph(tok, `${url}/createUploadSession`, { ...o, headers: { ...o.headers, ...cond } });
+    const b = new TextEncoder().encode(corpo), r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Range": `bytes 0-${b.length - 1}/${b.length}` }, body: b }); // sem o login: o endereço já vem autorizado
+    if (!r.ok) { const e = new Error("envio " + r.status); e.status = r.status; throw e; }
+    const n = await r.json(); return n.cTag ? n : graph(tok, `/drives/${drive}/items/${n.id}`);
+  }
+
   const arquivo = d => `${d.nome.replace(/[\\/:*?"<>|#%]/g, "-").replace(/[. ]+$/, "").slice(0, 80)} [${d.id}].json`;
   const idDe = nome => /\[([a-z0-9]+)\]\.json$/i.exec(nome)?.[1];
   const conteudo = d => { const { od, pend, fora, ...x } = d; return JSON.stringify({ versao: 1, ...x }, null, 1); };
@@ -70,14 +101,15 @@ const Nuvem = (() => {
   }
 
   // Um arquivo de cadastro que é lido e escrito: as marcas (Marcas.json) ou as configurações. m cuida do conteúdo; i é o arquivo na pasta, se existe.
-  async function cadastro(tok, drive, raiz, i, m, nome, oque) {
+  async function cadastro(tok, drive, pai, i, m, nome, oque, raiz = pai) {
     if (i && i.cTag !== m.tag()) {
       try { m.junta(await (await baixa(tok, drive, i)).json(), i.cTag); }
       catch (e) { if (e.status || e.cheia) throw e; return app.aviso(`Não consegui ler o arquivo ${nome} da pasta. ${oque} daqui não foram enviadas.`); } // não escreve por cima
     }
     if (!m.pend()) return;
-    const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${encodeURIComponent(nome)}:/content`;
-    m.enviado(corpo, (await graph(tok, url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo })).cTag);
+    const corpo = m.conteudo(); let n;
+    try { n = await grava(tok, drive, raiz, i, pai, nome, corpo); } catch (e) { if (!mudouLa(e)) throw e; recusou = denovo = true; return; } // alguém gravou neste meio-tempo: na volta, lê, junta e manda
+    m.enviado(corpo, n.cTag);
     if (m.pend()) denovo = true;
   }
 
@@ -196,7 +228,7 @@ const Nuvem = (() => {
     if (app.fichas) return leFichas();
     if (!conta || !navigator.onLine) return avisa();
     if (rodando) { denovo = true; return; }
-    rodando = true; muda("Sincronizando…");
+    rodando = true; recusou = false; muda("Sincronizando…");
     try {
       let tok;
       try { tok = (await pca.acquireTokenSilent({ scopes: ESCOPOS, account: conta })).accessToken; }
@@ -230,7 +262,7 @@ const Nuvem = (() => {
       // 1. o que foi apagado aqui (vai para a lixeira do OneDrive), se ninguém mudou lá depois
       for (const [id, tag] of Object.entries(app.apagadas())) {
         const i = la[id];
-        if (i && i.cTag === tag) { try { await graph(tok, `/drives/${drive}/items/${i.id}`, { method: "DELETE" }); } catch (e) { if (e.status !== 404) throw e; } delete la[id]; }
+        if (i && i.cTag === tag) { try { await graph(tok, `/drives/${drive}/items/${i.id}`, { method: "DELETE", headers: { "If-Match": i.cTag } }); } catch (e) { if (e.status === 412) recusou = denovo = true; else if (e.status !== 404) throw e; } delete la[id]; }
         app.esqueceApagada(id);
       }
       // 2. o que mudou aqui
@@ -243,14 +275,15 @@ const Nuvem = (() => {
           try { d = app.conflito(d.id, { ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); } catch (e) { cheia = semEspaco(e); continue; } // as duas não couberam: nada muda, nem aqui nem lá
           if (!d) continue;
         }
-        const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
+        const corpo = conteudo(d), nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
         app.enviando(d.id, marcaDe(d));
-        if (i) {
-          if (i.name !== nome || i.fora !== fora) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
-          i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
-        } else i = await graph(tok, `/drives/${drive}/items/${sub.id}:/${encodeURIComponent(nome)}:/content`, corpo);
+        // Primeiro o conteúdo, com a condição, e só depois o nome e a pasta. Se a versão mudar ao renomear, a etapa 3 baixa a dieta outra vez, porque tag é a do conteúdo que saiu daqui.
+        let tag;
+        try { const n = await grava(tok, drive, raiz.id, i, sub.id, nome, corpo); tag = n.cTag; i = { ...i, ...n, name: i?.name ?? nome, fora: i ? i.fora : fora }; }
+        catch (e) { if (!mudouLa(e)) throw e; recusou = denovo = true; continue; } // alguém gravou neste meio-tempo: na volta, vale a regra das duas versões
+        if (i.name !== nome || i.fora !== fora) i = await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
         la[d.id] = { ...i, fora };
-        try { app.enviada(d, fora, { id: i.id, tag: i.cTag }); } catch (e) { cheia = semEspaco(e); } // já está na pasta: as outras seguem
+        try { app.enviada(d, fora, { id: i.id, tag }); } catch (e) { cheia = semEspaco(e); } // já está na pasta: as outras seguem
       }
       if (cheia) throw cheia;
       // 3. o que mudou lá
@@ -268,16 +301,18 @@ const Nuvem = (() => {
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
       for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"], [app.alimentos.ARQUIVO, app.alimentos, "Os alimentos novos"], [app.precos.ARQUIVO, app.precos, "Os preços"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
-      await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição");
+      await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição", raiz.id);
       if (!app.internados.refaz()) { const e = new Error("internados"); e.cheia = true; throw e; }
-      await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
+      await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados", raiz.id);
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
       if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
-      muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
+      recusas = recusou ? recusas + 1 : 0;
+      if (recusas > 4) { recusas = 0; denovo = false; throw new Error("gravação recusada várias vezes seguidas"); } // para não ficar tentando sem fim
+      if (!recusou) muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
     } catch (e) { console.warn(e); if (e.cheia) denovo = false; muda(e.cheia ? "Memória cheia" : "Não consegui sincronizar", true); } // repetir logo em seguida daria no mesmo
     finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } else if (pedida) { pedida(false); pedida = null; } }
   }
