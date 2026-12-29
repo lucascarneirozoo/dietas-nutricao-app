@@ -1,5 +1,7 @@
 # Banco de alimentos e fichas nunca entram no repositório
 *.xlsm
 *.xlsx
+# Só o modelo em branco do cadastro de alimentos, sem dados: o app precisa dele para funcionar sem internet
+!/planilha-alimentos.xlsx
 *.csv
 *teste*.html
