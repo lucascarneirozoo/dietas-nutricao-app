@@ -19,10 +19,10 @@ const Marcas = (() => {
     if (!la || typeof la.produtos !== "object" || Object.values(la.produtos).some(p => !Array.isArray(p.marcas))) throw new Error("formato");
     const m = tudo(), r = { ...la.produtos }; let pend = false;
     for (const [c, p] of Object.entries(m.produtos)) if (!r[c] || (p.data || "") > (r[c].data || "")) { r[c] = p; pend = true; }
-    guarda.por("marcas", { produtos: r, pend, tag }); pedeDesenho();
+    guarda.exige("marcas", { produtos: r, pend, tag }); pedeDesenho();
   }
   // Só dá por enviado se nada mudou durante o envio.
-  function enviado(texto, tag) { const m = tudo(); m.tag = tag; m.pend = conteudo() !== texto; guarda.por("marcas", m); }
+  function enviado(texto, tag) { const m = tudo(); m.tag = tag; m.pend = conteudo() !== texto; guarda.exige("marcas", m); }
   const conteudo = () => JSON.stringify({ versao: 1, produtos: tudo().produtos }, null, 1);
 
   /* ---------- produtos do Estoque ---------- */

@@ -42,10 +42,10 @@ const Precos = (() => {
       const r = n.entregas[q] = structuredClone(la.entregas[q] || {}); Object.entries(c.entregas[q]).forEach(([d, l]) => Object.entries(l).forEach(([i, x]) => { const y = r[d]?.[i]; if (!y || (x.em || "") > (y.em || "")) (r[d] ||= {})[i] = x; }));
       n.medias[q] = { ...c.medias[q], ...la.medias[q] };
     }
-    const f = fecha(n); guarda.por("precos", { ...f, tag, pend: escreve(f) !== escreve({ entregas: la.entregas, medias: la.medias }) });
+    const f = fecha(n); guarda.exige("precos", { ...f, tag, pend: escreve(f) !== escreve({ entregas: la.entregas, medias: la.medias }) });
     if (naTela && $("#dlg").open && $("#dlg .prTab") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) naTela();
   }
-  function enviado(texto, tag) { guarda.por("precos", { ...estado(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("precos", { ...estado(), tag, pend: conteudo() !== texto }); }
 
   /* ---------- consultas ---------- */
   // O último preço de um item até uma data: { ...anotação, d: data da entrega }. Entrega sem o preço dele não conta: continua valendo o anterior.

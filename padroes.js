@@ -19,10 +19,10 @@ const Padroes = (() => {
     for (const d of m.dietas) if (!((por.get(d.id)?.data || "") >= (d.data || "")) && !((apagadas[d.id] || "") >= (d.data || ""))) { por.set(d.id, d); pend = true; }
     for (const [id, em] of Object.entries(m.apagadas)) if (em > (apagadas[id] || "")) { apagadas[id] = em; pend = true; }
     const dietas = [...por.values()].filter(d => !(apagadas[d.id] > (d.data || "")));
-    if (!guarda.por("padroes", { dietas, apagadas, pend, tag })) throw new Error("sem espaço");
+    guarda.exige("padroes", { dietas, apagadas, pend, tag });
     const nova = D.padrao && !sujo && acha(D.id); if (nova && essencia(nova) !== essencia(D)) abre(nova); else pedeDesenho();
   }
-  function enviado(texto, tag) { guarda.por("padroes", { ...tudo(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("padroes", { ...tudo(), tag, pend: conteudo() !== texto }); }
   function grava(muda) {
     const m = tudo(); muda(m); m.pend = true;
     if (!guarda.por("padroes", m)) { toast("Não consegui salvar neste navegador."); return false; }

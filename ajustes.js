@@ -30,10 +30,10 @@ const Ajustes = (() => {
     if (!valida(la?.setores)) throw new Error("formato");
     const b = la.blocos; if (b != null && (typeof b !== "object" || Array.isArray(b) || !Object.values(b).every(l => Array.isArray(l) && l.every(x => typeof x === "string" && x.trim())))) throw new Error("formato");
     if (la.geladeira != null && !(typeof la.geladeira === "object" && Object.values(la.geladeira).every(l => Array.isArray(l) && l.every(x => typeof x === "string")))) throw new Error("formato");
-    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.por("config", { ...c, tag }); else guarda.por("config", { setores: la.setores, blocos: b || undefined, geladeira: la.geladeira, data: la.data, tag });
+    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.exige("config", { ...c, tag }); else guarda.exige("config", { setores: la.setores, blocos: b || undefined, geladeira: la.geladeira, data: la.data, tag });
     pedeDesenho();
   }
-  function enviado(texto, tag) { guarda.por("config", { ...ler(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("config", { ...ler(), tag, pend: conteudo() !== texto }); }
   const grava = l => gravaTudo({ setores: ordem(l) });
   function gravaTudo(o) {
     if (!guarda.por("config", { ...ler(), ...o, data: new Date().toISOString(), pend: true })) { toast("Não consegui guardar neste navegador."); return false; }
@@ -90,8 +90,9 @@ const Ajustes = (() => {
 
   // Liga ou desliga a geladeira da bancada b (l: as dietas com caixa própria; nada: desligada) e acerta as fichas liberadas dela, sem liberar de novo: as quantidades são as mesmas.
   function gravaGeladeira(b, l) {
-    const { [b]: _, ...g } = ler().geladeira || {}; if (!gravaTudo({ geladeira: l ? { ...g, [b]: l } : g })) return false;
-    guarda.por("lista", salvas().map(d => { const f = d.ficha?.bancada === b ? comCaixa(d.ficha, d.id) : d.ficha; return f === d.ficha ? d : { ...d, ficha: f, data: new Date().toISOString(), pend: true }; }));
+    const { [b]: _, ...g } = ler().geladeira || {}, antes = ler().geladeira; if (!gravaTudo({ geladeira: l ? { ...g, [b]: l } : g })) return false;
+    const coube = guarda.por("lista", salvas().map(d => { const f = d.ficha?.bancada === b ? comCaixa(d.ficha, d.id) : d.ficha; return f === d.ficha ? d : { ...d, ficha: f, data: new Date().toISOString(), pend: true }; }));
+    if (!coube) { gravaTudo({ geladeira: antes }); toast("Não consegui guardar neste navegador."); return false; }
     if (D.ficha) { D.ficha = comCaixa(D.ficha); guarda.por("rascunho", D); } Internados.refaz(); Nuvem.sincronizar(); pedeDesenho(); return true;
   }
 

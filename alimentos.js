@@ -145,9 +145,9 @@ const Alimentos = (() => {
     if (!la?.alimentos || typeof la.alimentos !== "object" || !Object.values(la.alimentos).every(a => (a.fora || a.vale || a.pede) && dadosBons(a.vale) && dadosBons(a.pede))) throw new Error("formato");
     const t = ler(), r = { ...la.alimentos }, igual = (x, y) => JSON.stringify(x) === JSON.stringify(y); let pend = false;
     for (const [id, a] of Object.entries(t.alimentos || {})) { const x = r[id] ? une(a, r[id]) : a; if (!igual(x, r[id])) { r[id] = x; pend = true; } }
-    guarda.por("alimentos", { alimentos: r, pend, tag }); refaz();
+    guarda.exige("alimentos", { alimentos: r, pend, tag }); refaz();
   }
-  function enviado(texto, tag) { guarda.por("alimentos", { ...ler(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("alimentos", { ...ler(), tag, pend: conteudo() !== texto }); }
 
   /* ---------- enviar, aprovar, devolver e retirar ---------- */
   const agora = () => new Date().toISOString(), novoId = k => Date.now().toString(36) + k + Math.random().toString(36).slice(2, 5);

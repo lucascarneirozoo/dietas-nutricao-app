@@ -10,7 +10,18 @@ const formatos = {}; // criar um formato de número custa caro, e a tela escreve
 const nf = (v, d = 0) => typeof v !== "number" ? v.toLocaleString("pt-BR", { maximumFractionDigits: d }) : (formatos[d] ||= new Intl.NumberFormat("pt-BR", { maximumFractionDigits: d })).format(v);
 const lerNum = t => { const s = String(t).trim(), n = parseFloat(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return isFinite(n) ? n : 0; };
 const peso = (g, p) => g >= 1000 ? nf(g / 1000, 3) + " kg" : nf(g, p && p < 1 ? 2 : 0) + " g";
-const guarda = { ler(k, p) { try { return JSON.parse(localStorage.getItem("dietas." + k)) ?? p; } catch { return p; } }, por(k, v) { try { localStorage.setItem("dietas." + k, JSON.stringify(v)); return true; } catch { return false; } } };
+// O que fica guardado neste navegador. por responde se conseguiu guardar. exige é para o que não pode se perder: sem espaço, interrompe quem chamou, com um erro que tem cheia: true.
+// falta: o que não coube na última tentativa. aoFaltar avisa a tela quando isso muda (app.js).
+const guarda = {
+  falta: new Set(), aoFaltar: null,
+  ler(k, p) { try { return JSON.parse(localStorage.getItem("dietas." + k)) ?? p; } catch { return p; } },
+  por(k, v) {
+    let coube = true; try { localStorage.setItem("dietas." + k, JSON.stringify(v)); } catch { coube = false; }
+    if (guarda.falta.has(k) === coube) { coube ? guarda.falta.delete(k) : guarda.falta.add(k); guarda.aoFaltar?.(); }
+    return coube;
+  },
+  exige(k, v) { if (!guarda.por(k, v)) { const e = new Error("sem espaço no navegador: " + k); e.cheia = true; throw e; } return true; }
+};
 // O mesmo que guarda.ler, sem montar tudo de novo enquanto o que está guardado não muda. Confere o texto a cada leitura, porque outra aba pode ter gravado.
 // SÓ PARA LEITURA: quem chama recebe sempre os mesmos objetos. Para alterar, use guarda.ler.
 // f (opcional): prepara o que foi lido, e o resultado também fica pronto. Cada uso guarda o seu: const x = leitura("marcas", {}, m => …), e depois x().
