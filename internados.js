@@ -270,8 +270,8 @@ const Internados = (() => {
   }
   function previa(final) {
     const { fichas, subs } = monta(final, ler(), true), nome = id => dietas().find(d => d.id === id)?.nome, desc = Object.entries(subs).filter(([, x]) => x.s);
-    const d = janela("Como vai ficar na bancada", null, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, bt("Voltar", () => tela(), "")),
-      desc.length ? el("div", { cls: "intDesc" }, el("b", {}, "Recintos de origem"), desc.map(([id, x]) => el("p", {}, `${nome(id)}: ${x.ficha ? x.ficha.rec.mudou.join("; ") : "sem ficha enquanto o animal estiver internado"}`))) : null, fichas.map(f => el("div", { cls: "intF" }, Ficha.folha(f)))));
+    const d = janela("Como vai ficar na bancada", null, el("div", { cls: "corpo" },
+      desc.length ? el("div", { cls: "intDesc" }, el("b", {}, "Recintos de origem"), desc.map(([id, x]) => el("p", {}, `${nome(id)}: ${x.ficha ? x.ficha.rec.mudou.join("; ") : "sem ficha enquanto o animal estiver internado"}`))) : null, fichas.map(f => el("div", { cls: "intF" }, Ficha.folha(f)))), ["Internados", () => tela()]);
     d.classList.add("larga"); d.classList.remove("inter"); d.scrollTop = 0; d.addEventListener("close", () => d.classList.remove("larga"), { once: true });
   }
   function manda(final) {

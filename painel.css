@@ -17,7 +17,7 @@ dialog.painel .pCorpo{display:grid;grid-template-columns:212px minmax(0,1fr);gap
 .pTab{display:grid;grid-template-columns:minmax(110px,170px) repeat(var(--n),minmax(0,1fr));gap:0 16px;font-variant-numeric:tabular-nums}.pTab>*{border-bottom:1px solid var(--linha);min-height:34px;display:flex;align-items:center}.pTab>b{font-size:17px;color:var(--verde)}
 .pTab .pVal{font-size:19px;font-weight:700}.pTab .pRot{color:var(--cinza)}.pTab .pSec{grid-column:1/-1;font-weight:700;color:var(--oliva);padding-top:14px}
 .pCel{gap:8px}.pCel i{flex:none;max-width:calc(100% - 40px);height:18px;border-radius:3px;background:var(--verde)}.pCel span{font-weight:600}.pCel.pico i{background:#C7A530}.pCel.pico span{font-weight:800}.pCel.am i{background:var(--oliva);opacity:.6}
-.pAcao{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0}.pAcao>:first-child{flex:1 1 300px;margin:0}
+.pAcao{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0}.pAcao>:first-child{flex:1 1 300px;margin:0}.pAcao>.voltar:first-child{flex:none}.pAcao>.voltar+h3{flex:1 1 200px;margin:0}
 .pSet{border-top:1px solid var(--linha)}.pLin{display:grid;grid-template-columns:minmax(0,1fr) 110px 116px;gap:12px;align-items:center;font-variant-numeric:tabular-nums}.pLin>span{text-align:right;font-weight:600}
 .pNome{border:0;background:none;text-align:left;padding:8px 0;min-height:56px}.pNome b{font-size:18px;color:var(--verde);display:block}.pNome b::before{content:"▸ "}.pNome[aria-expanded=true] b::before{content:"▾ "}.pNome small{color:var(--cinza);padding-left:18px}
 .pSet h4{margin-left:18px}.pItem{margin-left:18px;border-top:1px dashed var(--linha)}.pItem span{flex:1}.pItem small{color:var(--cinza)}.pItem.ok,.pSet.ok .pNome{opacity:.5}

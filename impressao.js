@@ -5,9 +5,11 @@
 const Impressao = (() => {
   let quais = null, amanha = false; // quais: a bancada escolhida; nada: todas
   let fonte = null;
-  function liga(f) { fonte = f; const d = $("#dlg"); d.addEventListener("close", () => { if (!d.open) d.classList.remove("impr"); }); }
+  function liga(f) { fonte = f; const d = dlg(); d.addEventListener("close", () => { if (!d.open) d.classList.remove("impr"); }); }
+  // Quem abre por cima de outra janela (o Painel) usa a segunda: ao fechar, a primeira continua onde estava.
+  const dlg = () => $(fonte.volta ? "#dlg2" : "#dlg");
   // Terminou: volta para a tela que abriu esta ou só fecha.
-  const encerra = () => { const d = $("#dlg"); d.classList.remove("impr"); if (fonte.volta) fonte.volta(); else d.close(); };
+  const encerra = () => { const d = dlg(); d.classList.remove("impr"); d.close(); fonte.volta?.(); };
   const papeis = () => guarda.ler("impressas", {}), chave = f => f.id + "|" + f.bancada;
   const escolhidas = () => quais ? [quais] : fonte.bancadas();
   const daBancada = b => Ficha.ordena(fonte.fichas().filter(f => f.bancada === b && f.refeicoes.length));
@@ -102,7 +104,7 @@ const Impressao = (() => {
     addEventListener("afterprint", () => confirma(fichas, apaga), { once: true }); Ficha.imprime(folhas.map(x => typeof x.folha === "function" ? x.folha() : x));
   }
   function confirma(fichas, apaga) {
-    const d = $("#dlg"), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = f.folha ? { l: f.l, t: f.t, r: "", d: new Date().toISOString() } : { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f), ...(f.recintos && { s: 1 }) }); guarda.por("impressas", p); } encerra(); };
+    const d = dlg(), fim = sim => () => { if (sim) { const p = papeis(); apaga.forEach(k => delete p[k]); fichas.forEach(f => p[chave(f)] = f.folha ? { l: f.l, t: f.t, r: "", d: new Date().toISOString() } : { l: Ficha.versao(f), t: Ficha.titulo(f).t, r: Ficha.onde(f), ...(f.recintos && { s: 1 }) }); guarda.por("impressas", p); } encerra(); };
     d.className = "impr"; d.replaceChildren(el("h2", {}, "As folhas saíram da impressora?"), el("p", {}, "Com o Sim, o app guarda que estas fichas estão na pasta e, da próxima vez, mostra só o que mudar."),
       el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: fim(true) }, "Sim, saíram"), el("button", { cls: "btn", onclick: fim(false) }, "Não")));
     if (!d.open) d.showModal();
@@ -116,10 +118,10 @@ const Impressao = (() => {
   const conta = (n, um, varios) => n === 1 ? "1 " + um : n + " " + varios;
   const quantas = l => { const n = l.filter(x => x.folha).length; return conta(l.length - n, "ficha", "fichas") + (n ? ` e ${conta(n, "folha", "folhas")} de blocos e rações` : ""); };
   function tela() {
-    const d = $("#dlg"), f = fonte.aberta?.(), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia()));
+    const d = dlg(), f = fonte.aberta?.(), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia()));
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t);
     const opcao = (t, s, vai, pode = true) => el("button", { cls: "opc", disabled: !pode, onclick: () => { d.close(); vai(); } }, el("b", {}, t), el("small", {}, s));
-    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, fonte.volta ? botaoVoltar("Painel", encerra) : null, el("h2", {}, "Imprimir"), botaoFechar(() => { d.classList.remove("impr"); d.close(); })),
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir"), botaoFechar(encerra)),
       el("div", { cls: "linha" }, escolha("Todas", !quais, () => { quais = null; }), fonte.bancadas().map(b => escolha(b, quais === b, () => { quais = b; }))),
       opcao("Só o que mudou", !m.some(x => x.ja) ? "Imprima a pasta inteira uma vez neste computador. Depois, aqui aparece só o que mudar." : novas + sai.length ? [novas && conta(novas, "folha nova", "folhas novas"), some && conta(some, "folha para só retirar", "folhas para só retirar") + " da pasta"].filter(Boolean).join(" e ") : "Nada mudou desde a última impressão", mudou, m.some(x => x.ja) && novas + sai.length > 0),
       opcao("A pasta inteira", quantas(m.flatMap(x => x.tudo)) + ", na ordem", tudo, escolhidas().some(b => daBancada(b).length)),
@@ -131,6 +133,6 @@ const Impressao = (() => {
   function doDiaImprime(dia) { const l = dia.flatMap(x => x()).filter(Boolean); if (!l.length) return encerra(); if (fonte.volta) addEventListener("afterprint", encerra, { once: true }); Ficha.imprime(l); }
   // Busca as dietas antes, para não imprimir ficha velha. A tela se refaz quando elas chegam.
   function abre() { quais = fonte.bancada?.() || null; tela(); fonte.atualiza(); }
-  const refaz = () => { const d = $("#dlg"); if (d.open && d.classList.contains("impr") && $(".opc")) tela(); };
+  const refaz = () => { const d = fonte && dlg(); if (d?.open && d.classList.contains("impr") && $(".opc")) tela(); };
   return { liga, abre, refaz, folhaDoDia, mudancas, pasta };
 })();

@@ -82,11 +82,11 @@ const Marcas = (() => {
   async function ligar() {
     const l = await estoque(), ja = ligados().map(x => x[0]);
     if (!l.length) return toast("Não consegui ler os produtos do Estoque. Confira a internet.");
-    escolher("Produto do Estoque", l.filter(p => !ja.includes(p.c)).map(p => ({ v: p, t: p.n, s: p.emb })), p => novaMarca(p.c, p.n), true);
+    escolher("Produto do Estoque", l.filter(p => !ja.includes(p.c)).map(p => ({ v: p, t: p.n, s: p.emb })), p => novaMarca(p.c, p.n, ["Rações", () => tela()]), true, null, ["Rações", () => tela()]);
   }
-  function novaMarca(cod, nome) {
+  function novaMarca(cod, nome, volta) {
     const ops = Object.values(ALIM).filter(a => !/^(Frutas|Legumes|Verduras)$/.test(a["Grupo alimentar"]) && !doAlimento(a.Alimento)).map(a => ({ v: a.Alimento, t: a.Alimento, s: CAT[a["Grupo alimentar"]]?.nome }));
-    escolher("Marca de " + nome, ops, a => { grava(cod, p => { p.nome = nome; p.marcas = [...p.marcas, a]; if (p.marcas.length === 1 && !p.falta) p.uso = a; }); produto(cod); }, true);
+    escolher("Marca de " + nome, ops, a => { grava(cod, p => { p.nome = nome; p.marcas = [...p.marcas, a]; if (p.marcas.length === 1 && !p.falta) p.uso = a; }); produto(cod); }, true, null, volta);
   }
   const numero = (cod, k, rot, p) => el("label", { cls: "c" }, rot, el("input", { inputmode: "decimal", autocomplete: "off", placeholder: k === "rende" ? "1" : "", value: p[k] ? nf(p[k], 3) : "", onchange: e => { const v = lerNum(e.target.value); grava(cod, x => { if (v > 0) x[k] = v; else delete x[k]; }); e.target.value = v > 0 ? nf(v, 3) : ""; } }));
   function produto(cod) {
@@ -100,8 +100,8 @@ const Marcas = (() => {
       el("p", { cls: "muted" }, "Rendimento: 0,5 quando metade é casca ou osso, 2 quando dobra de peso ao cozinhar. Vai servir para prever o consumo do Estoque; não muda a dieta."),
       el("p", { cls: "muted" }, "Coloque só marcas do mesmo produto. Cru, cozido ou sem pele são preparos: a escolha é feita na dieta. Se duas marcas são usadas ao mesmo tempo, cadastre dois produtos no Estoque."),
       p.trocas?.length ? el("p", { cls: "muted" }, "Última troca: " + new Date(p.trocas.at(-1).data).toLocaleDateString("pt-BR") + (p.trocas.at(-1).de ? `, de ${p.trocas.at(-1).de} para ${p.trocas.at(-1).para}.` : `, ${p.trocas.at(-1).para}.`)) : null,
-      el("div", { cls: "chips" }, el("button", { onclick: () => novaMarca(cod, p.nome) }, "+ Outra marca"), el("button", { onclick: () => tela() }, "Voltar"),
-        el("button", { onclick: () => { if (confirm(`Desligar ${p.nome}? As dietas não mudam.`)) { grava(cod, x => { x.marcas = []; x.uso = null; }); tela(); } } }, "Desligar produto"))));
+      el("div", { cls: "chips" }, el("button", { onclick: () => novaMarca(cod, p.nome, ["Produto", () => produto(cod)]) }, "+ Outra marca"),
+        el("button", { onclick: () => { if (confirm(`Desligar ${p.nome}? As dietas não mudam.`)) { grava(cod, x => { x.marcas = []; x.uso = null; }); tela(); } } }, "Desligar produto"))), ["Rações", () => tela()]);
   }
   function revisa(cod, para) {
     const p = tudo().produtos[cod], de = p.marcas.filter(m => m !== para), l = usam(p, para), emb = guarda.ler("estoque", []).find(x => x.c === cod)?.emb, sim = new Set(l.map(d => d.id));
@@ -118,7 +118,7 @@ const Marcas = (() => {
             c.piora.map(x => el("small", { cls: "baixo" }, `${x.n.nome}: ${nf(x.antes)}% → ${nf(x.p)}% do recomendado` + (x.vazio ? " (sem valor no Banco para a marca nova)" : ""))),
             !c.b.nut.length ? el("small", {}, "Sem recomendação para comparar os nutrientes.") : !c.piora.length && el("small", {}, "A troca não aumenta nenhuma falta de nutriente.")]));
       }),
-      el("div", { cls: "topo", style: "margin:16px 0 0" }, bt, el("button", { cls: "btn", onclick: () => produto(cod) }, "Voltar"))));
+      el("div", { cls: "topo", style: "margin:16px 0 0" }, bt)), ["Produto", () => produto(cod)]);
   }
   // Aviso na dieta aberta, quando o alimento é de uma marca que deixou de ser a em uso.
   function avisoMarca(i) {

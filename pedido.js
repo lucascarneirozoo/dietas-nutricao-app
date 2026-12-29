@@ -62,7 +62,7 @@ const Pedido = (() => {
     const mudou = p.es.some(e => e.l.some(x => x.base !== x.conta)), primeira = p.es[0], semUma = primeira?.nao, jaFoi = e => P.iso(e.t) < P.iso(hoje);
     // A véspera da primeira entrega que vem depois da que faltou.
     const ateQuando = () => { let x = P.mais(primeira.t, 1); for (let k = 0; k < 30 && (!P.ehEntrega(x) || P.pasta().entregas[P.iso(x)]?.nao); k++) x = P.mais(x, 1); return P.DIAS[P.semanaDe(P.mais(x, -1))]; };
-    return [el("div", { cls: "pAcao" }, el("h3", { cls: "pdT" }, "Pedido de capim"), el("button", { cls: "btn", onclick: P.volta }, "Voltar aos volumosos")),
+    return [el("div", { cls: "pAcao" }, botaoVoltar("Volumosos", P.volta), el("h3", { cls: "pdT" }, "Pedido de capim")),
       el("div", { cls: "pSel", role: "group", "aria-label": "Semana do pedido" }, [true, false].map(k => el("button", { "aria-pressed": String(k === proxima), onclick: () => { proxima = k; P.tela(); } }, k ? "Próxima semana" : "Esta semana"))),
       !p.itens.length && !p.es.every(e => e.nao) ? el("p", { cls: "muted" }, "Nenhuma dieta em uso tem capim ou feijão guandu.") : el("div", { cls: "pdDuas" },
         el("div", {}, p.es.map(e => el("section", { cls: "pdE" }, el("div", { cls: "pdC" }, el("h4", {}, diaDe(P, e), e.nao ? null : el("small", {}, uso(P, e))), jaFoi(e) ? null : el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: !e.nao, onchange: v => tem(e, v.target.checked) }), "Tem entrega")),
@@ -70,7 +70,7 @@ const Pedido = (() => {
           el("datalist", { id: "pdItens" }, sugestoes().map(n => el("option", { value: n }))),
           semUma ? el("div", { cls: "aviso" }, `Sem entrega ${P.semanaDe(primeira.t) > 4 ? "no" : "na"} ${P.DIAS[P.semanaDe(primeira.t)]}, a anterior precisa durar até ${ateQuando()}. Essa parte não está neste pedido.`) : null,
           p.es.length ? null : el("p", { cls: "muted" }, "Nenhuma entrega nesta semana, pelos dias escolhidos em Volumosos."),
-          mudou ? el("button", { cls: "lnk", onclick: () => { poe({ aj: {} }); P.tela(); } }, "Voltar às quantidades das dietas") : null,
+          mudou ? el("button", { cls: "lnk", onclick: () => { poe({ aj: {} }); P.tela(); } }, "Usar as quantidades das dietas") : null,
           el("label", { cls: "pdO" }, "Observação", el("textarea", { cls: "sel", rows: 2, maxlength: 300, placeholder: "Opcional", oninput: v => { poe({ obs: v.target.value }); folheto.redesenha(); } }, g.obs)),
           el("p", { cls: "muted" }, pesos(p) + " É o último peso registrado em Volumosos.")),
         folheto.no)];

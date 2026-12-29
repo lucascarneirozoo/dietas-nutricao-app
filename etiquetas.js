@@ -11,6 +11,7 @@ const Etiquetas = (() => {
   const F = { cols: 5, lins: 13, l: 38.2, a: 21.2, x: 4.62, y: 10.7, px: 40.64, py: 21.2 }, POR = F.cols * F.lins;
   let fonte = null, dia = null, quais = null, pos = 1; // dia: o de preparo; quais: a bancada, ou nada, para todas; pos: a primeira etiqueta livre da folha
   const liga = f => { fonte = f; };
+  const dlg = () => $(fonte.volta ? "#dlg2" : "#dlg");
   const conta = (n, um, varios) => `${nf(n)} ${n === 1 ? um : varios}`, dm = d => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), dono = f => f.dieta || f.id;
 
   /* ---------- quais etiquetas ---------- */
@@ -62,13 +63,13 @@ const Etiquetas = (() => {
   /* ---------- tela ---------- */
   const escolhidas = () => quais ? [quais] : fonte.bancadas();
   function tela() {
-    const d = $("#dlg"), y = d.scrollTop, aberto = !!$(".etqI[open]"), fichas = fonte.fichas(), data = dm(dia), hj = new Date(), am = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() + 1), de = quais ? pos : 1, a = acerto();
+    const d = dlg(), y = d.scrollTop, aberto = !!$(".etqI[open]"), fichas = fonte.fichas(), data = dm(dia), hj = new Date(), am = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() + 1), de = quais ? pos : 1, a = acerto();
     const por = escolhidas().map(b => ({ b, l: doDia(fichas.filter(f => f.bancada === b && f.refeicoes.length), nDia(dia), fichas) })).filter(x => x.l.length);
     const fora = [...new Set(fichas.filter(f => f.semEtq && f.refeicoes.length && escolhidas().includes(f.bancada)).flatMap(f => { const r = f.semEtq === 1 ? [] : f.refeicoes.filter(o => f.semEtq.includes(o.nome)).map(o => alimentacao(o)); return f.semEtq === 1 ? [Ficha.titulo(f).t] : r.length ? [`${Ficha.titulo(f).t} (só ${r.join(", ")})`] : []; }))].sort((a, b) => a.localeCompare(b, "pt", { numeric: true })), abreFora = !!$(".etqS[open]");
     const nf1 = x => Math.ceil((x.l.length + de - 1) / POR), n = por.reduce((s, x) => s + x.l.length, 0), nF = por.reduce((s, x) => s + nf1(x), 0), fim = por.length === 1 ? (por[0].l.length + de - 1) % POR : 0;
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t), noDia = (t, x) => escolha(`${t}, ${dm(x)}`, diaTxt(x) === diaTxt(dia), () => { dia = x; });
     const mm = (t, k) => el("label", {}, t, el("input", { cls: "sel", inputmode: "decimal", "data-f": "etq" + k, value: nf(a[k], 1), onchange: e => { guarda.por("etiquetas", { ...a, [k]: Math.max(-10, Math.min(10, lerNum(e.target.value))) }); tela(); } }), "mm");
-    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, botaoVoltar("Painel", volta), el("h2", {}, "Imprimir etiquetas"), botaoFechar(() => { d.classList.remove("impr"); d.close(); })),
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir etiquetas"), botaoFechar(volta)),
       el("h3", {}, "Dia do preparo"),
       el("div", { cls: "linha" }, noDia("Hoje", hj), noDia("Amanhã", am), el("label", { cls: "etqD" }, "Outro dia", el("input", { type: "date", cls: "sel", "data-f": "etqDia", value: dia.toLocaleDateString("sv"), onchange: e => { const [A, M, D] = e.target.value.split("-").map(Number); if (A > 2000 && D) dia = new Date(A, M - 1, D); tela(); } }))),
       el("h3", {}, "Bancada"),
@@ -86,9 +87,9 @@ const Etiquetas = (() => {
         el("div", { cls: "linha" }, el("button", { cls: "btn", "data-f": "etqTeste", onclick: teste }, "Imprimir teste"), mm("Para a direita", "x"), mm("Para baixo", "y"))));
     if (!d.open) d.showModal(); d.scrollTop = y;
   }
-  const volta = () => { $("#dlg").classList.remove("impr"); fonte.volta(); };
+  const volta = () => { const d = dlg(); d.classList.remove("impr"); d.close(); fonte.volta?.(); };
   // Busca as dietas antes, e a tela se refaz quando elas chegam.
   function abre() { dia = new Date(); quais = null; pos = 1; tela(); fonte.atualiza(); }
-  const refaz = () => { const d = $("#dlg"); if (d.open && d.classList.contains("impr") && $(".etqT") && document.activeElement?.tagName !== "INPUT") tela(); };
+  const refaz = () => { const d = fonte && dlg(); if (d?.open && d.classList.contains("impr") && $(".etqT") && document.activeElement?.tagName !== "INPUT") tela(); };
   return { liga, abre, refaz, doDia, POR };
 })();

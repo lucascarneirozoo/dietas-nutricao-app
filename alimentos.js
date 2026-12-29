@@ -171,7 +171,8 @@ const Alimentos = (() => {
   const corpo = (...f) => el("div", { cls: "corpo alim" }, ...f), dia = t => new Date(t).toLocaleDateString("pt-BR"), sobe = () => { $("#dlg").scrollTop = 0; };
   const quem = d => `${d.por || "O formulador"}, ${dia(d.em)}`, nAlim = n => n === 1 ? "1 alimento" : n + " alimentos";
   let volta = null; // de onde a pessoa veio, para o botão Voltar
-  const outraTela = (tit, f) => { janela(tit, null, f); sobe(); };
+  const outraTela = (tit, f, v) => { janela(tit, null, f, v); sobe(); };
+  const NA_LISTA = ["Alimentos", () => tela()];
   const sai = () => (volta || tela)();
   function tela(recado) {
     volta = null; lote = null; const ap = Acesso.aprova(), l = olha(), porNome = (a, b) => alfabeto(nomeDe(a), nomeDe(b));
@@ -216,7 +217,7 @@ const Alimentos = (() => {
       c.erros.length ? el("div", { cls: "aviso" }, c.erros.map(y => el("div", {}, y.t))) : null, !uso && c.quase.length && outroOk(d, c.quase) ? el("div", { cls: "aviso" }, el("b", {}, "Parecido com: "), lista4(c.quase), ". Quem cadastrou disse que é outro alimento.") : null, avisosDe(c.avisos), quadro(d, antes),
       us.length ? el("p", {}, `${us.length > 1 ? `${us.length} dietas usam` : "1 dieta usa"} este alimento: ${nomes.slice(0, 8).join(", ")}${nomes.length > 8 ? ` e mais ${nomes.length - 8}` : ""}.${antes ? " Elas serão recalculadas. A bancada só muda quando você liberar de novo." : ""}`) : null,
       uso && /^(Ração|Suplementos|Sucedâneo)$/.test(d.grupo) && Marcas.produto(d.nome) === d.nome && ap ? el("p", { cls: "muted" }, "Se este produto está no Estoque, ligue os dois em Configurações, Alimentos e medidas, Rações em uso.") : null,
-      acoes, el("button", { cls: "lnk", onclick: () => sai() }, "Voltar")));
+      acoes), volta ? null : NA_LISTA); // aberto pelo Painel, o "Fechar" já volta para ele
   }
   function doPainel(id, vai) { volta = vai; mostra(id); }
 
@@ -265,6 +266,7 @@ const Alimentos = (() => {
     };
     const descarta = () => { if (F.k != null) return telaLote(); if (!id) { guarda.por("alimentoRasc", null); return tela("Cadastro apagado."); } if (olha().find(x => x.id === id)?.pede && !ap) { if (desiste(id)) tela("Pedido retirado."); } else sai(); };
     const pedido = id && olha().find(x => x.id === id), limpo = !id && F.k == null && !d.nome && !Object.keys(d.v).length;
+    const atras = F.k != null ? ["Planilha", telaLote] : !volta ? NA_LISTA : id ? ["Alimento", () => mostra(id)] : null;
     janela(id ? "Corrigir alimento" : F.k != null ? "Alimento da planilha" : "Cadastrar alimento", null, corpo(
       pedido?.volta ? el("div", { cls: "aviso" }, el("b", {}, "Devolvido: "), pedido.volta.motivo) : null,
       el("div", { cls: "campos alC" }, texto("Nome, com a marca", "nome", { maxlength: 80, disabled: !!emUso, placeholder: "Ex.: Marca, ração para tucanos" }), semelhantes,
@@ -276,7 +278,7 @@ const Alimentos = (() => {
       el("h3", {}, "Níveis de garantia"), el("p", { cls: "muted" }, "Copie como está no rótulo. O app converte. O que o rótulo não traz fica em branco."), BASICOS.map(lin),
       GRUPOS.map(([g, t]) => { const cs = colunas(g), n = cs.filter(c => d.v[c]).length; return el("details", { cls: "alG", open: F.abertas.has(g), ontoggle: e => F.abertas[e.target.open ? "add" : "delete"](g) }, el("summary", {}, t, n ? el("small", {}, ` ${n} ${n > 1 ? "preenchidos" : "preenchido"}`) : null), cs.map(lin)); }),
       fim, el("div", { cls: "alFim" }, el("button", { cls: "btn pri", "data-f": "alEnvia", onclick: vai }, F.k != null ? "Pronto" : ap ? "Salvar e usar nas dietas" : "Enviar para aprovação"),
-        limpo ? el("button", { cls: "btn", onclick: () => tela() }, "Voltar") : el("button", { cls: "btn", onclick: descarta }, F.k != null ? "Voltar à lista" : !id ? "Apagar tudo" : pedido?.pede && !ap ? "Retirar o pedido" : "Cancelar"))));
+        limpo ? null : el("button", { cls: "btn", onclick: descarta }, F.k != null ? "Cancelar" : !id ? "Apagar tudo" : pedido?.pede && !ap ? "Retirar o pedido" : "Cancelar"))), atras);
     dlg.scrollTop = y; atualiza();
   }
 
@@ -318,7 +320,7 @@ const Alimentos = (() => {
     const vai = () => { const n = bons.length; if (!envia(bons.map(x => ({ d: x.d })))) return; lote = lote.filter(x => !bons.includes(x)); const t = `${nAlim(n)} ${ap ? n > 1 ? "cadastrados" : "cadastrado" : n > 1 ? "enviados para aprovação" : "enviado para aprovação"}.`; if (lote.length) { telaLote(); toast(t); } else tela(t); };
     outraTela("Planilha de alimentos", corpo(el("p", {}, `${nAlim(lote.length)} na planilha. Toque em um para ver ou corrigir. Nada foi enviado ainda.`),
       lote.map(({ d }, k) => { const c = cs[k]; return el("button", { cls: "op", onclick: () => abre({ d, k }) }, el("b", {}, d.nome || "Sem nome"), el("small", {}, `${CAT[d.grupo]?.nome || "Sem categoria"} · ${Object.keys(d.v).length} valores`), c.erros.map(x => el("small", { cls: "baixo" }, x.t)), c.avisos.map(x => el("small", { cls: "alAv" }, x.t)), !c.erros.length && !c.avisos.length ? el("small", { cls: "alBom" }, "Tudo certo") : null); }),
-      el("div", { cls: "alFim" }, bons.length ? el("button", { cls: "btn pri", "data-f": "alLote", onclick: vai }, ap ? `Salvar ${nAlim(bons.length)} e usar nas dietas` : `Enviar ${nAlim(bons.length)} para aprovação`) : null, el("button", { cls: "btn", onclick: () => tela() }, "Cancelar"))));
+      el("div", { cls: "alFim" }, bons.length ? el("button", { cls: "btn pri", "data-f": "alLote", onclick: vai }, ap ? `Salvar ${nAlim(bons.length)} e usar nas dietas` : `Enviar ${nAlim(bons.length)} para aprovação`) : null, el("button", { cls: "btn", onclick: () => tela() }, "Cancelar"))), NA_LISTA);
   }
 
   /* ---------- atalhos nas outras telas ---------- */

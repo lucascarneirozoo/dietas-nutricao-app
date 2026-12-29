@@ -42,9 +42,9 @@ const Copia = (() => {
       () => l.replaceChildren(el("p", { cls: "muted" }, "Não consegui ver as cópias. Confira a internet e tente de novo.")));
   }
   async function abreCopia(c) {
-    const l = el("div", {}, el("p", { cls: "muted" }, "Abrindo a cópia…")); janela("Cópia de " + dataTxt(c.data), null, corpo(l));
+    const l = el("div", {}, el("p", { cls: "muted" }, "Abrindo a cópia…")); const atras = ["Cópias", () => tela()]; janela("Cópia de " + dataTxt(c.data), null, corpo(l), atras);
     try { const j = await Nuvem.leCopia(c.id); if (!Array.isArray(j?.dietas)) throw new Error("formato"); if (l.isConnected) telaCopia(c, j.dietas.map(renomeia)); }
-    catch (e) { console.warn(e); l.replaceChildren(el("p", {}, "Não consegui abrir esta cópia. Tente de novo ou escolha outra."), chips(el("button", { onclick: () => tela() }, "Voltar"))); }
+    catch (e) { console.warn(e); l.replaceChildren(el("p", {}, "Não consegui abrir esta cópia. Tente de novo ou escolha outra.")); }
   }
   function telaCopia(c, dietas, recado) {
     const hoje = new Map(salvas().map(x => [x.id, x])), ordem = l => l.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
@@ -56,7 +56,7 @@ const Copia = (() => {
     janela("Cópia de " + dataTxt(c.data), null, corpo(el("div", { cls: "recado", role: "status" }, recado), el("p", { cls: "muted" }, `${nDietas(dietas.length)} nesta cópia.`),
       faltam.length ? [el("h3", {}, "Não estão mais no app"), el("p", { cls: "muted" }, "Voltam como estavam. A que estava liberada volta também para a bancada."), faltam.length > 1 ? chips(el("button", { onclick: () => recupera(faltam) }, `Recuperar as ${faltam.length}`)) : null, faltam.map(x => linha(x, "Recuperar", () => recupera([x])))] : null,
       mudaram.length ? [el("h3", {}, "Mudaram depois desta cópia"), el("p", { cls: "muted" }, "Abre a versão antiga para você conferir. Nada muda até salvar."), mudaram.map(x => linha(x, "Abrir a antiga", () => abreAntiga(x)))] : null,
-      faltam.length || mudaram.length ? null : el("p", {}, "Tudo igual ao que está no app hoje."), chips(el("button", { onclick: () => tela() }, "Voltar"))));
+      faltam.length || mudaram.length ? null : el("p", {}, "Tudo igual ao que está no app hoje.")), ["Cópias", () => tela()]);
   }
   return { conteudo, resumo, faixa, telaSumico, tela, ultima, anota: data => guarda.por("copia", { data }) };
 })();

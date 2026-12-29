@@ -153,9 +153,9 @@ const Padroes = (() => {
       n ? el("button", { cls: "btn espera", onclick: () => telaMudou(d.id) }, `${n > 1 ? n + " dietas" : "1 dieta"} para conferir`) : null,
       el("button", { cls: "btn", "aria-label": "Usar " + d.nome + " em uma dieta nova", onclick: sai(() => usa(d)) }, "Usar"),
       el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + d.nome, onclick: e => { const lin = e.currentTarget.closest(".salva"), p = pergunta([el("b", {}, `Apagar a dieta padrão ${d.nome}?`), " As dietas feitas a partir dela não mudam."], "Apagar", () => apaga(d), () => p.replaceWith(linha(d))); lin.replaceWith(p); focaPergunta(p); } }, "✕")); };
-    corpo.append(el("div", { cls: "chips" }, atual ? el("button", { onclick: sai(() => criaDe(D)) }, `Criar a partir de ${D.nome || "a dieta aberta"}`) : "", el("button", { onclick: sai(() => comeca(vazia())) }, "Criar em branco"), el("button", { onclick: () => verLista() }, "Voltar")),
+    corpo.append(el("div", { cls: "chips" }, atual ? el("button", { onclick: sai(() => criaDe(D)) }, `Criar a partir de ${D.nome || "a dieta aberta"}`) : "", el("button", { onclick: sai(() => comeca(vazia())) }, "Criar em branco")),
       recado(t, desfaz), ...(l.length ? l.map(linha) : [el("p", {}, "Nenhuma dieta padrão ainda. Abra uma dieta que sirva de modelo e volte aqui para criar a partir dela.")]));
-    janela("Dietas padrão", null, corpo);
+    janela("Dietas padrão", null, corpo, ["Minhas dietas", () => verLista()]);
   }
   // No alto da etapa 1: o que é esta tela, na padrão; o que falta preencher, na dieta que começou por uma.
   function faixa() {

@@ -27,7 +27,7 @@ const Painel = (() => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
     const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em, o.feira?.em]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
-    refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
+    refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && $("#dlg .pCorpo") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
   function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
   const ultimas = e => Object.fromEntries(Object.entries(e).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 160)); // um ano de entregas
@@ -232,6 +232,7 @@ const Painel = (() => {
   /* ---------- tela ---------- */
   let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
+  const TITULO = "Painel das dietas em uso";
   const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // No menu do lado, as partes ficam juntas por assunto. A que vier depois entra em um destes grupos.
   const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Consultar", ["alimento", "conferir"]]];
@@ -246,7 +247,7 @@ const Painel = (() => {
     const esperam = Acesso.aprova() ? Liberacao.pedidos().length + Alimentos.esperando().length : 0;
     const botao = ([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); } }, icone(k, "20"), el("span", {}, t), k === "conferir" && esperam ? el("i", { cls: "nPed" }, String(esperam)) : null);
     const barra = el("nav", { cls: "pAbas", "aria-label": "Partes do painel" }, MENU.map(([g, l]) => [g && el("small", {}, g), abas().filter(x => l.includes(x[0])).map(botao)]));
-    janela("Painel das dietas em uso", null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
+    janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     d.scrollTop = nova ? 0 : y;
   }
@@ -455,7 +456,7 @@ const Painel = (() => {
       ver(`Em ${ds(a.baixos.length)}, algum nutriente passa a ficar abaixo da recomendação`, a.baixos),
       ver(`${ds(a.presas.length)} não ${a.presas.length > 1 ? "mudam" : "muda"} aqui: o Banco ou as medidas também mudaram, e é preciso liberar`, a.presas),
       n ? el("p", { cls: "muted" }, "Ficha que a cozinha já marcou como pronta hoje não precisa ser refeita: a mudança vale para ela a partir de amanhã. O que já foi adiantado para amanhã é aproveitado.") : null,
-      el("div", { cls: "resp" }, el("button", { cls: "btn", onclick: () => { passo = null; tela(); } }, "Voltar"), el("button", { cls: "btn pri", onclick: aplica }, n ? "Aplicar e liberar" : "Aplicar")));
+      el("div", { cls: "resp" }, el("button", { cls: "btn", onclick: () => { passo = null; tela(); } }, "Cancelar"), el("button", { cls: "btn pri", onclick: aplica }, n ? "Aplicar e liberar" : "Aplicar")));
   }
 
   function telaCarnes() { return Carnes.tela({ ...PED, soma, cat, fazEm, folha, tabela, sub, quadrinho, gramas: gr }, [...dados.l, ...dados.trat], escolhe); }
@@ -571,6 +572,6 @@ const Painel = (() => {
     atualiza: () => Nuvem.sincronizar(), volta: () => { dados = null; tela(); }
   }));
   // Aberto pela página inicial, antes de a pasta responder: refaz as contas quando ela responde.
-  function atualiza() { const d = $("#dlg"); if (d.open && d.classList.contains("painel") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { dados = null; tela(); } }
-  return { atualiza, PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
+  function atualiza() { const d = $("#dlg"); if (d.open && $("#dlg .pCorpo") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { dados = null; tela(); } }
+  return { TITULO, volta: () => tela(), atualiza, PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
 })();
