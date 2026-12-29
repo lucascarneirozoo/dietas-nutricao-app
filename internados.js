@@ -110,7 +110,7 @@ const Internados = (() => {
     const d = aprovada(dieta), n = +d.animais || 1, varios = !!d.recintos;
     if (!varios) Manejo.diretosPorAnimal(d, n);
     d.refeicoes.forEach(o => { const v = +o.vasilhas || 1; if (!varios && n > 1) { if (v >= n) o.porAnimal = true; o.vasilhas = 1; } });
-    Object.assign(d, { nome, recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual; delete d.bloco; // a Veterinária é feita antes, fora dos blocos
+    Object.assign(d, { nome, ...(d.animal != null && !dieta.vet && { animal: "" }), recintos: recs, recinto: "", animais: 1, vet: true, setor: Ajustes.oficial(VET) || VET }); delete d.plantel; delete d.individual; delete d.bloco; // a Veterinária é feita antes, fora dos blocos
     const f = conta(d, r => Ficha.monta(r));
     if (f && f.comum.includes(",")) f.comum = ""; // a dieta é de várias espécies, e o nome já diz qual está internada
     return f;

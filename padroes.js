@@ -31,7 +31,7 @@ const Padroes = (() => {
 
   /* ---------- da dieta para a padrão, e da padrão para a dieta ---------- */
   // O que é do animal, e não da dieta.
-  const DO_ANIMAL = ["bloco", "recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe", "semEtiqueta"];
+  const DO_ANIMAL = ["animal", "bloco", "recintos", "individual", "plantel", "ficha", "elaborada", "fora", "origem", "padrao", "saiuDe", "semEtiqueta"];
   const semAnimal = d => { semGuardados(d); DO_ANIMAL.forEach(k => delete d[k]); return Object.assign(d, { id: Date.now().toString(36), animais: 1, setor: "", recinto: "", vet: false }); };
   function deDieta(x) {
     const d = arruma(x), n = +d.animais || 1, sps = (d.especie || "").split(/\),\s*/);
@@ -44,7 +44,7 @@ const Padroes = (() => {
   function paraDieta(p) {
     const d = arruma(p); semAnimal(d);
     d.itens.forEach(i => delete i.revisto); // o peso muda, e o arredondamento precisa ser visto de novo
-    return Object.assign(d, { nome: "", peso: "", kcalFixa: "", origem: origemDe(p) });
+    return Object.assign(d, { nome: "", peso: "", kcalFixa: "", origem: origemDe(p) }) && Nomes.acerta(d);
   }
   const origemDe = p => { const d = arruma(p); return { id: p.id, nome: p.nome, ...(+d.kcalFixa > 0 && { kcal: +d.kcalFixa }), base: Object.fromEntries([...DA_PADRAO, "refeicoes", "itens"].map(k => [k, structuredClone(d[k])])) }; };
 
@@ -92,7 +92,7 @@ const Padroes = (() => {
     }
     if (refaz) d.itens.forEach(i => delete i.revisto);
     if ((x.origem.kcal || 0) !== (+n.kcalFixa || 0)) { mudou = true; fica.push("kcal pré-definida"); }
-    return mudou ? { d: comDieta(d, () => Manejo.normaliza(d)), fica: [...new Set(fica)] } : null;
+    Nomes.acerta(d); return mudou ? { d: comDieta(d, () => Manejo.normaliza(d)), fica: [...new Set(fica)] } : null;
   }
   const mudancas = x => x.origem && !x.fora ? junta3(x, acha(x.origem.id)) : null;
   const aConferir = id => salvas().filter(x => (!id || x.origem?.id === id) && mudancas(x));

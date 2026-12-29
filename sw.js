@@ -1,7 +1,7 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v94';
-const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'inicio.html', 'inicio.js', 'base.js', 'acesso.js', 'app.js', 'ficha.js', 'ficha.css', 'real.js', 'medidores.js', 'blocos.js', 'liberacao.js', 'historico.js', 'impressao.js', 'etiquetas.js', 'preparo.js', 'motor.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'instituicao.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'carnes.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'inicio.webmanifest', 'icon-192.png', 'icon-512.png', 'bradypus.png', 'bradypus-simbolo.png'];
+const VERSAO = 'dietas-v95';
+const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'inicio.html', 'inicio.js', 'base.js', 'acesso.js', 'app.js', 'ficha.js', 'ficha.css', 'real.js', 'medidores.js', 'blocos.js', 'liberacao.js', 'historico.js', 'impressao.js', 'resumo.js', 'etiquetas.js', 'preparo.js', 'motor.js', 'nomes.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'instituicao.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'carnes.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'inicio.webmanifest', 'icon-192.png', 'icon-512.png', 'bradypus.png', 'bradypus-simbolo.png'];
 
 // Direto do servidor: o navegador guarda os arquivos por alguns minutos, e a versão nova podia ficar com os arquivos da anterior.
 const guardaTudo = c => c.addAll(ARQUIVOS.map(f => new Request(f, { cache: 'reload' })));

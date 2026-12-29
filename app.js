@@ -40,7 +40,7 @@ const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "R
 
 /* ---------- dieta ---------- */
 // O que ainda falta preencher sobre o animal. Não impede de salvar.
-const pendencias = d => d.padrao ? [] : [!d.especie && "espécie", Recintos.semSetor(d) && "ponto de distribuição", Recintos.foraDaLista(d) && `ponto de distribuição da lista (está “${Recintos.deFora(d).join("”, “")}”)`, Recintos.falta(d) && "recinto", Recintos.semNome(d) && "nome do animal"].filter(Boolean);
+const pendencias = d => d.padrao ? [] : [!Nomes.comum(d) && "nome comum", Recintos.semSetor(d) && "ponto de distribuição", Recintos.foraDaLista(d) && `ponto de distribuição da lista (está “${Recintos.deFora(d).join("”, “")}”)`, Recintos.falta(d) && "recinto", Recintos.semNome(d) && "nome do animal"].filter(Boolean);
 const faltaTexto = p => p.length ? "Falta: " + p.join(", ") : "";
 const nova = () => ({ id: Date.now().toString(36), nome: "", especie: "", peso: "", animais: 1, taxa: "", tmb: 2, ajuste: 0, kcalFixa: "", modelo: "", recom: "", precisao: 10, setor: "", recinto: "", bancada: "", vet: false, obs: "", refeicoes: [{ prep: "", oferta: "", vasilhas: 1 }], itens: [], nuts: PADRAO.slice() });
 let D = nova(), aberta = null, nutAberto = null, maisCats = false, animalAberto = true, sujo = false;
@@ -243,8 +243,9 @@ function cartaoAnimal(faixa) {
   const ajuste = tmb ? e => e : meia; // com a taxa basal, os três campos de energia dividem a linha
   return el("section", { cls: "card" }, fora, Propria.faixa(), Padroes.faixa(), el("div", { cls: "topo" }, tituloEtapa(1, "Animal"), pronto && el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = false; tirando = null; desenha(); } }, "Pronto")),
     el("div", { cls: "campos animal" },
-      meia(campo(D.padrao ? "Nome da dieta padrão" : "Nome do animal ou grupo", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text", ...vazioAqui(D.nome) })),
-      meia(campo("Espécie", "especie", D.especie || "", v => D.especie = v.trim(), { inputmode: "text", list: "especies" })),
+      D.padrao ? larga(campo("Nome da dieta padrão", "nome", D.nome, v => D.nome = v.trim(), { inputmode: "text" })) : larga(campo("Nome do animal", "nome", Nomes.animal(D), v => Nomes.poeAnimal(D, v), { inputmode: "text", placeholder: "Se tiver" })),
+      meia(campo("Nome comum", "comum", Nomes.comum(D), v => Nomes.poeComum(D, v, Especies.todas()), { inputmode: "text", list: "especies", ...vazioAqui(Nomes.comum(D)) })),
+      meia(campo("Nome científico", "cientifico", Nomes.cientifico(D), v => Nomes.poeCientifico(D, v), { inputmode: "text" })),
       D.padrao ? null : meia(campoSetor()),
       D.recintos || D.padrao ? null : meia(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text", ...vazioAqui(D.recinto) })),
       meia(lista("Bancada que prepara", "bancada", [["", "Escolher"], ...[...new Set([...BANCADAS, D.bancada])].filter(Boolean).map(b => [b, b])], D.bancada || "", v => { D.bancada = v; if (D.bloco !== Blocos.RACOES && !Ajustes.blocos(v).includes(D.bloco)) delete D.bloco; })),
@@ -260,7 +261,7 @@ function cartaoAnimal(faixa) {
       ajuste(campo("kcal pré-definida", "kcal", D.kcalFixa, v => D.kcalFixa = lerNum(v) || "", { placeholder: "opcional" })),
       larga(lista("Fórmula para determinação de energia", "modelo", [["", "Escolher"], ...MODELOS], D.modelo, v => D.modelo = v)),
       escolha("Recomendação de nutrientes", "recom", D.recom, "Escolher espécie ou grupo", () => escolher("Recomendação de nutrientes", Object.keys(REQ).map(x => ({ v: x, t: x })), v => D.recom = v))),
-    el("datalist", { id: "especies" }, Especies.todas().map(v => el("option", { value: v }))),
+    el("datalist", { id: "especies" }, [...new Set(Especies.todas().map(v => Nomes.comum({ especie: v })))].map(v => el("option", { value: v }))),
     faixa, fimAnimal(pronto));
 }
 
@@ -400,7 +401,8 @@ function resultado(r, pontos) {
       el("div", { cls: "nut cabn" }, el("span", {}, el("h2", {}, "Nutrientes"), el("button", { cls: "lnk", "data-f": "nuts", onclick: escolheNuts }, "Escolher")), el("small", { title: "Como foi formulada, antes dos arredondamentos" }, "Planej."), el("small", { title: "Recomendado" }, "Recom."), col ? el("small", {}, "Antes") : null, el("small", { title: "O que é pesado, depois dos arredondamentos e das unidades" }, "Real"), el("small", { title: "Diferença entre o real e o recomendado" }, "Difer.")),
       !D.recom && el("div", { cls: "muted" }, "Sem recomendação escolhida: aparece só o teor."),
       vistos.map(linha)),
-    avisados.length ? el("div", { cls: "cienteNuts" }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null];
+    avisados.length ? el("div", { cls: "cienteNuts" }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null,
+    el("div", { cls: "fim" }, el("button", { cls: "btn", type: "button", "data-f": "resumo", onclick: Resumo.tela }, "Resumo técnico para imprimir"))];
 }
 // A diferença com sinal: 0,1 vira "+10%". Muito acima, em vezes: "12×".
 const difere = p => p >= 9.995 ? nf(p + 1) + "×" : Math.abs(p) < .005 ? "0%" : (p > 0 ? "+" : "−") + nf(Math.abs(p) * 100) + "%";
@@ -458,8 +460,8 @@ const essencia = d => { const { data, od, pend, fora, ficha, elaborada, historic
 const elaboradaEm = () => { const a = olhaSalva(D.id); return a && essencia(D.recintos && a.recintos ? { ...a, recintos: D.recintos, plantel: D.plantel } : a) === essencia(D) ? a.elaborada || a.data : new Date().toISOString(); };
 // historico: os campos do histórico, quando é uma liberação. Sem ele, seguem os que a dieta já tinha.
 function salvar(msg, historico) {
-  if (D.padrao && D.nome) return Padroes.salva();
-  if (!D.nome) { animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
+  if (D.padrao) { if (D.nome) return Padroes.salva(); animalAberto = true; desenha(); $('[data-f="nome"]').focus(); return toast("Dê um nome para salvar."); }
+  if (!D.nome) { animalAberto = true; desenha(); $('[data-f="comum"]').focus(); return toast("Preencha o nome comum para salvar."); }
   D.elaborada = elaboradaEm(); const antes = salvas().find(x => x.id === D.id), so = !historico && Recintos.direto(D, antes); // só os recintos mudaram: a bancada recebe junto
   if (so) { D.ficha = so.ficha; historico = so.historico; if (!D.fora) msg = `Dieta salva. A bancada ${D.ficha.bancada} já recebe: ${Recintos.curto(so.mudou)}.`; }
   let l = salvas().filter(x => x.id !== D.id); const separa = historico && !so && D.saiuDe && !D.saiuDe.em, saiu = separa && Propria.sai(l, D.ficha.liberada), dele = D.saiuDe; // o animal deixa a dieta do grupo no mesmo salvamento
@@ -540,7 +542,7 @@ function verLista(busca = "") {
   const linha = x => el("div", { cls: "salva" }, el("button", { cls: "op", onclick: sai(() => abre(x)) }, el("b", {}, x.nome),
     x.vet || !x.fora && (x.pedido || falta(x).length || mudou(x) || Padroes.mudancas(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && x.pedido ? el("span", { cls: "falta2" }, "Esperando aprovação") : null, !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null, Padroes.mudancas(x) ? el("span", { cls: "falta2" }, "A dieta padrão mudou") : null) : null,
     el("small", { cls: "onde" }, Recintos.linha(x).flatMap((t, k, l) => [el("span", {}, t + (k < l.length - 1 ? "\u00a0·" : "")), " "])),
-    el("small", { cls: "mais" }, [banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}${x.fora ? "" : x.ficha ? " desde " + Ficha.data(x.ficha.liberada) : ", ainda não liberada"}`, (x.especie || esp[x.id] || "").replace(/\s*\([^)]*\)/g, "")].filter(Boolean).join(" · "))),
+    el("small", { cls: "mais" }, [banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}${x.fora ? "" : x.ficha ? " desde " + Ficha.data(x.ficha.liberada) : ", ainda não liberada"}`, (c => limpa(x.nome).startsWith(limpa(c)) ? "" : c)(Nomes.comum({ especie: x.especie || esp[x.id] }))].filter(Boolean).join(" · "))),
     x.ficha && !Acesso.aprova() ? null : el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
     x.ficha && !Acesso.aprova() ? null : el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
@@ -554,7 +556,7 @@ function verLista(busca = "") {
     achadas.replaceChildren(...(r.length ? r.map(linha) : [el("p", { cls: "muted" }, l.length ? "Nenhuma dieta encontrada aqui." : "Nenhuma dieta salva ainda.")]));
   };
   mostra();
-  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", fora: false }; if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; delete c.pedido; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => Padroes.tela() }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
+  janela("Dietas salvas", q, el("div", { cls: "corpo" }, el("div", { cls: "chips" }, el("button", { onclick: sai(Padroes.novaDieta) }, "+ Nova dieta"), el("button", { onclick: sai(() => { const c = { ...D, id: Date.now().toString(36), nome: D.nome + " (cópia)", ...(D.animal != null && { animal: D.animal ? D.animal + " (cópia)" : "cópia" }), fora: false }; Nomes.acerta(c); if (c.ficha) delete c.racaoVista; delete c.ficha; delete c.elaborada; delete c.saiuDe; delete c.pedido; abre(c); sujo = true; desenha(); }) }, "Copiar a atual"), el("button", { onclick: () => Padroes.tela() }, "Dietas padrão"), el("button", { onclick: () => open("preparo.html", "fichas") }, "Fichas por bancada")),
     el("label", { cls: "c mostrar" }, "Mostrar", sf), recado, conta, achadas));
   if (matchMedia("(pointer:fine)").matches) q.focus({ preventScroll: true });
   const d = $("#dlg"); if (!busca) d.scrollTop = naLista.altura;
@@ -597,7 +599,20 @@ const ponte = {
     guardada = { id: null }; pedeDesenho(); toast(`Volumosos marcados para o tratador em ${n > 1 ? n + " dietas já liberadas" : "1 dieta já liberada"}.`);
   },
   retira(id) { trocaNaLista(id, () => []); },
-  separaConflito(id) { const novo = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); let nome; trocaNaLista(id, x => { const { od, ficha, historico, ref, alt, herdado, saiuDe, pedido, ...y } = x; nome = x.nome; return [{ ...y, id: novo, nome: x.nome + " (minha versão)" }]; }); if (D.id === id) { D.id = novo; D.nome += " (minha versão)"; delete D.ficha; delete D.saiuDe; delete D.pedido; guarda.por("rascunho", D); pedeDesenho(); } toast(`${nome}: outra pessoa também alterou. Ficaram as duas versões.`); }
+  /* A dieta foi salva aqui sem chegar ao OneDrive (sem internet, app fechado antes de enviar), e lá já havia outra versão. Vale a salva por último, nunca as duas em uso (Lucas, 28/12/2026).
+     A mais antiga vai para Fora de uso, com a data no nome, para nada se perder. la: a da pasta. Devolve a daqui, se é ela que vai ser enviada. */
+  conflito(id, la) {
+    const x = salvas().find(y => y.id === id), daqui = (x.data || "") > (la.data || ""), velha = daqui ? la : x;
+    const { od, ficha, historico, ref, alt, herdado, saiuDe, pedido, ...y } = structuredClone(velha), t = ` (cópia antiga${y.data ? " de " + new Date(y.data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : ""})`;
+    const copia = { ...y, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome: y.nome + t, ...(y.animal != null && { animal: ((y.animal || y.nome) + t).trim() }), fora: true, pend: true };
+    // A ficha que a bancada usa é a liberada por último, mesmo que a formulação daqui seja mais nova.
+    const lib = d => d.ficha ? Ficha.versao(d.ficha) || "" : "", DA_FICHA = ["ficha", "historico", "ref", "alt"], nova = daqui ? { ...x, od: la.od } : renomeia(la);
+    if (daqui && lib(la) > lib(x)) DA_FICHA.forEach(k => { if (la[k] == null) delete nova[k]; else nova[k] = la[k]; });
+    guarda.por("lista", [nova, copia, ...salvas().filter(z => z.id !== id)]);
+    if (D.id === id) { if (!sujo) abre(nova); else { if (nova.ficha) D.ficha = nova.ficha; guarda.por("rascunho", D); pedeDesenho(); } } else pedeDesenho();
+    toast(`${x.nome}: havia duas versões. Ficou a salva por último${daqui ? "" : ", que estava no OneDrive"}. A anterior está em Fora de uso.`);
+    return daqui ? nova : null;
+  }
 };
 $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.abre(); $("#bAjustes").onclick = () => Ajustes.tela(); $("#bInst").onclick = () => Ajustes.pessoas(); $("#bSalvar").onclick = salvar;
 

@@ -1,6 +1,6 @@
 "use strict";
 // Lê o relatório do sistema de gestão de plantel (.xls antigo ou .xlsx) no próprio navegador, sem enviar o arquivo para lugar nenhum.
-// O relatório tem um animal por linha. Interessam: espécie, recinto atual, idade ("1Y,0M,10D") e, se houver, o número, o nome (House Name) e o último peso do animal.
+// O relatório tem um animal por linha. Interessam: espécie, recinto atual, idade ("1Y,0M,10D") e, se houver, o número, o nome (House Name), o último peso do animal e a data dele.
 const Plantel = (() => {
   /* ---------- .xls antigo (BIFF8, dentro de um arquivo OLE) ---------- */
   function fluxo(buf) {
@@ -62,7 +62,19 @@ const Plantel = (() => {
   const dentro = t => { const m = /\[([^\]]*)\]/.exec(t); return (m ? m[1].replace(/\/[^/]*$/, "") : t).trim(); };
   const KG = [[/^(kg|kilo|quilo)/i, 1], [/^(g|gr|gram.*)$/i, .001], [/^(lb|pound|libra)/i, .45359237], [/^(oz|ounce|on[çc]a)/i, .028349523]];
   const quilos = (v, u) => { const n = typeof v === "number" ? v : parseFloat(txt(v).replace(",", ".")), k = KG.find(x => x[0].test(txt(u)))?.[1]; return n > 0 && k ? +(n * k).toFixed(4) : 0; };
-  // [{ especie, recinto (como está no relatório), meses (nada: sem idade), i: número do animal, a: nome, kg: último peso }]; i, a e kg só quando o relatório traz.
+  // A data da pesagem, em 2025-11-18: "Nov 18, 2025", "18/11/2025", 2025-11-18 ou o número de dias do Excel. Vazia, se não der para ler.
+  const MESES = [["jan"], ["feb", "fev"], ["mar"], ["apr", "abr"], ["may", "mai"], ["jun"], ["jul"], ["aug", "ago"], ["sep", "set"], ["oct", "out"], ["nov"], ["dec", "dez"]];
+  function dia(v) {
+    const monta = (a, m, d) => m >= 1 && m <= 12 && d >= 1 && d <= 31 && a > 1950 ? `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "", mes = t => MESES.findIndex(l => l.includes(limpa(t).slice(0, 3))) + 1;
+    if (typeof v === "number") { if (!(v > 20000 && v < 80000)) return ""; const d = new Date(Math.round((Math.floor(v) - 25569) * 864e5)); return monta(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); }
+    const t = txt(v); let m;
+    if (m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t)) return monta(+m[1], +m[2], +m[3]);
+    if (m = /^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/.exec(t)) return monta(+m[3], +m[2], +m[1]);
+    if (m = /^([a-zç]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/i.exec(t)) return monta(+m[3], mes(m[1]), +m[2]);
+    if (m = /^(\d{1,2})[\s-]+(?:de\s+)?([a-zç]{3,})\.?[\s-]+(?:de\s+)?(\d{4})/i.exec(t)) return monta(+m[3], mes(m[2]), +m[1]);
+    return "";
+  }
+  // [{ especie, recinto (como está no relatório), meses (nada: sem idade), i: número do animal, a: nome, kg: último peso, em: a data dele }]; i, a, kg e em só quando o relatório traz.
   async function ler(buf) {
     const c = new Uint8Array(buf, 0, Math.min(4, buf.byteLength)); let linhas;
     try { linhas = c[0] === 0xD0 && c[1] === 0xCF ? lerXls(buf) : c[0] === 0x50 && c[1] === 0x4B ? await Leitor.primeiraAba(buf) : null; }
@@ -70,11 +82,12 @@ const Plantel = (() => {
     if (!linhas) throw new Error(NAO);
     const acha = (l, r) => l.findIndex(x => r.test(txt(x))), RE = /enclosure|recinto/i, ID = /^(age|idade)\b/i;
     const cab = linhas.findIndex(l => acha(l, RE) >= 0 && acha(l, ID) >= 0); if (cab < 0) throw new Error(NAO);
-    const kr = acha(linhas[cab], RE), ki = acha(linhas[cab], ID), ke = acha(linhas[cab], /scientific|cient[íi]fico|esp[ée]cie|taxon/i), ka = acha(linhas[cab], /^house name|^nome (do animal|da casa)/i), kp = acha(linhas[cab], /weight.*value|^peso/i), ku = acha(linhas[cab], /weight.*(uom|unit)/i);
+    const kr = acha(linhas[cab], RE), ki = acha(linhas[cab], ID), ke = acha(linhas[cab], /scientific|cient[íi]fico|esp[ée]cie|taxon/i), ka = acha(linhas[cab], /^house name|^nome (do animal|da casa)/i), kp = acha(linhas[cab], /weight.*value|^peso/i), kd = acha(linhas[cab], /weight.*date|^data.*(peso|pesagem)|^pesagem/i), ku = acha(linhas[cab], /weight.*(uom|unit)/i);
+    const kb = acha(linhas[cab], /^(dob|birth|data de nascimento|nascimento)/i); // sem a data de nascimento, o relatório traz a idade zerada: não é filhote, é idade desconhecida
     const kn = [/^preferred id/i, /\bgan\b/i].map(r => acha(linhas[cab], r)).find(k => k >= 0) ?? -1;
     const l = linhas.slice(cab + 1).filter(x => txt(x[kr]) || txt(x[ki])).map(x => {
-      const i = kn < 0 ? "" : dentro(txt(x[kn])), a = ka < 0 ? "" : dentro(txt(x[ka])), kg = kp < 0 ? 0 : quilos(x[kp], ku < 0 ? "kg" : x[ku]);
-      return { especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: idade(txt(x[ki])), ...(i && { i }), ...(a && { a }), ...(kg && { kg }) };
+      const i = kn < 0 ? "" : dentro(txt(x[kn])), a = ka < 0 ? "" : dentro(txt(x[ka])), kg = kp < 0 ? 0 : quilos(x[kp], ku < 0 ? "kg" : x[ku]), em = kg && kd >= 0 ? dia(x[kd]) : "";
+      return { especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: kb >= 0 && !txt(x[kb]) && !idade(txt(x[ki])) ? null : idade(txt(x[ki])), ...(i && { i }), ...(a && { a }), ...(kg && { kg }), ...(em && { em }) };
     });
     if (!l.length) throw new Error("O relatório não tem nenhum animal."); return l;
   }
