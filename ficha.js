@@ -114,6 +114,8 @@ const Ficha = (() => {
   // A última vez em que algo da ficha mudou para a bancada: a liberação ou, depois dela, a lista de recintos.
   const versao = f => f.rec?.em || f.liberada;
   // Na ficha de um animal só, o nome já está no título, e aqui vai o setor.
+  // Mais de um recinto: cada um entre parênteses (Lucas, 28/12/2026), porque os nomes já têm traço, ponto e vírgula. Um só vai sem nada.
+  const lugares = l => l.length > 1 ? l.map(r => `(${r})`) : l;
   const nomeado = x => x.onde != null, soNomes = f => !!f.recintos?.length && f.recintos.every(nomeado), comSetor = s => /^(setor|ponto)\b/i.test(s) ? s : "Ponto " + s;
   const onde = f => f.parte?.t ? setores(f).map(comSetor).join(", ") : soNomes(f) && f.recintos.length < 4 ? f.recintos.map(x => x.r).join(", ") : f.individual ? f.recintos.length + " animais" : f.recintos ? f.recintos.length === 1 ? "Recinto " + f.recintos[0].r : f.recintos.length + " recintos" : f.recinto ? "Recinto " + f.recinto : "";
 
@@ -217,10 +219,10 @@ const Ficha = (() => {
      Vão na mesma folha as que cabem sem diminuir a letra. */
   function folhasVarios(f) {
     const { cols, linhas } = semana(f), gs = grupos(f), V = () => el("i", { cls: "fv" }, "V"), regras = vasRegras(cols), obs = obsPapel(f).join("\n"), nObs = obs.split("\n").length;
-    const bandeja = (x, g) => (g.t ? x.onde ?? x.r : x.onde ? `${x.r} (${x.onde})` : x.r) + (g.n ? "" : ` (${x.n})`), nomes = (p, g) => p.recs.map(x => bandeja(x, g)).join(", ");
-    const pontos = g => porSetor({ ...f, recintos: g.recs }).map(p => ({ r: nomes(p, g), varios: p.recs.length > 1, v: vasLinha(regras.map(x => ({ os: x.os, n: x.conta({ ...g, recs: p.recs }).total }))), a: [String(p.recs.reduce((n, x) => n + x.n, 0)), g.n > 1 && p.recs.length > 1 ? el("small", {}, ` (${g.n} em cada)`) : null], s: p.s }));
+    const bandeja = (x, g, p) => (g.t ? x.onde ?? x.r : x.onde ? `${x.r} (${x.onde})` : x.r) + (g.n ? "" : x.onde == null && p.recs.length > 1 ? `: ${x.n === 1 ? "1 animal" : x.n + " animais"}` : ` (${x.n})`), nomes = (p, g) => { const l = p.recs.map(x => bandeja(x, g, p)); return p.recs.some(nomeado) ? [l.join(", ")] : lugares(l); };
+    const pontos = g => porSetor({ ...f, recintos: g.recs }).map(p => ({ r: nomes(p, g).map((t, k) => [k ? " " : "", el("span", { cls: "lugar" }, t)]), varios: p.recs.length > 1, v: vasLinha(regras.map(x => ({ os: x.os, n: x.conta({ ...g, recs: p.recs }).total }))), a: [String(p.recs.reduce((n, x) => n + x.n, 0)), g.n > 1 && p.recs.length > 1 ? el("small", {}, ` (${g.n} em cada)`) : null], s: p.s }));
     const pe = Math.max(6 * (cols.length + 1), 5.2 * (nObs > 4 ? nObs / 2 + 2 : nObs + 1)) + 9, alto = 24, titulos = gs.length > 1 || f.individual;
-    const bloco = g => (titulos ? 9.5 : 0) + 13 + 6.3 * linhas.length + 4.6 * linhas.filter(x => temMistura(f, x)).length + porSetor({ ...f, recintos: g.recs }).reduce((n, p) => n + 6.4 * Math.ceil(nomes(p, g).length / 48), 0);
+    const bloco = g => (titulos ? 9.5 : 0) + 13 + 6.3 * linhas.length + 4.6 * linhas.filter(x => temMistura(f, x)).length + porSetor({ ...f, recintos: g.recs }).reduce((n, p) => n + 6.4 * Math.ceil(nomes(p, g).join(" ").length / 46), 0);
     const folhas = []; let livre = 0; gs.forEach(g => { const h = bloco(g); if (!folhas.length || h > livre) { folhas.push([]); livre = 191 - alto - pe; } folhas.at(-1).push(g); livre -= h; });
     const cab = g => g.t || rotGrupo(g)[0].toUpperCase() + rotGrupo(g).slice(1) + (g.n && g.recs.length > 1 ? " por recinto" : "");
     return folhas.map((l, k) => el("section", { cls: "folha", style: `--l:${Math.min(1, 192 / (alto + l.reduce((h, g) => h + bloco(g), 0) + pe)).toFixed(3)}` }, altoFolha(f, folhas.length > 1 ? `${k + 1} de ${folhas.length}` : ""),
@@ -310,5 +312,5 @@ const Ficha = (() => {
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
     return l.slice().sort((a, b) => g(a) - g(b) || n(a) - n(b) || c(bl(a), bl(b)) || !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { DIAS, VARIADOS, monta, sequencia, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, cabeca, chamada, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
+  return { DIAS, VARIADOS, monta, sequencia, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, lugares, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, cabeca, chamada, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();

@@ -47,7 +47,7 @@ const Blocos = (() => {
       const so = todos.filter(n => !JUNTO.test(limpa(n))), k = (so.length ? so : todos).join("|"); if (!m.has(k)) m.set(k, { chave: k.split("|"), g: new Map(), linhas: [], dietas: new Set() }); const y = m.get(k); y.dietas.add(f.id);
       (f.recintos ? Ficha.grupos(f).flatMap(g => Ficha.porSetor({ ...f, recintos: g.recs }).map(x => ({ ...g, recs: x.recs, s: x.s }))) : [null]).forEach(g => f.refeicoes.forEach(o => {
         const its = o.itens.filter(vai); if (!its.length) return; const n = !g ? o.vasilhas : g.recs.reduce((y, r) => y + Ficha.vasNo(o, r.n), 0), p = ponto(g ? g.s : Ficha.setorDe(f, {})), q = {}, med = {};
-        const onde = !g || g.t && !f.parte ? g?.t || Ficha.onde(f) : g.recs.length > 3 ? g.recs.length + " recintos" : g.recs.length > 1 ? "Recintos " + g.recs.map(r => r.r).join(", ") : "Recinto " + g.recs[0].r;
+        const onde = !g || g.t && !f.parte ? g?.t || Ficha.onde(f) : g.recs.length > 3 ? g.recs.length + " recintos" : g.recs.length > 1 ? "Recintos " + Ficha.lugares(g.recs.map(r => r.r)).join(" ") : "Recinto " + g.recs[0].r;
         its.forEach(i => { const x = g ? Ficha.serve(i, i, o, g) : i; y.g.set(i.nome, (y.g.get(i.nome) || 0) + x.g * n); q[i.nome] = { q: Ficha.quanto(x), forma: i.forma === "Seco" ? "" : i.forma, ...Medidores.naBancada(f, i, x.g) }; });
         const c = JSON.stringify([f.id, p, onde, g?.n, q]), z = y.linhas.find(v => v.c === c); if (z) { z.n += n; z.r.push(Ficha.curto(o)); } else y.linhas.push({ c, p, t: g?.n && !g.t && !f.parte ? `${t} · ${Ficha.rotGrupo(g)}` : t, o: f.parte?.t ? "" : onde, n, q, r: [Ficha.curto(o)] });
       }));
