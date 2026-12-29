@@ -236,7 +236,7 @@ const vazioAqui = tem => D.origem && !tem ? { cls: "falta" } : {};
 function cartaoAnimal(faixa) {
   const pronto = energia() > 0 && D.modelo && +D.peso > 0, falta = D.nome ? faltaTexto(pendencias(D)) : "";
   const vet = D.vet ? el("div", { cls: "selos" }, el("span", { cls: "vet" }, "Veterinária: prioridade no preparo")) : null;
-  const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Voltar a usar")) : null;
+  const fora = D.fora ? el("div", { cls: "parada" }, el("span", {}, "Esta dieta está fora de uso."), el("button", { cls: "btn", "data-f": "volta", onclick: () => poeEmUso(D, true) }, "Usar de novo")) : null;
   if (pronto && !animalAberto) return el("section", { cls: "card" }, fora, Propria.faixa(), Padroes.faixa(), el("div", { cls: "topo", style: "margin:0" },
     el("div", { style: "flex:1" }, tituloEtapa(1, D.nome || "Animal"), vet, D.especie || D.setor || Recintos.onde(D) || D.bancada ? el("div", { cls: "muted" }, [D.especie, Recintos.setores(D).length && (Recintos.setores(D).length > 1 ? "Pontos de distribuição: " : "Ponto de distribuição: ") + Recintos.setores(D).join(", "), D.recintos ? (D.individual ? "Animais: " : "Recintos: ") + D.recintos.map(Recintos.rotulo).join(", ") : D.recinto && "Recinto: " + D.recinto, D.bancada && "Bancada: " + D.bancada, D.bloco && "Bloco: " + D.bloco, D.semEtiqueta && "Sem etiquetas"].filter(Boolean).join(" · ")) : null, el("div", { cls: "muted" }, `${nf(+D.peso, 3)} kg · ${D.padrao ? "" : (D.recintos ? Recintos.resumo(D.recintos) : Recintos.nAnimais(+D.animais || 1)) + " · "}${MODELOS.find(m => m[0] === D.modelo)[1]} · ${nf(energia())} kcal por dia`), falta && !jaViu(chaveCadastro(D)) ? el("div", { cls: "pende" }, linhaPende(chaveCadastro(D), falta)) : null),
     el("button", { cls: "btn", "data-f": "abreAnimal", onclick: () => { animalAberto = true; desenha(); } }, "Alterar")), faixa);
@@ -383,7 +383,7 @@ function atencao(pontos) {
 }
 document.addEventListener("click", e => { if (atAberta && !e.target.closest(".atencao")) { atAberta = false; document.querySelector(".atencao ul")?.remove(); pedeDesenho(); } });
 function resultado(r, pontos) {
-  const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"), atencao(pontos.filter(p => p.k !== "fixo")), base ? el("button", { cls: "btn volta", "data-f": "voltaSalvo", onclick: voltaAoSalvo }, "↺ Voltar", el("br"), "ao salvo") : null);
+  const cab = el("div", { cls: "topo" }, el("h2", {}, "Resultado"), atencao(pontos.filter(p => p.k !== "fixo")), base ? el("button", { cls: "btn volta", "data-f": "voltaSalvo", onclick: voltaAoSalvo }, "↺ Desfazer", el("br"), "mudanças") : null);
   if (!r) return [cab, el("p", { cls: "muted" }, !(energia() > 0) || !D.modelo || !(+D.peso > 0) ? "Preencha o peso, a referência de energia e a fórmula para determinação de energia." : "Escolha as categorias da dieta.")];
   const an = +D.animais || 1, { plano, real } = Real.de(r), rb = base?.r && comDieta(base.d, () => Real.de(base.r)).real, at = real.energia * 100, dg = x => nf(x, casas(x));
   const antes = (t, agora) => rb && t !== agora ? el("small", { cls: "antes" }, "antes ", el("span", {}, t)) : null, planejado = (t, agora) => t !== agora ? el("small", { cls: "plano" }, "planejado ", el("span", {}, t)) : null;
@@ -440,7 +440,8 @@ function fontes(r, n, v, ref) {
 let deAjustes = false, deLista = false;
 // O que é aberto pela página inicial volta para ela ao ser fechado, pelo botão Fechar ou pela tecla Esc. Quem segue para uma dieta fica na Formulação.
 let doInicio = false, fechou = false;
-$("#dlg").addEventListener("click", e => { if (e.target.closest(".fechar")) fechou = true; }, true); $("#dlg").addEventListener("cancel", () => { fechou = true; });
+$("#dlg").addEventListener("click", e => { if (e.target.closest(".fechar:not(.dentro)")) fechou = true; }, true);
+$("#dlg").addEventListener("cancel", e => { if ($("#dlg .fechar.dentro")) { e.preventDefault(); Painel.volta(); } else fechou = true; });
 $("#dlg").addEventListener("close", () => setTimeout(() => {
   if ($("#dlg").open) { fechou = false; return; } // algumas telas fecham e abrem outra em seguida
   const volta = doInicio && fechou; deAjustes = deLista = doInicio = fechou = false; if (volta) voltaInicio();
@@ -462,12 +463,15 @@ function veioDoInicio() {
   if (!painel) return;
   const t = setInterval(() => { if (!doInicio) return clearInterval(t); if (Nuvem.estado().t === "Salvo no OneDrive") { clearInterval(t); Painel.atualiza(); } }, 300); setTimeout(() => clearInterval(t), 6e4);
 }
-function janela(tit, busca, corpo) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, deAjustes ? Object.assign(botaoVoltar("Configurações", () => Ajustes.tela()), { className: "btn voltar voltaAj" }) : deLista ? botaoVoltar("Minhas dietas", () => verLista()) : null, el("h2", {}, g ? g.nome : tit), botaoFechar(() => d.close())), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
+// Uma tela aberta dentro do Painel (um alimento para aprovar, por exemplo) volta para ele ao fechar.
+// volta: [nome, ação] do "‹" no alto, para a tela de dentro da mesma janela de onde a pessoa veio.
+function janela(tit, busca, corpo, volta) { const d = $("#dlg"), g = deAjustes && Ajustes.grupo(tit), dentro = d.open && d.classList.contains("painel") && tit !== Painel.TITULO;
+  const fecha = dentro ? Object.assign(botaoFechar(() => Painel.volta()), { className: "btn fechar dentro" }) : botaoFechar(() => d.close()); d.replaceChildren(el("div", { cls: "cab" }, el("div", { cls: "topo" }, volta ? botaoVoltar(...volta) : deAjustes ? Object.assign(botaoVoltar("Configurações", () => Ajustes.tela()), { className: "btn voltar voltaAj" }) : deLista ? botaoVoltar("Minhas dietas", () => verLista()) : null, el("h2", {}, g ? g.nome : tit), fecha), g ? g.abas : busca), corpo); if (!d.open) d.showModal(); return d; }
 // solto: a escolha não faz parte da dieta aberta. fim: o que aparece depois da lista.
-function escolher(tit, ops, por, solto, fim) {
+function escolher(tit, ops, por, solto, fim, volta) {
   const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Digite para procurar", autocomplete: "off", oninput: () => mostra() });
   const mostra = () => { const p = limpa(q.value).split(/\s+/).filter(Boolean), l = ops.filter(o => p.every(x => limpa(o.t).includes(x))); corpo.replaceChildren(...(l.length ? l.map(o => el("button", { cls: "op", onclick: () => { d.close(); solto ? por(o.v) : mudou(() => por(o.v)); } }, o.t, o.s ? el("small", {}, o.s) : null)) : [el("p", { cls: "muted" }, "Nada encontrado.")]), fim || ""); };
-  mostra(); const d = janela(tit, q, corpo); if (matchMedia("(pointer:fine)").matches) q.focus();
+  mostra(); const d = janela(tit, q, corpo, volta); if (matchMedia("(pointer:fine)").matches) q.focus();
 }
 function escolheNuts() {
   const corpo = el("div", { cls: "corpo" });
@@ -571,7 +575,7 @@ function verLista(busca = "") {
     x.vet || !x.fora && (x.pedido || falta(x).length || mudou(x) || Padroes.mudancas(x)) ? el("span", { cls: "selos" }, x.vet && el("span", { cls: "vet" }, "Veterinária"), !x.fora && x.pedido ? el("span", { cls: "falta2" }, "Esperando aprovação") : null, !x.fora && falta(x).length ? el("span", { cls: "falta2" }, faltaTexto(falta(x))) : null, mudou(x) ? el("span", { cls: "falta2" }, "Mudou depois de liberada") : null, Padroes.mudancas(x) ? el("span", { cls: "falta2" }, "A dieta padrão mudou") : null) : null,
     el("small", { cls: "onde" }, Recintos.linha(x).flatMap((t, k, l) => [el("span", {}, t + (k < l.length - 1 ? "\u00a0·" : "")), " "])),
     el("small", { cls: "mais" }, [banc(x) && `Bancada ${banc(x)}${x.bancada ? "" : " (sugerida)"}${x.fora ? "" : x.ficha ? " desde " + Ficha.data(x.ficha.liberada) : ", ainda não liberada"}`, (c => limpa(x.nome).startsWith(limpa(c)) ? "" : c)(Nomes.comum({ especie: x.especie || esp[x.id] }))].filter(Boolean).join(" · "))),
-    x.ficha && !Acesso.aprova() ? null : el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Voltar a usar " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Voltar a usar" : "Tirar de uso"),
+    x.ficha && !Acesso.aprova() ? null : el("button", { cls: "btn uso1", "aria-label": (x.fora ? "Usar de novo " : "Tirar de uso ") + x.nome, onclick: e => x.fora ? muda(x, true) : confirma(x, e, textoTirar(x), "Tirar de uso", () => muda(x, false)) }, x.fora ? "Usar de novo" : "Tirar de uso"),
     x.ficha && !Acesso.aprova() ? null : el("button", { cls: "x", title: "Apagar", "aria-label": "Apagar " + x.nome, onclick: e => confirma(x, e, [el("b", {}, `Apagar ${x.nome}?`), x.od ? " Ela sai do app e do OneDrive, para todos. Depois, só dá para recuperar pela cópia de segurança, em Configurações, se ela já estava lá, ou pela lixeira do OneDrive, por até 30 dias." : " Ela só está neste computador e não dá para recuperar.", x.fora ? "" : " Para guardar, use Tirar de uso."], "Apagar", () => apaga(x)) }, "✕"));
   const apaga = x => {
     apagaDieta(x); verLista(q.value); Nuvem.sincronizar();

@@ -137,7 +137,7 @@ const Medidas = (() => {
   }
   function novoPeso(a) {
     const v = el("input", { cls: "sel", inputmode: "decimal", autocomplete: "off", "aria-label": "Peso de 1 unidade" }), m = el("select", { cls: "sel", "aria-label": "Medida" }, ["g", "kg"].map(x => el("option", {}, x))), rec = recado();
-    janela(a, null, corpo(rec, el("form", { cls: "marca setor", onsubmit: ev => { ev.preventDefault(); const p = lerNum(v.value) * (m.value === "kg" ? 1000 : 1); if (!(p > 0)) return rec.replaceChildren("Escreva o peso de 1 unidade."); faz(n => n.pesos[a] = p, `${a}: ${g(p)}.`, telaPesos); } }, "Peso de 1 unidade", v, m, el("button", { cls: "btn pri" }, "Acrescentar")), el("div", { cls: "chips" }, el("button", { onclick: () => telaPesos() }, "Voltar"))));
+    janela(a, null, corpo(rec, el("form", { cls: "marca setor", onsubmit: ev => { ev.preventDefault(); const p = lerNum(v.value) * (m.value === "kg" ? 1000 : 1); if (!(p > 0)) return rec.replaceChildren("Escreva o peso de 1 unidade."); faz(n => n.pesos[a] = p, `${a}: ${g(p)}.`, telaPesos); } }, "Peso de 1 unidade", v, m, el("button", { cls: "btn pri" }, "Acrescentar"))), ["Pesos", () => telaPesos()]);
     v.focus();
   }
   return { ARQUIVO, racao, telaRacao: () => { novaRacao = ""; telaRacao(); }, escala, faixas, suplemento, pesoPadrao, nome, outra, ehOutra, ehFeixe, soInteira, divide, acerta, segue, fonte, telaPresas: () => telaPresas(), telaPesos: () => telaPesos(), conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };

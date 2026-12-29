@@ -361,7 +361,7 @@ const Manejo = (() => {
     return el("div", { cls: "divide", role: "group", "aria-label": `Quanto de ${nomeItem(i)} vai em cada refeição` },
       el("div", { cls: "partes" }, at.map(z => el("label", {}, rot(z), el("span", { cls: "pc" }, el("input", { cls: "sel", "data-f": `parte${z}${i.alimento}`, inputmode: "decimal", autocomplete: "off", value: nf(p[z] * 100, 1), onchange: e => { divide(i, z, lerNum(e.target.value) / 100); pedeDesenho(); } }), "%")))),
       el("div", { cls: "maisrf" }, i.parte ? el("button", { cls: "lnk", "data-f": "igual", onclick: () => { dividindo.mao = []; muda(() => { delete i.parte; revisa(i); }, `${nomeItem(i)}: partes iguais.`); } }, "Partes iguais") : null,
-        el("button", { cls: "lnk", "data-f": "fechaparte", onclick: () => { dividindo = null; pedeDesenho(); } }, "Fechar")));
+        el("button", { cls: "lnk", "data-f": "fechaparte", onclick: () => { dividindo = null; pedeDesenho(); } }, "Pronto")));
   }
 
   /* ---------- arrastar ---------- */

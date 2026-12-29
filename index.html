@@ -188,6 +188,7 @@ label.c>:is(select,input).falta{border:2px solid var(--alerta);background:var(--
 @media(max-width:700px){.ini{display:none}}
 header .btn{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}header .btn.hidden{display:none}header .btn .nPed{margin:0}#bAjustes i{display:flex}
 @media(max-width:700px){header .btn .ic{display:none}header #bAjustes .ic{display:inline}}
+@media(max-width:520px){header{flex-wrap:wrap;justify-content:flex-end}header .inst{margin-right:auto}header .vao{display:none}#bNuvem{margin-left:0}}
 dialog .btn:is(.fechar,.voltar){display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
 .cfg{display:flex;align-items:center;gap:14px;margin-top:10px;padding:14px;border:1px solid var(--linha);border-radius:12px}.cfg>span{flex:1}.cfg b{display:block;color:var(--verde);font-size:17px}.cfg>.ic{color:var(--verde)}.cfg>.ic:last-child{color:var(--cinza)}.cfg:hover{border-color:var(--verde)}
 .abas{margin-top:8px}
@@ -219,6 +220,7 @@ dialog .btn:is(.fechar,.voltar){display:inline-flex;align-items:center;gap:6px;w
 <div id="sumico" class="hidden"></div>
 <main id="tela"></main>
 <dialog id="dlg"></dialog>
+<dialog id="dlg2"></dialog>
 <div id="toast" class="hidden" role="status"></div>
 <script src="base.js"></script>
 <script src="motor.js"></script>

@@ -350,7 +350,7 @@ function menu() {
 }
 let tirar = false; // vale para uma atualização só
 $("#bMenu").onclick = menu;
-$("#bInicio").onclick = () => { location.href = "inicio.html"; }; $("#bInicio").classList.toggle("hidden", !Acesso.temInicio()); Acesso.faixa();
+$("#bInicio").prepend(icone("inicio"), " "); $("#bInicio").onclick = () => { location.href = "inicio.html"; }; $("#bInicio").classList.toggle("hidden", !Acesso.temInicio()); Acesso.faixa();
 
 /* ---------- atualização e tela acesa ---------- */
 let trava = null;
