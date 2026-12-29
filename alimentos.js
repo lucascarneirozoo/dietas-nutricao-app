@@ -3,7 +3,7 @@
 // O Formulador cadastra; o alimento só aparece nas dietas depois que o Responsável técnico aprova. O cadastro feito pelo próprio responsável já entra aprovado.
 // Ficam em "Alimentos novos.json", na pasta de dados: { versao: 1, alimentos: { id: { vale, pede, volta, fora, data } } }.
 // vale: os dados aprovados, em uso nas dietas. pede: os que esperam aprovação; a mudança de um alimento em uso não vale antes disso. volta: { motivo, por, em }, quando o responsável devolveu. fora: retirado.
-// Dados: { nome, grupo, base: gramas do produto a que os valores se referem, seca: os valores são da matéria seca, energia: conta energia, fonte, v: { coluna do Banco: [valor, unidade] }, em, por, ok: quando foi aprovado, okPor }.
+// Dados: { nome, grupo, base: gramas do produto a que os valores se referem, seca: os valores são da matéria seca, energia: conta energia, fonte, outro: nomes parecidos que a pessoa disse serem outros alimentos, v: { coluna do Banco: [valor, unidade] }, em, por, ok: quando foi aprovado, okPor }.
 // Guarda o que está escrito no rótulo, com a unidade dele. A conversão para as unidades do Banco e as energias, com as fórmulas do Banco, são refeitas a cada uso (linha).
 const Alimentos = (() => {
   const ARQUIVO = "Alimentos novos.json", PLANILHA = "planilha-alimentos.xlsx";
@@ -65,6 +65,30 @@ const Alimentos = (() => {
     return v == null ? null : pc ? [+v, "%"] : [+v];
   }
   const simples = s => limpa(s).replace(/[^a-z0-9]+/g, " ").trim();
+  /* Nomes repetidos. Igual: as mesmas palavras, sem contar acento, plural, ordem, "cozida" ou "cozido" e nome popular. Não deixa cadastrar.
+     Parecido: erro de digitação, um nome dentro do outro, quase todas as palavras iguais ou a mesma composição. Só segue se a pessoa disser que é outro alimento (outro, nos dados), e quem aprova vê isso. */
+  const POPULAR = { aipim: "mandioca", macaxeira: "mandioca", jerimum: "abobora", mexerica: "tangerina", bergamota: "tangerina", ponkan: "tangerina", poncan: "tangerina" }, SOLTAS = new Set(["de", "da", "do", "das", "dos", "para", "e", "a", "o", "racao", "tipo"]);
+  const singular = p => /\d/.test(p) || p.length < 4 ? p : p.replace(/(oes|aes)$/, "ao").replace(/ns$/, "m").replace(/([rz])es$/, "$1").replace(/([aeo])is$/, "$1l").replace(/s$/, "");
+  const palavras = nome => { const l = simples(nome).replace(/(\d) (g|gr|kg)\b/g, "$1$2").replace(/\b([a-z]) (?=\d)/g, "$1").split(" ").filter(Boolean).map(p => { const x = singular(p); return POPULAR[x] || x.replace(/^(\w+[ai]d|sec|fresc|cru)a$/, (_, r) => r === "cru" ? r : r + "o"); }), u = l.filter(p => !SOLTAS.has(p)); return [...new Set(u.length ? u : l)].sort(); };
+  // Quantas letras trocadas, a mais ou a menos entre duas palavras.
+  function letras(a, b) { let l = Array.from({ length: b.length + 1 }, (_, k) => k); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(l[j] + 1, n[j - 1] + 1, l[j - 1] + (a[i - 1] !== b[j - 1])); l = n; } return l[b.length]; }
+  const casa = (a, b) => a === b || !/\d/.test(a + b) && Math.min(a.length, b.length) >= 4 && Math.abs(a.length - b.length) < 3 && letras(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1);
+  function compara(a, b) {
+    if (a.join(" ") === b.join(" ") || a.join("") === b.join("")) return "igual";
+    const [m, n] = a.length <= b.length ? [a, b] : [b, a], q = m.filter(x => n.some(y => casa(x, y))).length;
+    return q === m.length || q >= 2 && q / n.length >= .6 ? "parecido" : letras(a.join(""), b.join("")) <= 1 && a.join("").length >= 5 ? "parecido" : "";
+  }
+  // Os já existentes: do Banco, os cadastrados e os que esperam aprovação, também pelo nome antigo. Devolve { igual: nome, parecidos: [nomes], mesmos: [nomes com a mesma composição] }.
+  function repetidos(d, id, a, outros = []) {
+    const p = palavras(d.nome), r = { igual: "", parecidos: [], mesmos: [] }; if (!p.length) return r;
+    const nomes = new Set([...Object.keys(ALIM).filter(n => ALIM[n].novo !== id || !id), ...olha().filter(x => x.id !== id).map(nomeDe), ...outros.filter(Boolean)]);
+    for (const [n, real] of [...[...nomes].map(n => [n, n]), ...Object.entries(RENOMEADOS)]) { const c = compara(p, palavras(n)); if (c === "igual") { r.igual = real; return r; } if (c && !r.parecidos.includes(real)) r.parecidos.push(real); }
+    const perto = n => p.filter(x => palavras(n).some(y => casa(x, y))).length / palavras(n).length; r.parecidos.sort((x, y) => perto(y) - perto(x) || alfabeto(x, y));
+    const cs = [U, PB, EE, FB, MM].filter(c => a && d.v[c] && a[c] > 0); // com menos de quatro valores para comparar, pode ser coincidência
+    if (cs.length >= 4) for (const n of Object.keys(ALIM)) if ((ALIM[n].novo !== id || !id) && !r.parecidos.includes(n) && cs.every(c => Math.abs(n0(ALIM[n][c]) - a[c]) < .005)) r.mesmos.push(n);
+    return r;
+  }
+  const outroOk = (d, l) => l.every(n => (d.outro || []).includes(n)), lista4 = l => l.slice(0, 4).join("; ") + (l.length > 4 ? ` e mais ${l.length - 4}` : "");
   const bom = v => nf(v, v >= 100 ? 0 : v >= 1 ? 2 : v >= .01 ? 3 : 5), valor = (c, v) => bom(v) + NO_BANCO[tipo(c)];
   const VISTAS = new WeakMap(); // o que existe no Banco em cada grupo: { grupo: { coluna: [menor, maior, quantos] } }
   function faixas() {
@@ -77,12 +101,15 @@ const Alimentos = (() => {
   function confere(d, id, outros = []) {
     const erros = [], avisos = [], ruim = d.ruim || {}, e = (t, c) => erros.push({ t, c }), av = (t, c) => avisos.push({ t, c }), s = simples(d.nome);
     if (!s) e("Falta o nome.", "nome");
-    else { const igual = Object.keys(ALIM).find(n => simples(n) === s && ALIM[n].novo !== id) || olha().filter(x => x.id !== id).map(nomeDe).find(n => simples(n) === s) || outros.find(n => simples(n) === s); if (igual) e(`Já existe um alimento com este nome: ${igual}.`, "nome"); }
+    // O nome de um alimento já aprovado não muda mais: não há o que comparar.
+    const x = olha().find(x => x.id === id), rep = x?.vale ? { igual: "", parecidos: [], mesmos: [] } : repetidos(d, id, d.base > 0 ? linha(d) : null, outros), quase = [...rep.parecidos, ...rep.mesmos];
+    if (rep.igual) e(`Já existe: ${rep.igual}. Use o que já está cadastrado.`, "nome");
+    else if (quase.length && !outroOk(d, quase)) e(`${rep.parecidos.length ? "Nome parecido com" : "Mesma composição de"}: ${lista4(rep.parecidos.length ? rep.parecidos : rep.mesmos)}. Confirme se é outro alimento.`, "outro");
     if (!CAT[d.grupo]) e("Falta escolher a categoria.", "grupo");
     if (!(d.base > 0)) e("Falta dizer quantos gramas tem a porção.", "base");
     for (const c in ruim) e(`${rotulo(c)}: não entendi “${ruim[c]}”. Escreva só o número.`, c);
     const falta = precisa(d).filter(c => !d.v[c] && !(c in ruim)); if (falta.length) e(`Falta preencher: ${falta.map(rotulo).join(", ")}.`, falta[0]);
-    if (!(d.base > 0)) return { erros, avisos, a: null };
+    if (!(d.base > 0)) return { erros, avisos, a: null, rep, quase };
     const a = linha(d), u = a[U], F = faixas(), g = F[d.grupo] || {}, soma = [U, PB, EE, FB, MM].reduce((t, c) => t + n0(a[c]), 0);
     if (u != null && u >= 100) e("A umidade precisa ser menor que 100%.", U);
     const cheio = Object.keys(d.v).filter(c => c !== U && tipo(c) !== "ui" && n0(a[c]) > (tipo(c) === "pc" ? 100 : 1e6)); cheio.forEach(c => e(`${rotulo(c)}: passa de 100% do produto. Confira o valor e a unidade.`, c));
@@ -97,7 +124,7 @@ const Alimentos = (() => {
     }
     const fda = DB.al.cols.find(c => /^FDA/.test(c)); if (d.grupo === "Volumosos" && d.energia && fda && !d.v[fda]) av("Sem o FDA, a energia para ruminantes sai maior do que a real, e a dieta, menor do que deveria.", fda);
     const semCaP = [CA, P].filter(c => !d.v[c] && !(c in ruim)); if (semCaP.length) av(`Sem valor de ${semCaP.map(c => rotulo(c).toLowerCase()).join(" e ")}. Na dieta, conta como zero.`, semCaP[0]);
-    return { erros, avisos, a };
+    return { erros, avisos, a, rep, quase };
   }
 
   /* ---------- guardar e trocar com a pasta ---------- */
@@ -186,7 +213,7 @@ const Alimentos = (() => {
       : [el("button", { cls: "btn pri", "data-f": "alAprova", disabled: c.erros.length > 0, onclick: () => { if (!mudouAgora() && aprova(id)) fecha(`${d.nome}: aprovado. Já aparece nas dietas.`); } }, "Aprovar"), el("button", { cls: "btn", onclick: pedeMotivo }, "Devolver para corrigir"), el("button", { cls: "btn", onclick: () => abre({ id, d }) }, "Corrigir eu mesmo")]).filter(Boolean));
     outraTela(uso ? "Alimento novo" : "Aprovar alimento", corpo(el("div", { cls: "alTopo" }, el("b", {}, d.nome), el("span", {}, `${CAT[d.grupo]?.nome || d.grupo} · valores ${baseTxt(d)}`), el("small", {}, `Cadastrado por ${quem(d)}${uso && d.okPor ? `. Aprovado por ${d.okPor}, ${dia(d.ok)}` : ""}.`), d.fonte ? el("small", {}, "De onde vêm os valores: " + d.fonte) : el("small", { cls: "baixo" }, "Sem dizer de onde vêm os valores.")),
       uso && x.pede ? el("div", { cls: "aviso" }, x.volta ? "Há uma mudança devolvida para corrigir." : "Há uma mudança esperando aprovação.") : null,
-      c.erros.length ? el("div", { cls: "aviso" }, c.erros.map(y => el("div", {}, y.t))) : null, avisosDe(c.avisos), quadro(d, antes),
+      c.erros.length ? el("div", { cls: "aviso" }, c.erros.map(y => el("div", {}, y.t))) : null, !uso && c.quase.length && outroOk(d, c.quase) ? el("div", { cls: "aviso" }, el("b", {}, "Parecido com: "), lista4(c.quase), ". Quem cadastrou disse que é outro alimento.") : null, avisosDe(c.avisos), quadro(d, antes),
       us.length ? el("p", {}, `${us.length > 1 ? `${us.length} dietas usam` : "1 dieta usa"} este alimento: ${nomes.slice(0, 8).join(", ")}${nomes.length > 8 ? ` e mais ${nomes.length - 8}` : ""}.${antes ? " Elas serão recalculadas. A bancada só muda quando você liberar de novo." : ""}`) : null,
       uso && /^(Ração|Suplementos|Sucedâneo)$/.test(d.grupo) && Marcas.produto(d.nome) === d.nome && ap ? el("p", { cls: "muted" }, "Se este produto está no Estoque, ligue os dois em Configurações, Alimentos e medidas, Rações em uso.") : null,
       acoes, el("button", { cls: "lnk", onclick: () => sai() }, "Voltar")));
@@ -202,18 +229,21 @@ const Alimentos = (() => {
   function abre({ id = "", d, k = null }) { d = structuredClone({ ...novo(), ...d }); F = { id, d, k, un: Object.fromEntries(Object.entries(d.v).map(([c, x]) => [c, x[1]])), abertas: new Set(GRUPOS.map(x => x[0]).filter(g => colunas(g).some(c => d.v[c] || d.ruim?.[c]))) }; form(); sobe(); }
   const rascunho = () => { if (!F.id && F.k == null) guarda.por("alimentoRasc", F.d); };
   function form() {
-    const { id, d } = F, ap = Acesso.aprova(), dlg = $("#dlg"), emUso = id && olha().find(x => x.id === id)?.vale, outros = F.k == null ? [] : lote.filter((_, k) => k !== F.k).map(x => x.d.nome), saidas = {}, fim = el("div", {});
+    const { id, d } = F, ap = Acesso.aprova(), dlg = $("#dlg"), semelhantes = el("div", { cls: "larga", role: "status" }), emUso = id && olha().find(x => x.id === id)?.vale, outros = F.k == null ? [] : lote.filter((_, k) => k !== F.k).map(x => x.d.nome), saidas = {}, fim = el("div", {});
     const un = c => F.un[c] || usual(c, d.base), y = dlg.open ? dlg.scrollTop : 0;
     const refazF = f => { f(); rascunho(); const a = document.activeElement?.dataset?.f; form(); if (a) dlg.querySelector(`[data-f="${CSS.escape(a)}"]`)?.focus({ preventScroll: true }); };
     const vaiA = c => { const g = GRUPOS.find(([g]) => colunas(g).includes(c))?.[0]; if (g && !F.abertas.has(g)) { F.abertas.add(g); form(); } const x = dlg.querySelector(`[data-f="al ${CSS.escape(c)}"]`); x?.focus({ preventScroll: true }); x?.scrollIntoView({ block: "center" }); };
     function atualiza() {
       rascunho(); const c = confere(d, id, outros), E = Motor.COLUNA_EM;
+      const k = c.rep.igual ? "=" + c.rep.igual : c.quase.join("|"); if (semelhantes.dataset.k !== k) { semelhantes.dataset.k = k; semelhantes.replaceChildren(...(c.rep.igual ? [el("div", { cls: "aviso alRep" }, el("b", {}, "Este alimento já existe: "), c.rep.igual, ". Não precisa cadastrar de novo.")] : c.quase.length ? [caixaParecidos(c)] : [])); }
       for (const k in saidas) { const v = c.a?.[k]; saidas[k].textContent = d.v[k] && v != null ? "= " + valor(k, v) : ""; }
       const l = (x, cls) => el("li", { cls }, el("button", { cls: "lnk", onclick: () => vaiA(x.c) }, x.t));
       fim.replaceChildren(...[c.erros.length || c.avisos.length ? el("div", { cls: "aviso" }, el("b", {}, "Conferir"), el("ul", {}, c.erros.map(x => l(x, "falta")), c.avisos.map(x => l(x, "")))) : el("div", { cls: "alOk" }, "Tudo certo com os valores."),
         c.a && !precisa(d).some(k => !d.v[k]) && d.energia ? el("p", { cls: "muted" }, `Calculado pelo app: carboidrato ${bom(n0(c.a[ENN]))}% e energia de ${nf(c.a[E.Atwater] * 10)} kcal/kg (fórmula geral).`) : null].filter(Boolean));
       return c;
     }
+    const caixaParecidos = c => el("div", { cls: "aviso alRep" }, el("b", {}, c.rep.parecidos.length ? "Já existe um nome parecido. É um destes?" : "Já existe um com os mesmos valores. É um destes?"), el("ul", {}, c.quase.slice(0, 8).map(n => el("li", {}, n, el("small", {}, ` ${CAT[ALIM[n]?.["Grupo alimentar"]]?.nome || "esperando aprovação ou na mesma planilha"}${c.rep.mesmos.includes(n) ? ", mesmos valores" : ""}`))), c.quase.length > 8 ? el("li", {}, `e mais ${c.quase.length - 8}`) : null),
+      el("div", {}, "Se for um destes, use o que já está cadastrado."), el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "al outro", checked: outroOk(d, c.quase), onchange: e => { if (e.target.checked) d.outro = c.quase; else delete d.outro; atualiza(); } }), "Não é nenhum destes: é outro alimento"));
     const lin = c => {
       const x = d.v[c], ruim = d.ruim?.[c], i = el("input", { cls: "sel" + (ruim != null ? " ruim" : ""), "data-f": "al " + c, inputmode: "decimal", autocomplete: "off", "aria-label": rotulo(c), value: ruim ?? (x ? nf(x[0], 6) : ""), onchange: () => {
         const n = numero(i.value); if (d.ruim) delete d.ruim[c]; delete d.v[c];
@@ -237,7 +267,7 @@ const Alimentos = (() => {
     const pedido = id && olha().find(x => x.id === id), limpo = !id && F.k == null && !d.nome && !Object.keys(d.v).length;
     janela(id ? "Corrigir alimento" : F.k != null ? "Alimento da planilha" : "Cadastrar alimento", null, corpo(
       pedido?.volta ? el("div", { cls: "aviso" }, el("b", {}, "Devolvido: "), pedido.volta.motivo) : null,
-      el("div", { cls: "campos alC" }, texto("Nome, com a marca", "nome", { maxlength: 80, disabled: !!emUso, placeholder: "Ex.: Marca, ração para tucanos" }),
+      el("div", { cls: "campos alC" }, texto("Nome, com a marca", "nome", { maxlength: 80, disabled: !!emUso, placeholder: "Ex.: Marca, ração para tucanos" }), semelhantes,
         el("label", { cls: "c larga" }, "Categoria", el("select", { cls: "sel", "data-f": "al grupo", onchange: e => refazF(() => { d.grupo = e.target.value; if (e.target.value === "Suplementos" && !d.v[PB]) d.energia = false; else if (e.target.value !== "Suplementos") d.energia = true; }) }, el("option", { value: "" }, "Escolher"), CATS.map(c => el("option", { value: c.id, selected: c.id === d.grupo }, c.nome)))),
         el("label", { cls: "c" + (porcao ? "" : " larga") }, "Os valores do rótulo são para", el("select", { cls: "sel", "data-f": "al base", onchange: e => base(e.target.value) }, [["1000", "1 kg de produto"], ["100", "100 g de produto"], ["p", "uma porção"]].map(([v, t]) => el("option", { value: v, selected: v === (porcao ? "p" : String(d.base)) }, t)))),
         porcao ? el("label", { cls: "c" }, "Tamanho da porção (g)", el("input", { cls: "sel", "data-f": "al porcao", inputmode: "decimal", autocomplete: "off", value: d.base ? nf(d.base, 2) : "", onchange: e => { d.base = numero(e.target.value)?.[0] || 0; F.porcao = true; atualiza(); } })) : null,
@@ -294,5 +324,5 @@ const Alimentos = (() => {
   /* ---------- atalhos nas outras telas ---------- */
   // No fim da etapa 2 e na escolha do alimento. Quem corrige vê quantos voltaram.
   const atalho = f => { const v = olha().filter(a => a.volta).length; return el("button", { cls: "lnk", type: "button", "data-f": "alimNovo", onclick: () => { f?.(); tela(); } }, "Cadastrar alimento novo" + (v && !Acesso.aprova() ? ` (${v} para corrigir)` : "")); };
-  return { ARQUIVO, poe, esperando, tela, atalho, doPainel, quem, paraPlanilha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag, _t: { linha, confere, daPlanilha, todas, rotulo, unidades, usual, CAMPOS, QUAL, numero } };
+  return { ARQUIVO, poe, esperando, tela, atalho, doPainel, quem, paraPlanilha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag, _t: { palavras, compara, repetidos, linha, confere, daPlanilha, todas, rotulo, unidades, usual, CAMPOS, QUAL, numero } };
 })();
