@@ -193,11 +193,12 @@ function telaBanco() {
     !con ? el("button", { cls: "btn pri", onclick: Nuvem.entrar }, "Entrar") : es.erro && el("button", { cls: "btn pri", onclick: Nuvem.sincronizar }, "Tentar de novo"), el("p", {}, el("button", { cls: "lnk", onclick: () => inp.click() }, "Usar um arquivo do Banco deste computador")));
   return el("div", { cls: "card centro" }, el("h2", {}, "Escolha o seu Banco de alimentos"), el("p", {}, "Use o arquivo Banco.xlsm. Ele fica guardado só neste computador."), inp, el("button", { cls: "btn pri", onclick: () => inp.click() }, "Escolher arquivo"));
 }
-// Quem não é o dono da pasta de dados cola aqui, uma vez, o link de compartilhamento dela.
+// A conta não foi liberada no OneDrive. O link da pasta já vem no app; colar outro fica para quando ele mudar.
 function telaLink() {
   const i = el("input", { type: "url", cls: "sel", placeholder: "https://1drv.ms/…", "aria-label": "Link da pasta das dietas", value: Nuvem.linkPasta() });
-  return el("form", { cls: "card centro", onsubmit: e => { e.preventDefault(); Nuvem.usaLink(i.value); } }, el("h2", {}, "Falta o link da pasta das dietas"), el("p", {}, `A conta ${Nuvem.quem()} não tem a pasta. Cole aqui o link que o responsável técnico enviou. Só é preciso na primeira vez.`), i,
-    el("div", { cls: "chips", style: "justify-content:center" }, el("button", { cls: "btn pri" }, "Usar este link"), el("button", { cls: "btn", type: "button", onclick: () => Nuvem.entrar() }, "Trocar de conta")));
+  return el("form", { cls: "card centro", onsubmit: e => { e.preventDefault(); Nuvem.usaLink(i.value); } }, el("h2", {}, "Esta conta ainda não abre a pasta das dietas"), el("p", {}, `Você entrou com a conta ${Nuvem.email()}. Peça ao responsável técnico para compartilhar a pasta com ela no OneDrive.`),
+    el("div", { cls: "chips", style: "justify-content:center" }, el("button", { cls: "btn pri", type: "button", onclick: Nuvem.sincronizar }, "Tentar de novo"), el("button", { cls: "btn", type: "button", onclick: () => Nuvem.entrar() }, "Trocar de conta")),
+    el("details", {}, el("summary", {}, "Recebi outro link da pasta"), i, el("div", { cls: "chips", style: "justify-content:center" }, el("button", { cls: "btn" }, "Usar este link"))));
 }
 async function carregaBanco(arq) {
   if (!arq) return;
