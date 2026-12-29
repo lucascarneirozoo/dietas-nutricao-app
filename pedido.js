@@ -75,5 +75,5 @@ const Pedido = (() => {
           el("p", { cls: "muted" }, pesos(p) + " É o último peso registrado em Volumosos.")),
         folheto.no)];
   }
-  return { tela, monta, entregasDe, texto, abre: () => { proxima = true; } };
+  return { tela, monta, entregasDe, texto, daFazenda, abre: () => { proxima = true; } };
 })();
