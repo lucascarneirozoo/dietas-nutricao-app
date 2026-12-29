@@ -119,7 +119,7 @@ const Impressao = (() => {
     const d = $("#dlg"), f = fonte.aberta?.(), m = escolhidas().map(mudancas), novas = m.flatMap(x => x.novas).length, sai = m.flatMap(x => x.sai), some = sai.filter(x => !x.troca).length, dia = escolhidas().map(b => () => folhaDoDia(b, oDia()));
     const escolha = (t, sim, vai) => el("button", { cls: "btn", "aria-pressed": String(sim), onclick: () => { vai(); tela(); } }, t);
     const opcao = (t, s, vai, pode = true) => el("button", { cls: "opc", disabled: !pode, onclick: () => { d.close(); vai(); } }, el("b", {}, t), el("small", {}, s));
-    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Imprimir"), el("button", { cls: "btn", onclick: encerra }, fonte.volta ? "Voltar" : "Fechar")),
+    d.className = "impr"; d.replaceChildren(el("div", { cls: "topo" }, fonte.volta ? botaoVoltar("Painel", encerra) : null, el("h2", {}, "Imprimir"), botaoFechar(() => { d.classList.remove("impr"); d.close(); })),
       el("div", { cls: "linha" }, escolha("Todas", !quais, () => { quais = null; }), fonte.bancadas().map(b => escolha(b, quais === b, () => { quais = b; }))),
       opcao("Só o que mudou", !m.some(x => x.ja) ? "Imprima a pasta inteira uma vez neste computador. Depois, aqui aparece só o que mudar." : novas + sai.length ? [novas && conta(novas, "folha nova", "folhas novas"), some && conta(some, "folha para só retirar", "folhas para só retirar") + " da pasta"].filter(Boolean).join(" e ") : "Nada mudou desde a última impressão", mudou, m.some(x => x.ja) && novas + sai.length > 0),
       opcao("A pasta inteira", quantas(m.flatMap(x => x.tudo)) + ", na ordem", tudo, escolhidas().some(b => daBancada(b).length)),

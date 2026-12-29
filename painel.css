@@ -1,8 +1,17 @@
 /* Painel das dietas em uso (painel.js) */
-dialog.painel{width:min(1180px,calc(100vw - 24px));height:92vh;max-height:92vh}
-.pAbas,.pSel{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.pSel{margin:12px 0}
-.pAbas button,.pSel button{min-height:44px;padding:0 16px;border:1px solid var(--linha);border-radius:10px;background:#fff;font-weight:600}
-.pAbas button[aria-pressed=true]{background:var(--verde);border-color:var(--verde);color:#fff}.pSel button[aria-pressed=true]{background:var(--oliva-cl);border:2px solid var(--oliva);color:var(--verde)}
+dialog.painel{width:min(1320px,calc(100vw - 24px));height:94vh;max-height:94vh}
+/* Menu do lado: fica parado enquanto a tela rola. */
+dialog.painel .pCorpo{display:grid;grid-template-columns:212px minmax(0,1fr);gap:20px;padding:0 16px 0 0}.pTela{padding:4px 0 24px}
+.pAbas{position:sticky;top:73px;align-self:start;height:calc(94vh - 73px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:var(--fundo);border-right:1px solid var(--linha)}
+.pAbas small{padding:12px 12px 2px;color:var(--cinza);font-size:13px;font-weight:700}
+.pAbas button{flex:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;text-align:left;font-weight:600}.pAbas button:hover{background:var(--oliva-cl)}.pAbas button span{flex:1}.pAbas .ic{color:var(--verde)}.pAbas .nPed{margin:0;font-style:normal}
+.pAbas button[aria-pressed=true]{background:var(--verde);color:#fff}.pAbas button[aria-pressed=true] .ic{color:#fff}
+@media(max-width:900px){dialog.painel .pCorpo{grid-template-columns:minmax(0,1fr);gap:0;padding:0 12px}.pAbas{position:static;height:auto;flex-direction:row;background:none;border:0;border-bottom:1px solid var(--linha);padding:8px 0;margin:0 0 4px}.pAbas small{display:none}.pAbas button{border:1px solid var(--linha);gap:6px}}
+@media(min-width:601px) and (max-width:900px){.pAbas{flex-wrap:wrap}}
+/* Escolhas (dia, entrega, pedido): um controle só, com a escolhida em destaque. */
+.pSel{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;margin:12px 0;padding:4px;background:var(--fundo);border:1px solid var(--linha);border-radius:14px}
+.pSel button{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--cinza)}.pSel button[aria-pressed=true]{background:#fff;color:var(--verde);box-shadow:0 0 0 2px var(--oliva) inset,0 2px 6px rgba(30,42,29,.12)}
+.gNum>div,.gQ{box-shadow:0 2px 10px rgba(30,42,29,.06)}
 .painel h3{font-size:19px;color:var(--verde);margin:22px 0 8px}.painel h4{font-size:17px;color:var(--verde);margin:12px 0 4px}
 .pNum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;background:var(--verde);color:#fff;border-radius:12px;padding:14px 18px;margin:12px 0}.pNum b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
 .pTab{display:grid;grid-template-columns:minmax(110px,170px) repeat(var(--n),minmax(0,1fr));gap:0 16px;font-variant-numeric:tabular-nums}.pTab>*{border-bottom:1px solid var(--linha);min-height:34px;display:flex;align-items:center}.pTab>b{font-size:17px;color:var(--verde)}
@@ -24,7 +33,7 @@ dialog.painel{width:min(1180px,calc(100vw - 24px));height:92vh;max-height:92vh}
 #bEntrega{border:1px solid #D9C27A;background:#FFF9E3;color:#6B5200;border-radius:999px;padding:4px 14px;min-height:36px;font-size:14px;font-weight:600;margin-left:12px;white-space:nowrap}#bEntrega::before,.pEntrega #bPainel::after,.pEntrega .pAbas [data-aba=volumosos]::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#C7A530}#bEntrega::before{margin-right:8px}#bPainel,.pAbas [data-aba=volumosos]{position:relative}.pEntrega #bPainel::after,.pEntrega .pAbas [data-aba=volumosos]::after{position:absolute;top:5px;right:5px}
 @media(max-width:1300px){#bEntrega{display:none}}
 /* Conferir: a mudança de uma dieta */
-.pEspera{scroll-margin-top:130px}.pEspera[aria-expanded=true]{font-weight:700;color:var(--verde)}.pFeitas{color:var(--verde);font-weight:600}
+.pEspera{scroll-margin-top:90px}.pEspera[aria-expanded=true]{font-weight:700;color:var(--verde)}.pFeitas{color:var(--verde);font-weight:600}
 .pCarta{margin:0 0 14px 18px;padding:12px 16px 14px;border:2px solid var(--oliva);border-radius:12px;background:#fff}.pCarta h4{margin:12px 0 4px}.pCarta ul{margin:0;padding-left:20px}.pCarta li{padding:2px 0}.pCarta p{display:block;border:0;padding:0;margin:0;white-space:pre-line}.pCarta .motivo{margin-top:14px}.pCarta .botoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .pAt{padding:8px 12px;border:1px solid var(--alerta);border-left-width:6px;border-radius:10px;background:var(--ambar-cl);color:var(--alerta-t)}
 .pObs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}.pObs small{display:block}

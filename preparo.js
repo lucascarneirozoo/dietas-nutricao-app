@@ -197,7 +197,7 @@ function fazBloco(t) {
   paraEm(f.id); poe({ id: f.id, bloco: t.k, vetJa: lista.filter(x => x.vet && !pronta(x)).map(x => x.id), fora: pronta(f), agora: null }); desenha();
 }
 function verItens(t, volta) {
-  const d = $("#dlg"); d.className = "indice"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, t.t, el("small", {}, nBloco(t))), t.l.every(pronta) ? null : el("button", { cls: "btn pri", onclick: () => fazBloco(t) }, "Fazer bloco"), el("button", { cls: "btn", onclick: () => volta ? volta() : d.close() }, volta ? "Voltar" : "Fechar")), itensDo(t)); if (!d.open) d.showModal(); enche();
+  const d = $("#dlg"); d.className = "indice"; d.replaceChildren(el("div", { cls: "topo" }, volta ? botaoVoltar("Lista", volta) : null, el("h2", {}, t.t, el("small", {}, nBloco(t))), t.l.every(pronta) ? null : el("button", { cls: "btn pri", onclick: () => fazBloco(t) }, "Fazer bloco"), botaoFechar(() => d.close())), itensDo(t)); if (!d.open) d.showModal(); enche();
 }
 
 /* ---------- tela ---------- */
@@ -315,7 +315,7 @@ $("#dlg").addEventListener("close", () => { const u = novas && urgentes()[0]; no
 function indice(fica, exped) {
   const d = $("#dlg"), y = $(".itens")?.scrollTop, aberto = exped ?? (fica ? $(".exped")?.open : undefined), falta = faltam().length, p = parou(), u = urgentes(); d.className = "indice";
   d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, P.bancada, el("small", {}, falta ? `falta${falta > 1 ? "m" : ""} ${falta} de ${lista.length}` : u.length ? "" : "tudo pronto")),
-    u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.chamada(u[0])) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.chamada(p)) : null, el("button", { cls: "btn", onclick: () => d.close() }, "Fechar")),
+    u.length ? el("button", { cls: "btn pri agora", onclick: () => urgente(u[0]) }, "Preparar agora: " + Ficha.chamada(u[0])) : p ? el("button", { cls: "btn pri", onclick: () => { d.close(); vai(p); desenha(); } }, "Continuar em " + Ficha.chamada(p)) : null, botaoFechar(() => d.close())),
     el("div", { cls: "itens" }, expedicao(aberto), u.map(f => el("button", { cls: "ir urg", onclick: () => urgente(f) }, el("b", {}, Ficha.chamada(f)), el("span", {}, "Preparar agora"))), Blocos.tem(lista) ? trechos().map(t => [el("h3", { cls: "blT" }, el("span", {}, t.t, el("small", {}, [t.so && "só para adiantar", nBloco(t)].filter(Boolean).join(", "))), t.bloco ? el("button", { cls: "btn", onclick: () => verItens(t, () => indice(true)) }, "Itens") : null, t.bloco && !t.l.every(pronta) ? el("button", { cls: "btn", onclick: () => fazBloco(t) }, "Fazer bloco") : null), t.l.map(linha)]) : lista.map(linha)));
   if (!d.open) d.showModal();
   if (fica) $(".itens").scrollTop = y; else if (falta < lista.length) $(".itens .aqui")?.scrollIntoView({ block: "center" });
@@ -338,9 +338,11 @@ function pedeLink(c) {
 }
 function menu() {
   const d = $("#dlg"), fecha = f => () => { d.close(); f && f(); }, c = cofre(), es = Nuvem.estado(), dias = o => el("button", { cls: "btn", "aria-pressed": String(!!P.amanha === o), onclick: fecha(() => troca({ amanha: o })) }, o ? "Amanhã" : "Hoje");
-  d.className = ""; d.replaceChildren(Versao.nova ? el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: Versao.aplica }, "Versão nova do app: Atualizar")) : "", el("div", { cls: "linha" }, dias(false), dias(true), el("button", { cls: "btn", onclick: fecha(() => troca({ bancada: null })) }, "Trocar bancada")),
-    el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: fecha(Impressao.abre) }, "Imprimir"), Acesso.temInicio() ? el("button", { cls: "btn", onclick: () => { location.href = "inicio.html"; } }, "Início") : "", el("button", { cls: "btn", onclick: fecha() }, "Fechar")),
-    window.EXEMPLO_FICHAS ? "" : el("div", { cls: "linha" }, el("button", { cls: "btn", style: "flex:none", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta"), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
+  const item = (ic, t, f) => el("button", { cls: "btn mi", onclick: f }, icone(ic, "26"), el("span", {}, t), icone("seta", "20"));
+  d.className = "menu"; d.replaceChildren(el("div", { cls: "topo" }, el("h2", {}, "Menu"), botaoFechar(fecha())), Versao.nova ? el("div", { cls: "linha" }, el("button", { cls: "btn pri", onclick: Versao.aplica }, "Versão nova do app: Atualizar")) : "",
+    el("div", { cls: "linha" }, dias(false), dias(true)),
+    item("trocar", "Trocar bancada", fecha(() => troca({ bancada: null }))), item("imprimir", "Imprimir", fecha(Impressao.abre)), Acesso.temInicio() ? item("inicio", "Início", () => { location.href = "inicio.html"; }) : "",
+    window.EXEMPLO_FICHAS ? "" : el("div", { cls: "estado" }, el("button", { cls: "btn", onclick: fecha(() => Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar()) }, comIcone("atualizar", Nuvem.conectado() ? "Atualizar agora" : "Entrar na conta")), el("span", {}, [es.t, c.lida && "última atualização " + new Date(c.lida).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(" · "))));
   // Só quem cuida das dietas sabe se foram apagadas mesmo; por isso fica aqui, e com pergunta.
   const s = !window.EXEMPLO_FICHAS && Nuvem.sumico();
   if (s) d.append(el("div", { cls: "linha" }, el("button", { cls: "btn", onclick: () => { if (confirm(`Tirar deste aparelho as ${s.n} fichas que sumiram da pasta? Só faça isso se o responsável pelas dietas confirmou.`)) { tirar = true; d.close(); Nuvem.sincronizar(); } } }, `Tirar as ${s.n} fichas que sumiram`)));

@@ -1,6 +1,6 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
 // Ao publicar uma versão nova, mude o número abaixo.
-const VERSAO = 'dietas-v98';
+const VERSAO = 'dietas-v99';
 const ARQUIVOS = ['./', 'index.html', 'preparo.html', 'inicio.html', 'inicio.js', 'base.js', 'acesso.js', 'app.js', 'ficha.js', 'ficha.css', 'real.js', 'solver.js', 'medidores.js', 'blocos.js', 'liberacao.js', 'historico.js', 'impressao.js', 'resumo.js', 'etiquetas.js', 'preparo.js', 'motor.js', 'nomes.js', 'leitor.js', 'nuvem.js', 'marcas.js', 'alimentos.js', 'planilha-alimentos.xlsx', 'manejo.js', 'perfis.js', 'plantel.js', 'recintos.js', 'propria.js', 'ajustes.js', 'instituicao.js', 'medidas.js', 'padroes.js', 'internados.js', 'copia.js', 'proporcao.js', 'folheto.js', 'pedido.js', 'pedido-feira.js', 'carnes.js', 'precos.js', 'painel.js', 'painel.css', 'msal-browser.min.js', 'manifest.webmanifest', 'preparo.webmanifest', 'inicio.webmanifest', 'icon-192.png', 'icon-512.png', 'bradypus.png', 'bradypus-simbolo.png'];
 
 // Direto do servidor: o navegador guarda os arquivos por alguns minutos, e a versão nova podia ficar com os arquivos da anterior.

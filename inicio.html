@@ -22,9 +22,9 @@ header div{font-weight:700;font-size:20px;color:var(--verde);line-height:1.15}
 header small{display:block;font-weight:400;font-size:15px;color:var(--cinza)}
 main{max-width:1080px;margin:0 auto;padding:clamp(20px,6vh,64px) 16px 32px}
 h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
-#apps{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+#apps{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .app{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-content:start;align-items:center;background:#fff;border:1px solid var(--linha);border-radius:16px;padding:20px;text-decoration:none;color:inherit}
-.app:hover{border-color:var(--verde)}
+.app:hover{border-color:var(--verde);box-shadow:0 6px 18px rgba(30,42,29,.1)}
 .app svg{width:52px;height:52px;padding:11px;border-radius:14px;background:var(--verde);color:#fff}
 .app b{font-size:25px;line-height:1.15;color:var(--verde)}
 .app span{grid-column:1/-1;margin-top:6px}
@@ -45,7 +45,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 20px;color:var(--verde)}
 <main>
 <h1>O que você vai fazer?</h1>
 <div id="apps"></div>
-<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true">⚙&#xFE0E;</i><b>Configurações</b><span>Pontos de distribuição, blocos, alimentos e medidas, instituição e pessoas</span></a>
+<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true"></i><b>Configurações</b><span>Pontos de distribuição, blocos, alimentos e medidas, instituição e pessoas</span></a>
 <p id="perfil"></p>
 </main>
 <script src="base.js"></script>
