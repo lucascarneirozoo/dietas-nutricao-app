@@ -121,7 +121,7 @@ const Historico = (() => {
   // Do mais novo para o mais antigo. Os antigos sem data certa ficam onde estavam na ficha.
   function registros(d) {
     const alt = r => ({ ...r, alt: d.alt?.[r.id]?.at(-1) });
-    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, direto: r.direto, titulo: r.direto === "saiu" ? "Um animal passou a ter dieta própria" : r.direto === "setor" ? "Ponto de distribuição, direto para a bancada" : r.direto === "proporcao" ? "Proporção mudada no Painel, direto para a bancada" : r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira && d.herdado ? "Primeira liberação da dieta própria" + (r.mudou.length ? ", comparada com a do grupo" : "") : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
+    const novos = (d.historico || []).map(r => alt({ id: r.id, quando: Ficha.data(r.em), por: r.por, direto: r.direto, titulo: r.direto === "saiu" ? "Um animal passou a ter dieta própria" : r.direto === "saiuRec" ? "Um recinto passou a ter dieta própria" : r.direto === "setor" ? "Ponto de distribuição, direto para a bancada" : r.direto === "proporcao" ? "Proporção mudada no Painel, direto para a bancada" : r.direto ? "Recintos e número de animais, direto para a bancada" : r.primeira && d.herdado ? "Primeira liberação da dieta própria" + (r.mudou.length ? ", comparada com a do grupo" : "") : r.primeira ? "Primeira liberação no app" + (r.mudou.length ? ", comparada com a ficha antiga" : "") : "", texto: r.mudou.join("\n"), motivo: r.motivo }));
     let ult = ""; const velhos = (antigos().registros?.[d.id] || []).map(([data, texto], k) => { if (VALIDA.test(data)) ult = data; return { ordem: ult, k, ...alt({ id: "a" + k, quando: dia(data), duvida: !VALIDA.test(data), texto, antigo: true }) }; });
     return [...novos.reverse(), ...velhos.sort((a, b) => b.ordem.localeCompare(a.ordem) || b.k - a.k), ...(d.herdado?.l || []).map(r => alt({ ...r, grupo: d.herdado.nome }))];
   }
@@ -135,8 +135,9 @@ const Historico = (() => {
   }
   const nomesDe = d => (d.recintos || []).flatMap(Propria.bichos).map(b => b.a);
   // Os registros dele, com as linhas que são dele em ver. geral: também as mudanças da dieta toda, desde que ele entrou na lista. Acompanha as trocas de nome.
-  function deUm(l, d, a, geral) {
-    const ch = Propria.ch, atuais = new Set(nomesDe(d).map(ch)), eu = new Set([ch(a)]), meu = q => Propria.partes(q).some(p => eu.has(ch(p))); let entrou = false;
+  // rec: quando é um recinto, e a é o que sai na bandeja; as linhas dos outros recintos também não são dele.
+  function deUm(l, d, a, geral, rec) {
+    const ch = Propria.ch, atuais = new Set([...nomesDe(d), ...(rec ? d.recintos.map(Recintos.rotulo) : [])].filter(Boolean).map(ch)), eu = new Set([ch(a)]), meu = q => Propria.partes(q).some(p => eu.has(ch(p))); let entrou = false;
     return l.flatMap(r => {
       let agora = false; const texto = r.alt ? r.alt.texto : r.texto, ver = texto.split("\n").filter(Boolean).filter(t => {
         const q = deQuem(t, new Set([...atuais, ...eu])); if (!q) return geral && !entrou;
@@ -147,7 +148,7 @@ const Historico = (() => {
     });
   }
   // Para a dieta própria: o que valeu para ele no grupo, como aparece hoje, com as alterações do responsável técnico.
-  const doAnimal = (d, b) => deUm(registros(d), d, b.a, true).map(({ id, quando, por, direto, titulo, motivo, antigo, duvida, alt, ver, grupo, nao, rt }) => ({ id: "g" + id, quando, texto: ver, ...(por && { por }), ...(direto && { direto }), ...(titulo && { titulo }), ...(motivo && { motivo }), ...(antigo && { antigo }), ...(duvida && { duvida }), ...((alt ? alt.naoValeu : nao) && { nao: true }), ...((alt || rt) && { rt: alt ? alt.em : rt }) }));
+  const doAnimal = (d, b) => deUm(registros(d), d, b.rec ? b.t : b.a, true, b.rec).map(({ id, quando, por, direto, titulo, motivo, antigo, duvida, alt, ver, grupo, nao, rt }) => ({ id: "g" + id, quando, texto: ver, ...(por && { por }), ...(direto && { direto }), ...(titulo && { titulo }), ...(motivo && { motivo }), ...(antigo && { antigo }), ...(duvida && { duvida }), ...((alt ? alt.naoValeu : nao) && { nao: true }), ...((alt || rt) && { rt: alt ? alt.em : rt }) }));
   // Quem dá para escolher no filtro: os da lista de hoje e os que saíram dela.
   function nomesNoFiltro(d, l) {
     const hoje = [...new Set(nomesDe(d))].sort((a, b) => a.localeCompare(b, "pt")); if (!hoje.length) return { hoje, foram: [] };

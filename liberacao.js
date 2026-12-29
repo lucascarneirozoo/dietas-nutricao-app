@@ -29,7 +29,7 @@ const Liberacao = (() => {
     return { d, f, mudou: (d.ref ? Historico.compara(Historico.base(d), n) : []).filter(t => !t.startsWith("Observações: ")), obs: [d.ficha, f].map(x => x ? Ficha.observacoes({ ...x, recintos: null }).join("\n").trim() : ""),
       gramas: [...new Set([...a.keys(), ...b.keys()])].map(nome => ({ nome, a: a.get(nome) || 0, b: b.get(nome) || 0 })).filter(x => Math.abs(x.a - x.b) >= .005),
       trat: f ? Painel.mudouOferta(d, n, f) : [], baixos: Object.entries(baixosDe(n)).filter(x => x[1].baixo).map(([c, x]) => ({ nome: x.n.nome, p: x.p, a: antes[c]?.p })), pontos: pontosFora(n),
-      impede: !f ? "Não consegui calcular esta dieta." : !n.bancada ? "Falta escolher a bancada." : d.saiuDe && !d.saiuDe.em ? "É a dieta própria de um animal que ainda está no grupo." : D.id === d.id && sujo ? "Esta dieta está aberta com mudanças não salvas." : "" };
+      impede: !f ? "Não consegui calcular esta dieta." : !n.bancada ? "Falta escolher a bancada." : d.saiuDe && !d.saiuDe.em ? d.saiuDe.rec ? "É a dieta de um recinto que ainda está em outra dieta." : "É a dieta própria de um animal que ainda está no grupo." : D.id === d.id && sujo ? "Esta dieta está aberta com mudanças não salvas." : "" };
   }
   // Libera a dieta que a pessoa acabou de conferir. Se ela mudou depois disso, não libera: devolve o que dizer.
   function liberaGuardada(d) {

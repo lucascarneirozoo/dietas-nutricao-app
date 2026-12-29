@@ -150,9 +150,9 @@ const Recintos = (() => {
           : el("input", { cls: "sel num", "data-f": "recn" + k, "aria-label": "Quantos animais em " + n, inputmode: "numeric", autocomplete: "off", value: x.n, onfocus: e => e.target.select(), onchange: e => mudou(() => x.n = Math.max(1, Math.round(lerNum(e.target.value)))) }),
         ind ? null : el("button", { cls: "lnk" + (x.nome ? " sim" : ""), "data-f": "recnome" + k, "aria-pressed": String(!!x.nome), "aria-label": "Na bandeja de " + n + ", sair o nome do animal", onclick: () => { mudou(() => { if (x.nome) { delete x.nome; delete x.a; } else { x.nome = true; const t = nomesDe(x.an); if (t) x.a = t; } }); if (x.nome && !x.a) $(`[data-f="reca${k}"]`)?.focus(); } }, x.nome ? "Nome ✓" : "Nome"),
         el("button", { cls: "lnk" + (x.obs && !nota ? " tem" : ""), "data-f": "recnota" + k, "aria-expanded": String(nota), "aria-label": (nota ? "Esconder a observação de " : "Observação para ") + n, onclick: () => { notas.set(qual, !nota); desenha(); if (!nota) $(`[data-f="recobs${k}"]`).focus(); } }, nota ? "Esconder" : x.obs ? "Obs. ✓" : "Obs."),
-        ind ? Propria.botao(x, k) || el("span") : null,
+        Propria.botao(x, k) || el("span"),
         el("button", { cls: "x", "aria-label": "Tirar " + n, onclick: () => { const tirado = x, id = D.id; notas.clear(); mudou(() => l.splice(k, 1)); toast(`${n}: fora da lista.`, () => { if (D.id === id) { notas.clear(); mudou(() => D.recintos.splice(k, 0, tirado)); } }); } }, "✕"),
-        !ind && x.nome ? el("label", { cls: "band" }, "Na bandeja sai", el("span", { cls: "bandN" }, nome(""), Propria.botao(x, k))) : null,
+        !ind && x.nome ? el("label", { cls: "band" }, "Na bandeja sai", nome("")) : null,
         ind && x.kg && x.em ? el("small", { cls: "pesadoEm" }, pesado(x)) : null,
         nota ? el("input", { cls: "sel nota", "data-f": "recobs" + k, "aria-label": "Observação só para " + n, placeholder: ind ? "Observação só para este animal" : "Observação só para este recinto", autocomplete: "off", value: x.obs || "", onchange: e => { notas.delete(qual); mudou(() => { if (e.target.value.trim()) x.obs = e.target.value.trim(); else delete x.obs; }); } }) : null); };
     const rot = () => el("div", { cls: "recinto rot" + (ind ? " ind" : ""), "aria-hidden": "true" }, (ind ? ["Animal", "Recinto", "Ponto de distribuição", "Peso (kg)"] : ["Recinto", "Ponto de distribuição", "Animais"]).map(t => el("span", {}, t)));
@@ -178,7 +178,7 @@ const Recintos = (() => {
     try { confere(await Plantel.ler(await arq.arrayBuffer())); } catch (e) { toast(e.message || "Não consegui ler este arquivo."); }
   }
   function confere(animais) {
-    const proprias = Propria.filhas(D.id).filter(d => d.saiuDe.em), deles = proprias.filter(d => animais.some(a => Propria.mesmo(d.saiuDe, a))); animais = animais.filter(a => !deles.some(d => Propria.mesmo(d.saiuDe, a))); // não voltam para o grupo
+    const proprias = Propria.filhas(D.id).filter(d => d.saiuDe.em), deles = proprias.filter(d => Propria.noRelatorio(d, animais).length), saem = new Set(deles.flatMap(d => Propria.noRelatorio(d, animais))); animais = animais.filter(a => !saem.has(a)); // não voltam para o grupo
     const sps = especies(animais), minha = daDieta(), p = D.plantel || {}, id = D.id, ind = !!D.individual;
     let sp = sps.length === 1 ? sps[0] : sps.includes(p.sp) ? p.sp : sps.find(s => minha.includes(epiteto(s))) || "", min = p.min ?? 3, linhas = [], todas = false;
     const corpo = el("div", { cls: "corpo plantel" });
