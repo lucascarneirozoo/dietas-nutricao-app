@@ -28,9 +28,9 @@ const Instituicao = (() => {
   // Vale o que foi alterado por último. O campo que nunca foi preenchido neste aparelho vem sempre da pasta, para não apagar o de lá.
   function junta(la, tag) {
     if (!la || !valida(la.logo) || la.nome !== undefined && typeof la.nome !== "string") throw new Error("formato");
-    const c = ler(); guarda.por("instituicao", c.pend && (c.data || "") > (la.data || "") ? { ...c, nome: c.nome ?? la.nome, logo: c.logo ?? la.logo, tag } : { ...campos(la), data: la.data, tag }); aplica();
+    const c = ler(); guarda.exige("instituicao", c.pend && (c.data || "") > (la.data || "") ? { ...c, nome: c.nome ?? la.nome, logo: c.logo ?? la.logo, tag } : { ...campos(la), data: la.data, tag }); aplica();
   }
-  function enviado(texto, tag) { guarda.por("instituicao", { ...ler(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("instituicao", { ...ler(), tag, pend: conteudo() !== texto }); }
   function grava(o) {
     if (!guarda.por("instituicao", { ...ler(), ...o, data: new Date().toISOString(), pend: true })) return false;
     aplica(); Nuvem.sincronizar(); pedeDesenho(); return true;

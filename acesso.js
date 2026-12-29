@@ -39,12 +39,12 @@ const Acesso = (() => {
   const paraEstoque = () => { const l = pessoas().filter(noEstoque); return JSON.stringify({ versao: 1, pessoas: Object.fromEntries(l.map(p => [noEstoque(p), p.perfil])), nomes: Object.fromEntries(l.map(p => [noEstoque(p), p.nome])) }, null, 1); };
   function junta(la, tag) {
     if (!Array.isArray(la?.pessoas) || !la.pessoas.every(p => typeof p?.nome === "string" && PERFIS[p.perfil])) throw new Error("formato");
-    const c = guarda.ler("usuarios", {}); guarda.por("usuarios", c.pend && (c.data || "") > (la.data || "") ? { ...c, tag } : { pessoas: la.pessoas, data: la.data, tag, ...(c.estoque && { estoque: c.estoque }) });
+    const c = guarda.ler("usuarios", {}); guarda.exige("usuarios", c.pend && (c.data || "") > (la.data || "") ? { ...c, tag } : { pessoas: la.pessoas, data: la.data, tag, ...(c.estoque && { estoque: c.estoque }) });
     pedeDesenho();
   }
-  function enviado(texto, tag) { guarda.por("usuarios", { ...guarda.ler("usuarios", {}), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("usuarios", { ...guarda.ler("usuarios", {}), tag, pend: conteudo() !== texto }); }
   const estoquePend = () => !!eu()?.dono && !!ler().data && ler().estoque !== paraEstoque();
-  const estoqueEnviado = t => guarda.por("usuarios", { ...guarda.ler("usuarios", {}), estoque: t });
+  const estoqueEnviado = t => guarda.exige("usuarios", { ...guarda.ler("usuarios", {}), estoque: t });
   function grava(l) {
     if (!guarda.por("usuarios", { ...guarda.ler("usuarios", {}), pessoas: l.sort((a, b) => a.nome.localeCompare(b.nome, "pt")), data: new Date().toISOString(), pend: true })) { toast("Não consegui guardar neste navegador."); return false; }
     Nuvem.sincronizar(); return true;

@@ -73,7 +73,7 @@ const Nuvem = (() => {
   async function cadastro(tok, drive, raiz, i, m, nome, oque) {
     if (i && i.cTag !== m.tag()) {
       try { m.junta(await (await baixa(tok, drive, i)).json(), i.cTag); }
-      catch (e) { if (e.status) throw e; return app.aviso(`Não consegui ler o arquivo ${nome} da pasta. ${oque} daqui não foram enviadas.`); } // não escreve por cima
+      catch (e) { if (e.status || e.cheia) throw e; return app.aviso(`Não consegui ler o arquivo ${nome} da pasta. ${oque} daqui não foram enviadas.`); } // não escreve por cima
     }
     if (!m.pend()) return;
     const corpo = m.conteudo(), url = i ? `/drives/${drive}/items/${i.id}/content` : `/drives/${drive}/items/${raiz}:/${encodeURIComponent(nome)}:/content`;
@@ -209,7 +209,7 @@ const Nuvem = (() => {
       app.acesso.entrou(conta, raiz.dono);
       await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === app.acesso.ARQUIVO), app.acesso, app.acesso.ARQUIVO, "Os perfis");
       if (!app.acesso.real()) return muda("Conta sem perfil", true); // não está na lista: não baixa nem envia nada
-      if (app.acesso.estoquePend()) try { await perfisNoEstoque(tok); } catch (e) { console.warn("perfis no Estoque", e); app.aviso("Os perfis ainda não chegaram ao Estoque. O app tenta de novo na próxima vez."); }
+      if (app.acesso.estoquePend()) try { await perfisNoEstoque(tok); } catch (e) { if (e.cheia) throw e; console.warn("perfis no Estoque", e); app.aviso("Os perfis ainda não chegaram ao Estoque. O app tenta de novo na próxima vez."); }
 
       const banco = dentro.filter(i => i.file && /^banco.*\.xls[mx]$/i.test(i.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
       if (banco && banco.cTag !== app.bancoTag()) {
@@ -234,18 +234,25 @@ const Nuvem = (() => {
         app.esqueceApagada(id);
       }
       // 2. o que mudou aqui
+      let cheia = null; const semEspaco = e => { if (!e.cheia) throw e; return e; }; // faltou espaço aqui: manda o que der e para antes de receber
       for (let d of app.lista().filter(x => x.pend)) {
         let i = la[d.id];
         const outra = i && i.cTag !== d.od?.tag && await outroMudou(tok, drive, i, d); // mudou nos dois lados: vale a salva por último
-        if (outra) { const { versao, ...x } = outra; d = app.conflito(d.id, { ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); if (!d) continue; }
+        if (outra) {
+          const { versao, ...x } = outra;
+          try { d = app.conflito(d.id, { ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); } catch (e) { cheia = semEspaco(e); continue; } // as duas não couberam: nada muda, nem aqui nem lá
+          if (!d) continue;
+        }
         const corpo = { method: "PUT", headers: { "Content-Type": "application/json" }, body: conteudo(d) }, nome = arquivo(d), fora = !!d.fora, sub = await pasta(fora);
         app.enviando(d.id, marcaDe(d));
         if (i) {
           if (i.name !== nome || i.fora !== fora) await graph(tok, `/drives/${drive}/items/${i.id}`, json("PATCH", { name: nome, ...(i.fora !== fora ? { parentReference: { id: sub.id } } : {}) }));
           i = await graph(tok, `/drives/${drive}/items/${i.id}/content`, corpo);
         } else i = await graph(tok, `/drives/${drive}/items/${sub.id}:/${encodeURIComponent(nome)}:/content`, corpo);
-        la[d.id] = { ...i, fora }; app.enviada(d, fora, { id: i.id, tag: i.cTag });
+        la[d.id] = { ...i, fora };
+        try { app.enviada(d, fora, { id: i.id, tag: i.cTag }); } catch (e) { cheia = semEspaco(e); } // já está na pasta: as outras seguem
       }
+      if (cheia) throw cheia;
       // 3. o que mudou lá
       let daqui = null; // as dietas deste aparelho, pelo id. Refeita só quando alguma pode ter mudado: ler a lista inteira para cada arquivo travava a tela
       for (const [id, i] of Object.entries(la)) {
@@ -254,7 +261,7 @@ const Nuvem = (() => {
         if (d && d.od?.tag === i.cTag) { if (!!d.fora !== i.fora) { app.situacao(id, i.fora); daqui = null; } continue; }
         daqui = null;
         try { const { versao, ...x } = await (await baixa(tok, drive, i)).json(); if (x.id !== id || !Array.isArray(x.itens)) throw new Error("formato"); app.recebida({ ...x, fora: i.fora, od: { id: i.id, tag: i.cTag } }); }
-        catch (e) { if (e.status) throw e; console.warn("arquivo ignorado", i.name); }
+        catch (e) { if (e.status || e.cheia) throw e; console.warn("arquivo ignorado", i.name); }
       }
       // 4. o que foi apagado lá
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
@@ -262,7 +269,7 @@ const Nuvem = (() => {
       if (app.lista().some(x => x.pend)) denovo = true;
       for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"], [app.alimentos.ARQUIVO, app.alimentos, "Os alimentos novos"], [app.precos.ARQUIVO, app.precos, "Os preços"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
       await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição");
-      app.internados.refaz();
+      if (!app.internados.refaz()) { const e = new Error("internados"); e.cheia = true; throw e; }
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados");
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
@@ -271,7 +278,7 @@ const Nuvem = (() => {
       if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       muda(banco ? "Salvo no OneDrive" : "Sem Banco na pasta", !banco);
-    } catch (e) { console.warn(e); muda("Não consegui sincronizar", true); }
+    } catch (e) { console.warn(e); if (e.cheia) denovo = false; muda(e.cheia ? "Memória cheia" : "Não consegui sincronizar", true); } // repetir logo em seguida daria no mesmo
     finally { rodando = false; avisa(); if (denovo) { denovo = false; setTimeout(sincronizar, 300); } else if (pedida) { pedida(false); pedida = null; } }
   }
   // Troca tudo com a pasta e espera terminar. Responde se este aparelho está em dia: antes de mudar muitas dietas de uma vez, evita duas versões de cada uma.

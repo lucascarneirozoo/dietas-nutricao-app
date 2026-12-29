@@ -59,9 +59,9 @@ const Medidas = (() => {
   // Vale a versão alterada por último.
   function junta(la, tag) {
     if (!valida(la)) throw new Error("formato");
-    const c = ler(); guarda.por("medidas", c.pend && (c.data || "") > (la.data || "") ? { ...c, tag } : { presas: la.presas, pesos: la.pesos, suplemento: la.suplemento, nomes: la.nomes, medidas: la.medidas, outras: la.outras, racao: la.racao, data: la.data, tag }); segue();
+    const c = ler(); guarda.exige("medidas", c.pend && (c.data || "") > (la.data || "") ? { ...c, tag } : { presas: la.presas, pesos: la.pesos, suplemento: la.suplemento, nomes: la.nomes, medidas: la.medidas, outras: la.outras, racao: la.racao, data: la.data, tag }); segue();
   }
-  function enviado(texto, tag) { guarda.por("medidas", { ...ler(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("medidas", { ...ler(), tag, pend: conteudo() !== texto }); }
   function grava(muda) {
     const n = structuredClone(tudo()); muda(n);
     if (!guarda.por("medidas", { ...ler(), ...n, data: new Date().toISOString(), pend: true })) { toast("Não consegui guardar neste navegador."); return false; }

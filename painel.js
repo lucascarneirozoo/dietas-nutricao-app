@@ -26,10 +26,10 @@ const Painel = (() => {
     ["perda", "caixa"].forEach(k => [...new Set([c, la].flatMap(o => [...Object.keys(o[k] || {}), ...Object.keys(o.em || {}).filter(x => x.startsWith(k + ":")).map(x => x.slice(k.length + 1))]))].sort().forEach(i => {
       const q = `${k}:${i}`, a = c.em[q] || "", b = la.em?.[q] || "", v = a === b ? de : a > b ? c : la; if (v[k]?.[i]) n[k][i] = v[k][i]; if (a || b) n.em[q] = a > b ? a : b;
     }));
-    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em, o.feira?.em]); guarda.por("painelPasta", { ...n, pend: junto(n) !== junto(la) });
+    const ord = o => Object.entries(o || {}).sort((a, b) => a[0] < b[0] ? -1 : 1), junto = o => JSON.stringify([ultimas(o.entregas), ord(o.perda), ord(o.caixa), ord(o.em), o.mistura, o.misturas, o.agenda?.em, o.feira?.em]); guarda.exige("painelPasta", { ...n, pend: junto(n) !== junto(la) });
     refaz(); alerta(); Proporcao.mudou(); const d = $("#dlg"); if (d.open && $("#dlg .pCorpo") && !/INPUT|SELECT/.test(document.activeElement?.tagName)) tela();
   }
-  function enviado(texto, tag) { guarda.por("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige("painelPasta", { ...pasta(), tag, pend: conteudo() !== texto }); }
   const ultimas = e => Object.fromEntries(Object.entries(e).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 160)); // um ano de entregas
   const poeItem = (k, item, v) => { const c = pasta(), l = { ...c[k] }; if (v) l[item] = v; else delete l[item]; grava({ [k]: l, em: { ...c.em, [`${k}:${item}`]: new Date().toISOString() } }); };
 

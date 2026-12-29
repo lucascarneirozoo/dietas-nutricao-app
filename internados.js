@@ -151,11 +151,11 @@ const Internados = (() => {
     }
     return { fichas, subs };
   }
-  // Uma dieta liberada de novo, em qualquer aparelho, muda também a ficha dos internados que a usam.
+  // Uma dieta liberada de novo, em qualquer aparelho, muda também a ficha dos internados que a usam. Responde se conseguiu guardar.
   function refaz() {
-    const i = ler(); if (!i.ficha || !DB) return;
+    const i = ler(); if (!i.ficha || !DB) return true;
     const n = monta(i.ficha.animais, i), igual = JSON.stringify([i.fichas, i.subs]) === JSON.stringify([n.fichas, n.subs]);
-    if (!igual) guarda.por(ID, { ...i, ...n, pend: true });
+    return igual || guarda.por(ID, { ...i, ...n, pend: true });
   }
 
   // Um animal passou a ter a dieta própria: o internado que saiu do grupo passa a ser descontado dela. de: { d, r }, de onde ele era descontado.
@@ -176,11 +176,11 @@ const Internados = (() => {
   function junta(la, tag) {
     if (la?.id !== ID || !Array.isArray(la.fichas) || !Array.isArray(la.ficha?.animais)) throw new Error("formato");
     const i = ler(), a = resp(i), b = resp(la), daqui = i.pend && (i.data || "") > (la.data || "");
-    if (daqui) return guarda.por(ID, { ...i, tag });
+    if (daqui) return guarda.exige(ID, { ...i, tag });
     const r = {}; for (const k in a) r[k] = i.mudou ? { ...b[k], ...a[k] } : b[k]; // respostas daqui que ainda não foram mandadas
-    guarda.por(ID, { data: la.data, ficha: la.ficha, fichas: la.fichas, subs: la.subs || {}, resp: r, tag, ...(i.nova && { nova: i.nova }), ...(i.mudou && { mudou: 1 }) }); pedeDesenho();
+    guarda.exige(ID, { data: la.data, ficha: la.ficha, fichas: la.fichas, subs: la.subs || {}, resp: r, tag, ...(i.nova && { nova: i.nova }), ...(i.mudou && { mudou: 1 }) }); pedeDesenho();
   }
-  function enviado(texto, tag) { guarda.por(ID, { ...ler(), tag, pend: conteudo() !== texto }); }
+  function enviado(texto, tag) { guarda.exige(ID, { ...ler(), tag, pend: conteudo() !== texto }); }
 
   /* ---------- telas ---------- */
   const poeResp = f => { const i = ler(), r = resp(i); f(r); if (!guarda.por(ID, { ...i, resp: r, mudou: 1 })) toast("Não consegui guardar neste navegador."); };

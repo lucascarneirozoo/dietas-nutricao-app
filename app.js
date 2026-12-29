@@ -526,14 +526,14 @@ function achaDietas(l, busca) {
 // Dieta fora de uso continua guardada, em outra pasta do OneDrive, e pode voltar a qualquer momento.
 function poeEmUso(x, uso) {
   const s = salvas().find(y => y.id === x.id); if (!s) return; if (s.ficha && !Acesso.aprova()) return toast("Esta dieta está na bancada: só o responsável técnico tira de uso.");
-  trocaNaLista(x.id, y => [{ ...y, fora: !uso, pend: true }]);
+  if (!trocaNaLista(x.id, y => [{ ...y, fora: !uso, pend: true }])) return toast("Não consegui salvar neste navegador.");
   if (D.id === x.id) { D.fora = !uso; guarda.por("rascunho", D); }
   desenha(); Nuvem.sincronizar();
 }
 function apagaDieta(x) {
   const at = salvas().find(y => y.id === x.id);
+  guarda.por("lista", salvas().filter(y => y.id !== x.id)); // primeiro, porque libera espaço para a anotação
   if (at?.od) guarda.por("apagadas", { ...guarda.ler("apagadas", {}), [x.id]: at.od.tag });
-  guarda.por("lista", salvas().filter(y => y.id !== x.id));
 }
 // Pergunta antes de tirar de uso ou apagar. O Cancelar já vem escolhido e fica à direita: um segundo clique sem querer não faz nada.
 function pergunta(texto, acao, faz, sai) {
@@ -609,7 +609,12 @@ function mostraNuvem() {
   b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); if (!DB) desenha();
 }
 $("#bNuvem").onclick = () => Nuvem.sumico() ? Copia.telaSumico() : Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
-const trocaNaLista = (id, f) => guarda.por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
+const trocaNaLista = (id, f, por = guarda.por) => por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
+// Faltou espaço no navegador: a faixa fica no alto até caber de novo. O Banco tem aviso próprio e é baixado outra vez a cada abertura.
+guarda.aoFaltar = () => {
+  const f = $("#cheia"), sim = [...guarda.falta].some(k => k !== "banco"); f.classList.toggle("hidden", !sim);
+  f.replaceChildren(sim ? el("div", { cls: "aviso", role: "alert" }, el("b", {}, "A memória deste navegador está cheia."), " O que você mudar agora pode não ficar guardado aqui, e a troca com o OneDrive fica parada. Não feche esta página e avise o responsável técnico.") : "");
+};
 const ponte = {
   aoMudar: mostraNuvem, aviso: toast, lista: salvas, copia: Copia,
   bancoTag: () => DB?.tag,
@@ -619,10 +624,10 @@ const ponte = {
   // O que está sendo enviado de cada dieta, até a pasta confirmar. Com a marca, guarda; sem ela, diz qual é.
   enviando(id, marca) { const e = guarda.ler("enviando", {}); if (marca) { e[id] = marca; guarda.por("enviando", e); } return e[id]; },
   // Só dá por enviada se ninguém salvou outra vez durante o envio.
-  enviada(d, fora, od) { const { [d.id]: _, ...e } = guarda.ler("enviando", {}); guarda.por("enviando", e); trocaNaLista(d.id, x => [{ ...x, od, pend: x.data !== d.data || !!x.fora !== fora || JSON.stringify(x.alt) !== JSON.stringify(d.alt) }]); },
+  enviada(d, fora, od) { const { [d.id]: _, ...e } = guarda.ler("enviando", {}); guarda.por("enviando", e); trocaNaLista(d.id, x => [{ ...x, od, pend: x.data !== d.data || !!x.fora !== fora || JSON.stringify(x.alt) !== JSON.stringify(d.alt) }], guarda.exige); },
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
-  situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }]); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
-  recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.por("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
+  situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }], guarda.exige); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
+  recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.exige("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes, alimentos: Alimentos, precos: Precos,
   acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
@@ -633,6 +638,7 @@ const ponte = {
     guardada = { id: null }; pedeDesenho(); toast(`Volumosos marcados para o tratador em ${n > 1 ? n + " dietas já liberadas" : "1 dieta já liberada"}.`);
   },
   retira(id) { trocaNaLista(id, () => []); },
+  // As gravações da troca com a pasta usam guarda.exige: se não couber, a sincronização para e mostra o erro (nuvem.js).
   /* A dieta foi salva aqui sem chegar ao OneDrive (sem internet, app fechado antes de enviar), e lá já havia outra versão. Vale a salva por último, nunca as duas em uso (Lucas, 28/12/2026).
      A mais antiga vai para Fora de uso, com a data no nome, para nada se perder. la: a da pasta. Devolve a daqui, se é ela que vai ser enviada. */
   conflito(id, la) {
@@ -642,7 +648,7 @@ const ponte = {
     // A ficha que a bancada usa é a liberada por último, mesmo que a formulação daqui seja mais nova.
     const lib = d => d.ficha ? Ficha.versao(d.ficha) || "" : "", DA_FICHA = ["ficha", "historico", "ref", "alt"], nova = daqui ? { ...x, od: la.od } : renomeia(la);
     if (daqui && lib(la) > lib(x)) DA_FICHA.forEach(k => { if (la[k] == null) delete nova[k]; else nova[k] = la[k]; });
-    guarda.por("lista", [nova, copia, ...salvas().filter(z => z.id !== id)]);
+    guarda.exige("lista", [nova, copia, ...salvas().filter(z => z.id !== id)]);
     if (D.id === id) { if (!sujo) abre(nova); else { if (nova.ficha) D.ficha = nova.ficha; guarda.por("rascunho", D); pedeDesenho(); } } else pedeDesenho();
     toast(`${x.nome}: havia duas versões. Ficou a salva por último${daqui ? "" : ", que estava no OneDrive"}. A anterior está em Fora de uso.`);
     return daqui ? nova : null;
