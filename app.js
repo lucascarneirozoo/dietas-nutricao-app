@@ -284,15 +284,17 @@ function cartaoDieta(r) {
   const fora = D.itens.filter(i => !ALIM[i.alimento]);
   const falta = faltaPara100(), saiu = base ? base.d.itens.filter(i => ALIM[i.alimento] && !D.itens.some(o => o.alimento === i.alimento)) : [];
   const boa = r ? precisaoBoa(r) : D.precisao, sug = Perfis.sugeridas(), vistas = livres.filter(c => maisCats || !sug || sug.has(c.id));
-  return el("section", { cls: "card dieta" }, el("div", { cls: "topo" }, tituloEtapa(2, "Dieta"),
+  const sol = !!r && Solver.aberto(); // com a sugestão aberta, mínimo, máximo e sugerido ocupam o lugar das outras colunas
+  return el("section", { cls: "card dieta" + (sol ? " comSolver" : "") }, el("div", { cls: "topo" }, tituloEtapa(2, "Dieta"),
     el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px" }, "Pesar de", el("select", { cls: "sel", style: "width:auto;margin:0", "data-f": "prec", onchange: e => mudou(() => D.precisao = +e.target.value) }, PREC.map(p => el("option", { value: p, selected: p === D.precisao }, `${rotP(p)} em ${rotP(p)}`))))),
     boa < D.precisao ? aviso("precisao", "Precisão da balança ruim para esta dieta", "Pesar mais fino", `Pesar de ${rotP(D.precisao)} em ${rotP(D.precisao)} é impreciso para esta dieta. `, el("button", { "data-f": "boa", onclick: () => mudou(() => D.precisao = boa) }, `Usar ${rotP(boa)} em ${rotP(boa)}`)) : null,
-    r && usadas.length ? el("div", { cls: "lin muted titulos" }, el("span", { title: "Matéria natural: o alimento como é servido, com a água" }, "% em MN"), el("span", { cls: "ms", title: "Quanto o item representa da matéria seca da dieta" }, "% em MS"), el("span", { cls: "g" }, D.animais > 1 || D.recintos ? ["Média por dia,", el("br"), "por animal (MN)"] : ["Média por", el("br"), "dia (MN)"])) : null,
-    usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
+    sol ? Solver.titulos() : r && usadas.length ? el("div", { cls: "lin muted titulos" }, el("span", { title: "Matéria natural: o alimento como é servido, com a água" }, "% em MN"), el("span", { cls: "ms", title: "Quanto o item representa da matéria seca da dieta" }, "% em MS"), el("span", { cls: "g" }, D.animais > 1 || D.recintos ? ["Média por dia,", el("br"), "por animal (MN)"] : ["Média por", el("br"), "dia (MN)"])) : null,
+    usadas.length ? usadas.map(c => linhaCat(c, r, boa < D.precisao, sol)) : el("p", { cls: "muted" }, "Escolha as categorias que entram na dieta."),
+    sol ? Solver.novos() : null,
     saiu.length ? el("div", { cls: "antes saiu" }, "Retirado neste teste: " + saiu.map(i => { const x = base.r?.itens.find(q => q.item === i); return `${Manejo.nomeItem(i)} (${[pctTela(+i.inc || 0), x && Manejo.media(x.pesadoG / (+base.d.animais || 1))].filter(Boolean).join(" · ")})`; }).join(", ")) : null,
     fora.length ? aviso("banco " + fora.map(i => i.alimento).join(), "Alimento fora do Banco", "Fora do Banco", "Fora do Banco atual e sem contar na dieta: " + fora.map(i => i.alimento).join(", ") + ". ", el("button", { onclick: () => mudou(() => D.itens = D.itens.filter(i => ALIM[i.alimento])) }, "Retirar")) : null,
     usadas.length ? el("div", { style: "margin-top:10px" }, el("div", { cls: "barra", "aria-hidden": "true" }, usadas.map(c => el("i", { style: `width:${Math.min(100, soma(itensDe(c.id)) * 100 / Math.max(100, tot))}%;background:${c.cor}` }))),
-      el("div", { cls: "soma" + (Math.abs(falta) > 0.05 && !jaViu("total") ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"), Math.abs(falta) > 0.05 && !jaViu("total") && bCiente("total"))) : null,
+      el("div", { cls: "soma" + (Math.abs(falta) > 0.05 && !jaViu("total") ? " errada" : "") }, el("span", {}, `Total ${nf(tot, 1)}%` + faltaTotal(falta)), Math.abs(falta) > 0.05 && tot > 0 && el("button", { cls: "btn", "data-f": "cem", onclick: () => mudou(() => D.itens.forEach(i => i.inc = +(i.inc * 100 / tot).toFixed(4))) }, "Ajustar para 100%"), Solver.botao(r), Math.abs(falta) > 0.05 && !jaViu("total") && bCiente("total")), sol ? Solver.painel() : null) : null,
     r?.fixos.length ? el("div", { cls: "muted somaFixos" }, `Mais ${Manejo.media(r.fixos.reduce((s, x) => s + x.pesadoG, 0) / (+D.animais || 1))} por dia${D.animais > 1 || D.recintos ? ", por animal," : ""} em ${Manejo.tiposFixos()}, fora dos 100%.`) : null,
     livres.length ? [el("div", { cls: "muted", style: "margin-top:14px" }, "Adicionar"), el("div", { cls: "chips" }, vistas.map(c => el("button", { onclick: () => novaCat(c) }, "+ " + c.nome)),
       vistas.length < livres.length || maisCats && sug ? el("button", { cls: "mais", "data-f": "maisCats", "aria-expanded": String(maisCats), onclick: () => { maisCats = !maisCats; desenha(); } }, maisCats ? "Menos categorias" : "Mais categorias") : null)] : null);
@@ -310,7 +312,7 @@ function novaCat(c) {
   pegaAlimento(c, v => poeItem(v, inc));
 }
 const pegaAlimento = (c, por) => escolher(c.nome, Object.values(ALIM).filter(a => a["Grupo alimentar"] === c.id && (a.Alimento === c.media || !D.itens.some(i => i.alimento === a.Alimento))).sort((a, b) => (b.Alimento === c.media) - (a.Alimento === c.media)).map(a => ({ v: a.Alimento, t: a.Alimento === c.media ? "Média da categoria" : a.Alimento, s: (a.servidos ? Proporcao.texto(c.id) + " · " : "") + `Proteína ${nf(+a["PB (%MN)"] || 0, 1)}% · água ${nf(+a["Umidade (%)"] || 0)}%` + Marcas.rotulo(a.Alimento) })), por);
-function linhaCat(c, r, calado) {
+function linhaCat(c, r, calado, sol) {
   const l = itensDe(c.id), s = soma(l), ab = aberta === c.id, rs = r ? r.itens.filter(x => l.includes(x.item)) : [];
   const g = rs.reduce((t, x) => t + x.pesadoG, 0), an = +D.animais || 1, soMedia = l.length === 1 && l[0].alimento === c.media;
   // 1 ponto por clique; abaixo de 1%, 0,1. Quando o clique cruzaria os 100% do total, para exatamente neles.
@@ -335,9 +337,9 @@ function linhaCat(c, r, calado) {
     el("button", { cls: "nome", "aria-expanded": String(ab), "data-f": "cat" + c.id, onclick: () => { aberta = ab ? null : c.id; desenha(); } }, c.nome, el("small", { cls: l.length > 1 ? "" : "um" }, (soMedia ? "Média da categoria" : l.length > 1 ? l.length + " alimentos" : l[0].alimento) + (ab ? " ▴" : " ▾"))),
     antesDe([...new Set([...l, ...(base ? base.d.itens.filter(i => ALIM[i.alimento]?.["Grupo alimentar"] === c.id) : [])].map(i => i.alimento))], s, r && g / an) || el("span", { cls: "antes" }),
     pct(c.nome, c.id, s, () => passo(-1), () => passo(1), v => mudaCat(c.id, v)), msDe(rs, r),
-    el("div", { cls: "g" }, r ? Manejo.media(g / an) : "–", l.length === 1 ? seta(l[0]) : null)),
+    el("div", { cls: "g" }, r ? Manejo.media(g / an) : "–", l.length === 1 ? seta(l[0]) : null), sol ? l.length > 1 ? Solver.daCategoria(l.map(i => i.alimento)) : Solver.celulas(l[0].alimento) : null),
     l.length > 1 && l.map((i, k) => { const x = rs.find(q => q.item === i), n = i.alimento === c.media ? "Média" : i.alimento, f = c.id + "_" + k, vai = d => () => mudou(() => i.inc = anda(+i.inc || 0, d));
-      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), antesDe([i.alimento], +i.inc || 0, x && x.pesadoG / an) || el("span", { cls: "antes" }), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), msDe(x ? [x] : [], r), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–"))); }),
+      return el("div", { cls: "lin sub" }, el("div", { cls: "sn" }, n), antesDe([i.alimento], +i.inc || 0, x && x.pesadoG / an) || el("span", { cls: "antes" }), pct(n, f, +i.inc || 0, vai(-1), vai(1), v => i.inc = Math.min(100, Math.max(0, v)), "mini"), msDe(x ? [x] : [], r), el("div", { cls: "g" }, seta(i), el("span", {}, x ? Manejo.media(x.pesadoG / an) : "–")), sol ? Solver.celulas(i.alimento) : null); }),
     avisos, ab && el("div", { cls: "det" }, l.map((i, k) => {
       const x = rs.find(q => q.item === i), f = c.id + k;
       return el("div", { cls: "item" }, el("div", { cls: "larga" }, el("button", { cls: "sel", "data-f": "al" + f, onclick: () => pegaAlimento(c, v => { i.alimento = v; ["gUn", "un", "med", "gAntes", "presas", "revisto"].forEach(k => delete i[k]); Manejo.volumosoEmUn(i); }) }, i.alimento === c.media ? "Média da categoria" : i.alimento), el("b", {}, x ? Manejo.resumo(x) : ""), el("button", { cls: "x", "aria-label": "Retirar " + i.alimento, onclick: () => mudou(() => D.itens.splice(D.itens.indexOf(i), 1)) }, "✕")),
@@ -471,7 +473,7 @@ function salvar(msg, historico) {
   saiu?.internados?.(); sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
 const semGuardados = d => { for (const k of ["data", "od", "pend", "historico", "ref", "alt", "herdado"]) delete d[k]; return d; }; // o que fica só na versão guardada
-function abre(d) { D = semGuardados(arruma(d)); cientes = new Set(); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; tirando = null; guarda.por("rascunho", D); desenha(); }
+function abre(d) { D = semGuardados(arruma(d)); cientes = new Set(); Solver.zera(); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; tirando = null; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
