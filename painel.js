@@ -249,6 +249,9 @@ const Painel = (() => {
     const barra = el("nav", { cls: "pAbas", "aria-label": "Partes do painel" }, MENU.map(([g, l]) => [g && el("small", {}, g), abas().filter(x => l.includes(x[0])).map(botao)]));
     janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
+    // o nome da parte no alto: no celular o menu rola de lado e a parte escolhida pode ficar escondida
+    d.querySelector(".cab h2").textContent = "Painel · " + ABAS.find(x => x[0] === aba)[1];
+    const menu = d.querySelector(".pAbas"), ali = menu.querySelector("[aria-pressed=true]"); if (ali && menu.scrollWidth > menu.clientWidth) menu.scrollLeft = ali.offsetLeft - menu.offsetLeft - 12;
     d.scrollTop = nova ? 0 : y;
   }
 
@@ -491,7 +494,7 @@ const Painel = (() => {
     const pd = Liberacao.pedidos().sort((a, b) => a.pedido.em < b.pedido.em ? -1 : 1), vePedido = d => { if (casosDe().find(x => x.t === MUDOU).l.some(x => x.id === d.id)) { conf.ab = MUDOU; mostraMuda(d.id); } else abrir(d); };
     const espera = pd.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Esperando aprovação"), pd.map(d => el("button", { cls: "op", onclick: () => vePedido(d) }, d.nome, el("small", {}, Liberacao.pediu(d))))) : null;
     const al = Alimentos.esperando(), esperaAl = al.length ? el("div", { cls: "pPedidos" }, el("h4", {}, "Alimentos novos esperando aprovação"), al.map(a => el("button", { cls: "op", onclick: () => Acesso.aprova() ? Alimentos.doPainel(a.id, tela) : Acesso.formula() ? Alimentos.tela() : toast("Só o responsável técnico aprova.") }, a.pede.nome, el("small", {}, Alimentos.quem(a.pede))))) : null;
-    return [espera, esperaAl].concat(casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", {}, l.length ? plural(l.length, "dieta", "dietas") : "Tudo certo")),
+    return [espera, esperaAl].concat(casosDe().map(({ t, l }) => el("details", { cls: "pAlim", open: conf.ab === t, ontoggle: e => { if (e.target.open) conf.ab = t; else if (conf.ab === t) conf.ab = null; } }, el("summary", {}, el("b", {}, t), el("span", { cls: l.length ? "pFalta" : "pCerto" }, l.length ? plural(l.length, "dieta", "dietas") : "✓ Tudo certo")),
       t === MUDOU && conf.feitas ? el("p", { cls: "pFeitas" }, `${plural(conf.feitas, "dieta liberada", "dietas liberadas")} agora.`) : null,
       l.map(d => t !== MUDOU ? el("button", { cls: "op", onclick: () => abrir(d) }, d.nome, onde(d)) : [el("button", { cls: "op pEspera", "data-id": d.id, "aria-expanded": String(conf.id === d.id), onclick: () => { conf.ab = t; mostraMuda(conf.id === d.id ? null : d.id); } }, d.nome, onde(d)), conf.id === d.id ? cartaMuda(d, l) : null]))));
   }
