@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Dietas · Nutrição Animal</title>
+<script>
+// Aberto pela página inicial direto no Painel ou nas Configurações: a Formulação fica escondida atrás da janela, do começo até voltar ao início (app.js a mostra se a pessoa seguir para ela). Se o app falhar ao abrir, ela também aparece.
+if (/^#(painel|conferir|configuracoes|instituicao)$/.test(location.hash)) { document.documentElement.classList.add("soJanela"); for (const e of ["error", "unhandledrejection"]) addEventListener(e, () => document.documentElement.classList.remove("soJanela")); }
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#30582F">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,6 +23,7 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--oliva);outline-offset:2px}
 .hidden{display:none!important}
+@media screen{.soJanela body>:is(header,main){visibility:hidden}}
 header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:3px solid var(--oliva);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:10px}
 header .inst{height:40px;max-width:150px;object-fit:contain;flex:none}.instV{flex:none;min-height:44px;padding:0 12px;border:2px dashed var(--oliva);border-radius:var(--r2);background:var(--oliva-cl);color:var(--verde);font-size:var(--l1);font-weight:600}.instN{font-weight:700;color:var(--verde);max-width:190px;line-height:1.15}.sis{display:flex;align-items:center;gap:6px;flex:none;margin-left:6px;font-size:var(--l1);color:var(--cinza)}.sis img{height:22px}@media(max-width:1250px){.sis span{display:none}}[hidden]{display:none!important}.telaInst{border-bottom:1px solid var(--linha);padding-bottom:14px}.telaInst>:is(label,b){display:block;font-weight:600;margin:10px 0 4px}.verLogo{display:grid;place-items:center;min-height:150px;padding:20px;border:1px solid var(--linha);border-radius:var(--r2);background:#fff}.verLogo~.botoes{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}.recado:not(:empty)+.verLogo{margin-top:10px}.verLogo img{max-width:min(100%,280px);max-height:130px}.logoB{width:130px;max-width:60%;margin:8px auto 14px;display:block}
 header .vao{flex:1}header .tit{flex:0 1 auto;font-weight:700;color:var(--verde);line-height:1.15}

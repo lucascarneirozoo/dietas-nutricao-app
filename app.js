@@ -454,8 +454,9 @@ $("#dlg").addEventListener("click", e => { if (e.target.closest(".fechar:not(.de
 $("#dlg").addEventListener("cancel", e => { if ($("#dlg .fechar.dentro")) { e.preventDefault(); Painel.volta(); } else fechou = true; });
 $("#dlg").addEventListener("close", () => setTimeout(() => {
   if ($("#dlg").open) { fechou = false; return; } // algumas telas fecham e abrem outra em seguida
-  const volta = doInicio && fechou; deAjustes = deLista = doInicio = fechou = false; if (volta) voltaInicio();
+  const volta = doInicio && fechou; deAjustes = deLista = doInicio = fechou = false; if (volta) voltaInicio(); else mostraFormulacao();
 }));
+const mostraFormulacao = () => document.documentElement.classList.remove("soJanela");
 // Antes de sair, envia o que mudou: a página inicial não fala com o OneDrive. Sem internet, vai na próxima vez que abrir.
 async function voltaInicio() {
   if (Nuvem.conectado() && navigator.onLine && pendentes()) {
@@ -468,7 +469,7 @@ async function voltaInicio() {
 function veioDoInicio() {
   const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir") }[h];
   if (!vai) return; history.replaceState(null, "", location.pathname + location.search);
-  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : Acesso.aprova())) return;
+  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : Acesso.aprova())) return mostraFormulacao();
   doInicio = true; vai();
   if (!painel) return;
   const t = setInterval(() => { if (!doInicio) return clearInterval(t); if (Nuvem.estado().t === "Salvo no OneDrive") { clearInterval(t); Painel.atualiza(); } }, 300); setTimeout(() => clearInterval(t), 6e4);
