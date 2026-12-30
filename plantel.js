@@ -74,7 +74,7 @@ const Plantel = (() => {
     if (m = /^(\d{1,2})[\s-]+(?:de\s+)?([a-zç]{3,})\.?[\s-]+(?:de\s+)?(\d{4})/i.exec(t)) return monta(+m[3], mes(m[2]), +m[1]);
     return "";
   }
-  // [{ especie, recinto (como está no relatório), meses (nada: sem idade), i: número do animal, a: nome, kg: último peso, em: a data dele }]; i, a, kg e em só quando o relatório traz.
+  // [{ especie, recinto (como está no relatório), meses (nada: sem idade), i: número do animal, a: nome, kg: último peso, em: a data dele }]; i, a, kg e em só quando o relatório traz. Do mesmo modo, g: GAN, nasc: nascimento, sexo: M ou F, grupo: é uma colônia, morto.
   async function ler(buf) {
     const c = new Uint8Array(buf, 0, Math.min(4, buf.byteLength)); let linhas;
     try { linhas = c[0] === 0xD0 && c[1] === 0xCF ? lerXls(buf) : c[0] === 0x50 && c[1] === 0x4B ? await Leitor.primeiraAba(buf) : null; }
@@ -84,10 +84,12 @@ const Plantel = (() => {
     const cab = linhas.findIndex(l => acha(l, RE) >= 0 && acha(l, ID) >= 0); if (cab < 0) throw new Error(NAO);
     const kr = acha(linhas[cab], RE), ki = acha(linhas[cab], ID), ke = acha(linhas[cab], /scientific|cient[íi]fico|esp[ée]cie|taxon/i), ka = acha(linhas[cab], /^house name|^nome (do animal|da casa)/i), kp = acha(linhas[cab], /weight.*value|^peso/i), kd = acha(linhas[cab], /weight.*date|^data.*(peso|pesagem)|^pesagem/i), ku = acha(linhas[cab], /weight.*(uom|unit)/i);
     const kb = acha(linhas[cab], /^(dob|birth|data de nascimento|nascimento)/i); // sem a data de nascimento, o relatório traz a idade zerada: não é filhote, é idade desconhecida
+    const kgan = acha(linhas[cab], /\bgan\b/i), ks = acha(linhas[cab], /^(sex|sexo)\b/i), kt = acha(linhas[cab], /^animal type|^tipo/i), kv = acha(linhas[cab], /^status/i); // para o plantel guardado (populacao.js)
     const kn = [/^preferred id/i, /\bgan\b/i].map(r => acha(linhas[cab], r)).find(k => k >= 0) ?? -1;
+    const extras = x => { const g = kgan < 0 ? "" : dentro(txt(x[kgan])), n = kb < 0 ? "" : dia(x[kb]), s = ks < 0 ? "" : /^(male|macho)$/i.test(txt(x[ks])) ? "M" : /^(female|f[êe]mea)$/i.test(txt(x[ks])) ? "F" : ""; return { ...(g && { g }), ...(n && { nasc: n }), ...(s && { sexo: s }), ...(kt >= 0 && /^group|^grupo/i.test(txt(x[kt])) && { grupo: true }), ...(kv >= 0 && /^(dead|mort)/i.test(txt(x[kv])) && { morto: true }) }; };
     const l = linhas.slice(cab + 1).filter(x => txt(x[kr]) || txt(x[ki])).map(x => {
       const i = kn < 0 ? "" : dentro(txt(x[kn])), a = ka < 0 ? "" : dentro(txt(x[ka])), kg = kp < 0 ? 0 : quilos(x[kp], ku < 0 ? "kg" : x[ku]), em = kg && kd >= 0 ? dia(x[kd]) : "";
-      return { especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: kb >= 0 && !txt(x[kb]) && !idade(txt(x[ki])) ? null : idade(txt(x[ki])), ...(i && { i }), ...(a && { a }), ...(kg && { kg }), ...(em && { em }) };
+      return { especie: ke < 0 ? "" : txt(x[ke]), recinto: txt(x[kr]), meses: kb >= 0 && !txt(x[kb]) && !idade(txt(x[ki])) ? null : idade(txt(x[ki])), ...(i && { i }), ...(a && { a }), ...(kg && { kg }), ...(em && { em }), ...extras(x) };
     });
     if (!l.length) throw new Error("O relatório não tem nenhum animal."); return l;
   }

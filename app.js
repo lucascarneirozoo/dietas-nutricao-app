@@ -610,7 +610,7 @@ function contaPedidos() {
 }
 /* ---------- OneDrive ---------- */
 // Quantas mudanças ainda não chegaram à pasta.
-const pendentes = () => olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend() + Alimentos.pend() + Precos.pend();
+const pendentes = () => olhaSalvas().filter(x => x.pend).length + Marcas.pend() + Ajustes.pend() + Instituicao.pend() + Medidas.pend() + Painel.pend() + Acesso.pend() + Internados.pend() + Padroes.pend() + Alimentos.pend() + Precos.pend() + Populacao.pend();
 function mostraNuvem() {
   const b = $("#bNuvem"), es = Nuvem.estado(), n = pendentes();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
@@ -637,7 +637,7 @@ const ponte = {
   // Outra pessoa só mudou a dieta de pasta (em uso ou fora de uso).
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }], guarda.exige); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.exige("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
-  padroes: Padroes, alimentos: Alimentos, precos: Precos,
+  padroes: Padroes, alimentos: Alimentos, precos: Precos, populacao: Populacao,
   acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
