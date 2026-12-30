@@ -358,7 +358,7 @@ const Nuvem = (() => {
       app.lista().filter(x => !x.pend && x.od && !la[x.id]).forEach(x => app.retira(x.id));
       app.ajusta();
       if (app.lista().some(x => x.pend)) denovo = true;
-      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"], [app.alimentos.ARQUIVO, app.alimentos, "Os alimentos novos"], [app.precos.ARQUIVO, app.precos, "Os preços"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
+      for (const [nome, m, oque] of [[ARQ_MARCAS, app.marcas, "As marcas"], [app.ajustes.ARQUIVO, app.ajustes, "As configurações"], [app.medidas.ARQUIVO, app.medidas, "As medidas"], [app.painel.ARQUIVO, app.painel, "As entregas"], [app.padroes.ARQUIVO, app.padroes, "As dietas padrão"], [app.alimentos.ARQUIVO, app.alimentos, "Os alimentos novos"], [app.precos.ARQUIVO, app.precos, "Os preços"], [app.atribuir.ARQUIVO, app.atribuir, "As marcas do plantel"]]) await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === nome), m, nome, oque);
       await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição", raiz.id);
       if (!app.internados.refaz()) { const e = new Error("internados"); e.cheia = true; throw e; }
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados", raiz.id);

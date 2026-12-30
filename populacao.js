@@ -128,7 +128,7 @@ const Populacao = (() => {
       const l = animais(), g = l.filter(x => x.c).length;
       return [velho() ? el("div", { cls: "aviso" }, el("b", {}, `O plantel não é atualizado há ${dias()} dias.`), " Envie um arquivo novo do ZIMS.") : null,
         quadro([[l.length - g, "animais"], [recintos(l).size, "recintos"], [new Set(l.map(x => x.e)).size, "espécies"]]),
-        el("p", { cls: "muted" }, `${g ? `E mais ${g === 1 ? "1 grupo" : g + " grupos"}, sem o número de animais no ZIMS. ` : ""}Arquivo ${ha(dias())}${c.por ? `, enviado por ${c.por}` : ""}.`), acoes, consulta(l)];
+        el("p", { cls: "muted" }, `${g ? `E mais ${g === 1 ? "1 grupo" : g + " grupos"}, sem o número de animais no ZIMS. ` : ""}Arquivo ${ha(dias())}${c.por ? `, enviado por ${c.por}` : ""}.`), Atribuir.total() ? el("button", { cls: "op cfg poFalta", onclick: () => Atribuir.tela() }, icone("conferir", "28"), el("span", {}, el("b", {}, "Falta atribuir"), el("small", {}, Atribuir.resumo())), icone("seta", "20")) : el("button", { cls: "lnk", onclick: () => Atribuir.tela() }, "Tudo atribuído. Ver o que está marcado"), acoes, consulta(l)];
     }
     mostra(); $("#dlg").scrollTop = 0;
   }
@@ -151,5 +151,5 @@ const Populacao = (() => {
     const chips = el("div", { cls: "chips", role: "group", "aria-label": "Organizar" }, [["z", "Por recinto"], ["e", "Por espécie"]].map(([k, t]) => el("button", { "aria-pressed": String(por === k), onclick: e => { por = k; [...chips.children].forEach(b => b.setAttribute("aria-pressed", String(b === e.target))); mostra(); } }, t)));
     mostra(); return [el("h3", {}, "Consultar"), q, chips, lista];
   }
-  return { ARQUIVO, animais, resumo, aviso, velho, tela, compara, volta, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, animais, conta, comum, nomeE, leComuns, resumo, aviso, velho, tela, compara, volta, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
