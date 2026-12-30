@@ -59,8 +59,26 @@ test("não recebe dieta: vale para estes animais, com motivo e dia para voltar a
 test("aplicar uma dieta: entram as espécies que ela atende nesse recinto, e só vale depois de salva", async t => {
   const { a } = await comeca(t, [A("1", "Primus albus", "R 1"), A("2", "Primus albus", "R 2", { kg: 2 }), A("3", "Primus niger", "R 2"), A("4", "Outrus albus", "R 2")], [dieta("a", { especie: "Primo (Primus albus), Negro (Primus niger)", recinto: "R 1", animais: 1 }), dieta("b", { especie: "Outro (Outrus albus)", recinto: "R 9" })]), p = a.p;
   await p.evaluate(() => { prepara({ al: { cols: ["Alimento", "Grupo alimentar"], linhas: [["Ração exemplo", "Rações"]] }, tm: { cols: ["Grupo"], linhas: [] }, req: { cols: ["Grupo"], linhas: [] } }); Atribuir.tela(); });
-  await p.click("#dlg [aria-label='Aplicar uma dieta a Primo em R 2']"); assert.match(await p.locator("#dlg .op").innerText(), /Dieta a\s+Entram: 1 animal de Primo, 1 animal de Negro/); await p.click("#dlg .op");
+  await p.click("#dlg [aria-label='Aplicar uma dieta a Primo em R 2']"); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#dlg .chk")].map(x => x.innerText.trim() + "|" + x.querySelector("input").checked)), ["1 animal de Primo Primus albus|true", "1 animal de Negro Primus niger|true", "1 animal de Outro Outrus albus|false"]); await p.click("#dlg .op");
   const D = () => p.evaluate(() => [D.id, D.recinto, D.recintos?.map(x => [x.r, x.n, x.z || "", (x.an || []).map(y => y.i)])]);
   assert.deepEqual(await D(), ["a", "", [["R 1", 1, "", []], ["R 2", 2, "R 2", ["X2", "X3"]]]]); assert.equal(await p.evaluate(() => olhaSalva("a").recintos), undefined);
   await p.getByText("Desfazer", { exact: true }).click(); assert.deepEqual((await D()).slice(0, 2), ["a", "R 1"]);
+});
+
+test("dieta com nome de grupo e sem nome científico: aparece, recebe as espécies do recinto e mantém o nome e o número", async t => {
+  const { a, ve } = await comeca(t, [A("1", "Primus albus", "R 1"), A("2", "Primus albus", "R 2"), A("3", "Novus parvus", "R 2")], [dieta("a", { especie: "Primo (Primus albus)", recinto: "R 1" }), dieta("g", { nome: "Bichos", animal: "Bichos", especie: "Bichos", recinto: "R2", animais: 5 })]), p = a.p;
+  await p.evaluate(() => { prepara({ al: { cols: ["Alimento", "Grupo alimentar"], linhas: [["Ração exemplo", "Rações"]] }, tm: { cols: ["Grupo"], linhas: [] }, req: { cols: ["Grupo"], linhas: [] } }); Atribuir.tela(); });
+  assert.match(await p.locator("#dlg details[data-p=d]").innerText(), /A dieta está sem o nome científico/);
+  await p.click("#dlg [aria-label='Aplicar uma dieta a Primo em R 2']"); assert.match(await p.locator("#dlg .op").first().innerText(), /Bichos\s+Já é deste recinto, mas está sem o nome científico/); await p.locator("#dlg .op").first().click();
+  assert.deepEqual(await p.evaluate(() => [D.especie, D.nome, D.recinto, D.animais, D.recintos]), ["Bichos (Primus albus e Novus parvus)", "Bichos", "R2", 5, undefined]);
+  await p.evaluate(() => guarda.por("lista", salvas().map(d => d.id === "g" ? { ...d, especie: D.especie } : d))); assert.deepEqual(await ve(), { e: [], r: [], d: [] });
+  await p.getByText("Desfazer", { exact: true }).click(); assert.equal(await p.evaluate(() => D.especie), "Bichos");
+});
+
+test("aplicar uma dieta de outra espécie, pela procura: a espécie entra no nome científico", async t => {
+  const { a, ve } = await comeca(t, [A("1", "Primus albus", "R 1"), A("2", "Novus parvus", "R 2")], [dieta("a", { nome: "Primo", animal: "", especie: "Primo (Primus albus)", recinto: "R 1" })]), p = a.p;
+  await p.evaluate(() => { prepara({ al: { cols: ["Alimento", "Grupo alimentar"], linhas: [["Ração exemplo", "Rações"]] }, tm: { cols: ["Grupo"], linhas: [] }, req: { cols: ["Grupo"], linhas: [] } }); Atribuir.tela(); });
+  await p.click("#dlg [aria-label='Aplicar uma dieta a Novus parvus em R 2']"); assert.equal(await p.locator("#dlg .op").count(), 0); await p.fill("#dlg [aria-label='Procurar outra dieta']", "prim"); await p.click("#dlg .op");
+  assert.deepEqual(await p.evaluate(() => [D.especie, D.recintos.map(x => x.r)]), ["Primo (Primus albus e Novus parvus)", ["R 1", "R 2"]]);
+  await p.evaluate(() => guarda.por("lista", [{ ...salvas()[0], especie: D.especie, recinto: "", recintos: D.recintos }])); assert.deepEqual(await ve(), { e: [], r: [], d: [] });
 });
