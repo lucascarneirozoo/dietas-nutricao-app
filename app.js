@@ -149,7 +149,7 @@ function desenha() {
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = pontosDe(r, dieta, manejo, rd, rm);
   const lib = r && D.itens.length && !D.padrao ? Liberacao.situacao(r) : null;
-  m.replaceChildren(el("div", { cls: "col" }, el("button", { cls: "btn comparar", type: "button", "data-f": "comparar", onclick: Comparar.abre }, comIcone("comparar", "Comparar dietas")), cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -407,7 +407,15 @@ function resultado(r, pontos) {
       !D.recom && el("div", { cls: "muted" }, "Sem recomendação escolhida: aparece só o teor."),
       vistos.map(linha)),
     avisados.length ? el("div", { cls: "cienteNuts" }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null,
-    el("div", { cls: "fim" }, el("button", { cls: "btn", type: "button", "data-f": "resumo", onclick: Resumo.tela }, "Resumo técnico para imprimir"))];
+    el("div", { cls: "fim fimRes" }, el("button", { cls: "btn", type: "button", "data-f": "resumo", onclick: Resumo.tela }, "Resumo técnico para imprimir"), botaoComparar()), perguntaComparar()];
+}
+// Comparar dietas, com uma confirmação antes de abrir, para um clique errado não trocar a tela (Lucas, 29/12/2026).
+let comparar = null; // a dieta em que a confirmação está aberta
+const botaoComparar = () => Lado ? null : el("button", { cls: "btn", type: "button", "data-f": "comparar", "aria-expanded": String(comparar === D.id), onclick: () => { comparar = D.id; desenha(); focaPergunta($("#tela .fixo .pergunta")); } }, "Comparar dietas");
+function perguntaComparar() {
+  if (Lado || comparar !== D.id) return null;
+  const sai = () => { comparar = null; desenha(); $('[data-f="comparar"]')?.focus({ preventScroll: true }); };
+  const p = pergunta([el("b", {}, "Comparar com outra dieta?"), " A tela se divide ao meio, com esta dieta à esquerda."], "Comparar", () => { comparar = null; desenha(); Comparar.abre(); }, sai); p.classList.add("calma"); return p;
 }
 // A diferença com sinal: 0,1 vira "+10%". Muito acima, em vezes: "12×".
 const difere = p => p >= 9.995 ? nf(p + 1) + "×" : Math.abs(p) < .005 ? "0%" : (p > 0 ? "+" : "−") + nf(Math.abs(p) * 100) + "%";
@@ -455,11 +463,11 @@ async function voltaInicio() {
   }
   location.replace("inicio.html");
 }
-// A página inicial abre direto as Configurações, o Painel ou a comparação: index.html#configuracoes, #instituicao, #painel, #conferir ou #comparar.
+// A página inicial abre direto as Configurações ou o Painel: index.html#configuracoes, #instituicao, #painel ou #conferir.
 function veioDoInicio() {
-  const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir"), "#comparar": Comparar.abre }[h];
+  const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir") }[h];
   if (!vai) return; history.replaceState(null, "", location.pathname + location.search);
-  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : h === "#comparar" ? Acesso.formula() : Acesso.aprova())) return;
+  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : Acesso.aprova())) return;
   doInicio = true; vai();
   if (!painel) return;
   const t = setInterval(() => { if (!doInicio) return clearInterval(t); if (Nuvem.estado().t === "Salvo no OneDrive") { clearInterval(t); Painel.atualiza(); } }, 300); setTimeout(() => clearInterval(t), 6e4);

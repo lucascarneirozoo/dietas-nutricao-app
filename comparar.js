@@ -3,7 +3,7 @@
 // Cada metade é a própria index.html em um quadro (lado.js): o que a Formulação faz, a metade faz, sem repetir código. "Ver diferenças" põe as duas em um quadro só, como estão na tela, com ou sem salvar.
 // Serve para comparar duas formulações (alimentos, energia, nutrientes) e para entender a bancada e o motorista (ponto, horários, o que já foi liberado).
 const Comparar = (() => {
-  const lados = [null, null]; let soDif = false, vendo = false, aberta = false, voltar = false, ultima = "", pecas = null;
+  const lados = [null, null]; let soDif = false, vendo = false, aberta = false, ultima = "", pecas = null;
   const nomeDe = d => d.nome || "Dieta sem nome";
   const junta = l => l.filter(Boolean).join(" · ");
 
@@ -108,7 +108,7 @@ const Comparar = (() => {
   // Pelo botão: a dieta que está aberta, com o que ainda não foi salvo, já vem do lado esquerdo. Do direito, a última comparada.
   function comeca() {
     if (aberta) return;
-    aberta = true; vendo = false; voltar = doInicio; doInicio = false; lados.fill(null);
+    aberta = true; vendo = false; lados.fill(null);
     const bt = (n, rot, f, cls, faz) => el("button", { cls: "btn " + cls, type: "button", "data-f": f + n, disabled: true, onclick: () => { if (vendo) mostra(false); faz(lados[n]); } }, rot);
     const nomes = [0, 1].map(n => ({ nome: el("b"), estado: el("small", { cls: "sujo" }), trocar: bt(n, "Trocar de dieta", "cmpTroca", "", l => l.lista()), salvar: bt(n, comIcone("salvar", "Salvar"), "cmpSalva", "pri", l => l.salvar()) }));
     const aba = (rot, f, q) => el("button", { type: "button", "data-f": f, onclick: () => mostra(q) }, rot);
@@ -133,7 +133,7 @@ const Comparar = (() => {
     lados.forEach(l => { if (l && l.dieta().id !== D.id) ultima = l.dieta().id; });
     const l = lados.find(l => l?.dieta().id === D.id); // a dieta de trás segue como ficou na comparação, com ou sem salvar
     if (l) { Solver.zera(); D = JSON.parse(JSON.stringify(l.dieta())); sujo = l.sujo(); guarda.por("rascunho", D); }
-    aberta = false; fundo(false); $("#cmp").remove(); lados.fill(null); pecas = null; desenha(); if (voltar) voltaInicio();
+    aberta = false; fundo(false); $("#cmp").remove(); lados.fill(null); pecas = null; desenha();
   }
 
   // O que cada metade usa desta página (lado.js).
