@@ -19,6 +19,11 @@ test("espécie sem dieta, recinto fora da dieta e dieta sem o animal; gênero qu
   assert.deepEqual(await ve(), { e: ["Solus unicus", "Outrus albus"], r: ["Primus albus|R 2"], d: ["c|R 7"] });
 });
 
+test("grupos de um recinto, separados na dieta com traço, acham o recinto; a letra depois do traço continua valendo", async t => {
+  const { ve } = await comeca(t, [A("1", "Primus albus", "TERRITÓRIO 14"), A("2", "Primus albus", "100 - A")], [dieta("a", { especie: "Primo (Primus albus)", recintos: [{ r: "T14 - 11", n: 11 }, { r: "T14 - 4", n: 4 }, { r: "100 - D", n: 1 }] })]);
+  assert.deepEqual(await ve(), { e: [], r: ["Primus albus|100 - A"], d: ["a|100 - D"] });
+});
+
 test("animal ligado pelo número conta mesmo em outro recinto; dieta fora de uso não conta", async t => {
   const { ve, a } = await comeca(t, [A("1", "Primus albus", "R 5"), A("2", "Primus albus", "R 5")], [dieta("a", { especie: "Primo (Primus albus)", recintos: [{ r: "R 1", n: 1, an: [{ i: "X1" }] }] })]);
   assert.deepEqual(await ve(), { e: [], r: ["Primus albus|R 5"], d: [] }); assert.equal(await a.p.evaluate(() => Atribuir.confere().recintos[0].l.length), 1);

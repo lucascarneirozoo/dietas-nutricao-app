@@ -46,6 +46,8 @@ const Atribuir = (() => {
   const casa = (a, b) => a.cod ? a.cod === b.cod && (a.pal.every(x => b.pal.includes(x)) || !b.pal.length) : a.pal.every(x => b.pal.some(y => y.startsWith(x)) || b.cod.split(" ").some(y => y.startsWith(x)));
   // "79" na dieta e só 79 A e 79 B no ZIMS: vale quando nada casa direito, e só para a mesma espécie.
   const quaseLugar = (r, z) => formas(r).some(x => x.cod && formas(z).some(y => casa({ ...x, cod: "" }, y) && y.cod.startsWith(x.cod) && /^[a-z]+$/.test(y.cod.slice(x.cod.length))));
+  // "T14 - 11" e "T1 - Cambiamento": grupo ou parte de um recinto do ZIMS. Vale o que vem antes do traço, quando o nome inteiro não acha nada.
+  const semParte = r => /^(.*\d.*?)\s+[-–]\s+\S/.exec(r)?.[1] || "";
   const mesmoLugar = (r, z) => { const a = formas(r), b = formas(z); return a.some(x => b.some(y => casa(x, y))); };
 
   /* ---------- a mesma espécie ---------- */
@@ -66,7 +68,7 @@ const Atribuir = (() => {
       const lugares = d.recintos ? d.recintos.map(x => ({ r: x.r || "", z: x.z, an: x.an })) : [{ r: d.recinto || "" }];
       lugares.forEach(x => {
         const meus = (x.an || []).map(a => a.i && dono.get(a.i)).filter(Boolean); meus.forEach(g => { const l = x.an.map(a => a.i); g.feitos ||= new Set(); g.l.forEach(a => { if (l.includes(a.i)) g.feitos.add(a); }); });
-        let la = gs.filter(g => (da.includes(g) || sp.some(s => s.e && s.e === g.p.e)) && (x.z && g.z === x.z || x.r && mesmoLugar(x.r, g.z))); if (!la.length && x.r) la = da.filter(g => sp.some(s => igual(s, g.p)) && quaseLugar(x.r, g.z)); la.forEach(g => g.dietas.push(d));
+        let la = gs.filter(g => (da.includes(g) || sp.some(s => s.e && s.e === g.p.e)) && (x.z && g.z === x.z || x.r && mesmoLugar(x.r, g.z))); if (!la.length && x.r) la = da.filter(g => sp.some(s => igual(s, g.p)) && quaseLugar(x.r, g.z)); if (!la.length && semParte(x.r)) la = da.filter(g => sp.some(s => igual(s, g.p)) && mesmoLugar(semParte(x.r), g.z)); la.forEach(g => g.dietas.push(d));
         const k = `d|${d.id}|${x.r}`; if (!la.length && !meus.length && sp.length && !feitos.has(k)) { feitos.add(k); const suas = da.filter(g => sp.some(s => igual(s, g.p))); semAnimal.push({ k, d, r: x.r, onde: [...new Set((suas.length ? suas : da).map(g => g.z))] }); }
       });
     });
