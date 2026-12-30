@@ -326,5 +326,5 @@ const Alimentos = (() => {
   /* ---------- atalhos nas outras telas ---------- */
   // No fim da etapa 2 e na escolha do alimento. Quem corrige vê quantos voltaram.
   const atalho = f => { const v = olha().filter(a => a.volta).length; return el("button", { cls: "lnk", type: "button", "data-f": "alimNovo", onclick: () => { f?.(); tela(); } }, "Cadastrar alimento novo" + (v && !Acesso.aprova() ? ` (${v} para corrigir)` : "")); };
-  return { ARQUIVO, poe, esperando, tela, atalho, doPainel, quem, paraPlanilha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag, _t: { palavras, compara, repetidos, linha, confere, daPlanilha, todas, rotulo, unidades, usual, CAMPOS, QUAL, numero } };
+  return { ARQUIVO, poe, refaz, esperando, tela, atalho, doPainel, quem, paraPlanilha, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag, _t: { palavras, compara, repetidos, linha, confere, daPlanilha, todas, rotulo, unidades, usual, CAMPOS, QUAL, numero } };
 })();

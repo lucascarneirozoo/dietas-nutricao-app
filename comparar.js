@@ -1,12 +1,10 @@
 "use strict";
-// Comparar duas dietas lado a lado (Lucas, 29/12/2026): a tela dividida ao meio, com as mesmas informações de cada uma espelhadas e o nome delas no centro.
+// Comparar duas dietas lado a lado (Lucas, 29 e 30/12/2026): a tela dividida ao meio, com a Formulação inteira de cada lado, para ajustar uma dieta até equiparar à outra.
+// Cada metade é a própria index.html em um quadro (lado.js): o que a Formulação faz, a metade faz, sem repetir código. "Ver diferenças" põe as duas em um quadro só, como estão na tela, com ou sem salvar.
 // Serve para comparar duas formulações (alimentos, energia, nutrientes) e para entender a bancada e o motorista (ponto, horários, o que já foi liberado).
-// Só consulta: não muda nenhuma dieta. Cada lado é calculado como na Formulação (comDieta).
 const Comparar = (() => {
-  const TELA = "*tela", escolhidas = ["", ""]; let soDif = false;
-  const rascunho = () => sujo && D.itens.length && !D.padrao;
-  const origem = id => id === TELA ? rascunho() ? D : null : id ? olhaSalva(id) : null;
-  const nomeDe = (id, d) => (d.nome || "Sem nome") + (id === TELA ? " (na tela, não salva)" : d.fora ? " (fora de uso)" : "");
+  const lados = [null, null]; let soDif = false, vendo = false, aberta = false, voltar = false, ultima = "", pecas = null;
+  const nomeDe = d => d.nome || "Dieta sem nome";
   const junta = l => l.filter(Boolean).join(" · ");
 
   // Em que entregas a dieta aparece para o motorista. Vale a ficha liberada, que é a que a bancada tem (a mesma regra de entregas.js).
@@ -76,41 +74,83 @@ const Comparar = (() => {
   const celula = (x, n) => el("div", { cls: "cmpV cmp" + n + (x?.ruim ? " ruim" : "") }, x ? [el("b", {}, x.v), x.s ? el("small", {}, x.s) : null] : el("span", { cls: "muted" }, "não tem"));
   const igual = (x, y) => !!x && !!y && x.v === y.v && x.s === y.s;
 
+  // As duas como estão na tela agora.
   function quadro() {
-    const fontes = escolhidas.map(origem), lados = fontes.map(d => d && dados(d));
-    if (!lados[0] || !lados[1]) return el("p", { cls: "muted cmpVazio" }, "Escolha a dieta de cada lado.");
+    const ds = lados.map(l => l?.dieta()), prontas = ds.map(d => d?.itens.length ? dados(d) : null);
+    if (!prontas[0] || !prontas[1]) return el("p", { cls: "muted cmpVazio" }, "Escolha a dieta de cada lado.");
     let difs = 0;
-    const secoes = Object.keys(lados[0]).map(t => {
-      const l = pares(lados[0][t], lados[1][t]).map(p => ({ ...p, dif: !igual(p.lados[0], p.lados[1]) })); difs += l.filter(p => p.dif).length;
+    const secoes = Object.keys(prontas[0]).map(t => {
+      const l = pares(prontas[0][t], prontas[1][t]).map(p => ({ ...p, dif: !igual(p.lados[0], p.lados[1]) })); difs += l.filter(p => p.dif).length;
       const v = soDif ? l.filter(p => p.dif) : l;
       return v.length ? [el("h3", {}, t), v.map(p => el("div", { cls: "cmpL" + (p.dif ? " dif" : "") }, celula(p.lados[0], 1), el("div", { cls: "cmpR" }, p.cor ? el("i", { style: "background:" + p.cor }) : null, p.rot), celula(p.lados[1], 2)))] : null;
     });
-    return el("div", {}, el("p", { cls: "muted cmpConta" }, difs ? `${difs === 1 ? "1 linha diferente" : difs + " linhas diferentes"}, marcadas em amarelo.` : "As duas são iguais em tudo o que aparece aqui."), secoes);
+    return el("div", {}, el("div", { cls: "cmpConta" }, el("span", { cls: "muted" }, difs ? `${difs === 1 ? "1 linha diferente" : difs + " linhas diferentes"}, em amarelo.` : "As duas são iguais em tudo o que aparece aqui."),
+      el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "cmpDif", checked: soDif, onchange: e => { soDif = e.target.checked; pecas.quadro.replaceChildren(quadro()); } }), "Só o que é diferente")), secoes);
   }
 
-  // A lista para escolher um lado. Procura por nome, espécie, recinto ou ponto, como em Minhas dietas.
-  function escolhe(n) {
-    const corpo = el("div", { cls: "corpo" }), q = el("input", { type: "search", placeholder: "Procurar por nome, espécie ou recinto", "aria-label": "Procurar por nome, espécie ou recinto", autocomplete: "off", oninput: () => mostra() });
-    const todas = olhaSalvas().slice().sort((a, b) => !!a.fora - !!b.fora || a.nome.localeCompare(b.nome, "pt"));
-    const op = (id, d) => el("button", { cls: "op", onclick: () => { escolhidas[n] = id; tela(); } }, el("b", {}, nomeDe(id, d)), el("small", {}, junta(Recintos.linha(d))));
-    const mostra = () => { const l = q.value.trim() ? achaDietas(todas, q.value) : todas; corpo.replaceChildren(!q.value.trim() && rascunho() ? op(TELA, D) : "", ...l.map(d => op(d.id, d)), l.length ? "" : el("p", { cls: "muted" }, "Nenhuma dieta encontrada.")); };
-    mostra(); janela(n ? "Dieta do lado direito" : "Dieta do lado esquerdo", q, corpo, ["Comparar", tela]); if (matchMedia("(pointer:fine)").matches) q.focus();
+  // O alto: o nome de cada dieta, se falta salvar, e os botões dela.
+  function topo() {
+    if (!aberta) return;
+    lados.forEach((l, n) => {
+      const d = l?.dieta(), p = pecas.nomes[n], falta = !!l?.sujo();
+      p.nome.textContent = !d ? "Abrindo…" : d.nome || d.itens.length ? nomeDe(d) : "Nenhuma dieta escolhida"; p.nome.title = p.nome.textContent;
+      p.estado.textContent = !d ? "" : falta ? "Não salva" : ""; p.salvar.disabled = !falta; p.trocar.disabled = !d;
+    });
+    [[pecas.editar, !vendo], [pecas.ver, vendo]].forEach(([b, sim]) => b.setAttribute("aria-pressed", String(sim))); pecas.ver.disabled = !lados.every(l => l?.dieta().itens.length);
+  }
+  function mostra(q) {
+    vendo = q; pecas.quadro.classList.toggle("hidden", !q); pecas.meios.inert = q;
+    if (q) { pecas.quadro.replaceChildren(quadro()); pecas.quadro.scrollTop = 0; }
+    topo();
+  }
+  function nuvem() { if (!aberta) return; const e = Nuvem.estado(); pecas.nuvem.textContent = !Nuvem.conectado() ? "" : !navigator.onLine ? "Sem internet" : e.t; pecas.nuvem.classList.toggle("erro", !!e.erro && navigator.onLine); }
+
+  // Pelo botão: a dieta que está aberta, com o que ainda não foi salvo, já vem do lado esquerdo. Do direito, a última comparada.
+  function comeca() {
+    if (aberta) return;
+    aberta = true; vendo = false; voltar = doInicio; doInicio = false; lados.fill(null);
+    const bt = (n, rot, f, cls, faz) => el("button", { cls: "btn " + cls, type: "button", "data-f": f + n, disabled: true, onclick: () => { if (vendo) mostra(false); faz(lados[n]); } }, rot);
+    const nomes = [0, 1].map(n => ({ nome: el("b"), estado: el("small", { cls: "sujo" }), trocar: bt(n, "Trocar de dieta", "cmpTroca", "", l => l.lista()), salvar: bt(n, comIcone("salvar", "Salvar"), "cmpSalva", "pri", l => l.salvar()) }));
+    const aba = (rot, f, q) => el("button", { type: "button", "data-f": f, onclick: () => mostra(q) }, rot);
+    pecas = { nomes, editar: aba("Editar", "cmpEditar", false), ver: aba("Ver diferenças", "cmpVer", true), nuvem: el("span", { cls: "muted", role: "status" }), quadro: el("div", { cls: "cmpQuadro hidden" }),
+      meios: el("div", { cls: "cmpMeios" }, [0, 1].map(n => el("iframe", { src: "index.html?lado=" + n, title: n ? "Dieta do lado direito" : "Dieta do lado esquerdo" }))) };
+    const tela = el("section", { id: "cmp", "aria-label": "Comparar dietas" }, el("div", { cls: "cmpCab" }, el("h2", {}, "Comparar dietas"), el("div", { cls: "cmpAbas" }, pecas.editar, pecas.ver), pecas.nuvem, botaoFechar(fecha)),
+      el("div", { cls: "cmpNomes" }, nomes.map(p => el("div", {}, el("div", { cls: "cmpN" }, p.nome, p.estado), p.trocar, p.salvar))), el("div", { cls: "cmpTela" }, pecas.meios, pecas.quadro));
+    fundo(true); document.body.append(tela); topo(); nuvem();
+  }
+  // Enquanto a comparação está aberta, a página de trás fica parada.
+  function fundo(para) { document.body.classList.toggle("comparando", para); [$("header"), $("#tela")].forEach(x => { x.inert = para; }); (para ? addEventListener : removeEventListener)("beforeunload", saindo); (para ? addEventListener : removeEventListener)("storage", guardou); }
+  const saindo = e => { if (lados.some(l => l?.sujo())) e.preventDefault(); };
+  // Uma das metades salvou a dieta que está aberta atrás, ou cadastrou um alimento.
+  function guardou(e) {
+    if (e.key === "dietas.alimentos") return Alimentos.refaz();
+    if (e.key !== "dietas.lista") return;
+    const s = olhaSalva(D.id); if (s && !D.padrao && (!sujo || lados.some(l => l?.dieta().id === D.id && !l.sujo()))) abre(s); mostraNuvem();
+  }
+  function fecha() {
+    const perde = lados.filter(l => l?.sujo() && l.dieta().id !== D.id);
+    if (perde.length && !confirm(`${perde.map(l => nomeDe(l.dieta())).join(" e ")}: as mudanças não foram salvas. Fechar mesmo assim?`)) return;
+    lados.forEach(l => { if (l && l.dieta().id !== D.id) ultima = l.dieta().id; });
+    const l = lados.find(l => l?.dieta().id === D.id); // a dieta de trás segue como ficou na comparação, com ou sem salvar
+    if (l) { Solver.zera(); D = JSON.parse(JSON.stringify(l.dieta())); sujo = l.sujo(); guarda.por("rascunho", D); }
+    aberta = false; fundo(false); $("#cmp").remove(); lados.fill(null); pecas = null; desenha(); if (voltar) voltaInicio();
   }
 
-  function tela() {
-    escolhidas.forEach((id, n) => { if (!origem(id)) escolhidas[n] = ""; });
-    const botao = n => { const d = origem(escolhidas[n]); return el("button", { cls: "cmpEscolhe" + (d ? "" : " vazio"), type: "button", "data-f": "cmp" + n, onclick: () => escolhe(n) }, d ? [el("b", {}, nomeDe(escolhidas[n], d)), el("small", {}, "Trocar de dieta")] : el("b", {}, "Escolher dieta")); };
-    const corpo = el("div", { cls: "corpo" }, quadro());
-    const alto = el("div", {}, el("div", { cls: "cmpTopo" }, botao(0), el("label", { cls: "chk" }, el("input", { type: "checkbox", "data-f": "cmpDif", checked: soDif, onchange: e => { soDif = e.target.checked; corpo.replaceChildren(quadro()); } }), "Só o que é diferente"), botao(1)));
-    const d = janela("Comparar dietas", alto, corpo);
-    if (!d.classList.contains("compara")) { d.classList.add("compara"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("compara"); }; d.addEventListener("close", fecha); }
-    d.scrollTop = 0;
-  }
-  // Pelo botão: a dieta que está aberta já vem do lado esquerdo.
-  function abre() {
-    const id = rascunho() ? TELA : olhaSalva(D.id) ? D.id : "";
-    if (id && !escolhidas.includes(id)) escolhidas[0] = id;
-    tela();
-  }
-  return { abre, dados };
+  // O que cada metade usa desta página (lado.js).
+  window.CompararPai = {
+    nuvem: Nuvem, banco: () => DB,
+    inicio(n) {
+      if (!n) return D.itens.length || D.nome ? { d: JSON.parse(JSON.stringify(D)), sujo } : { d: null, sujo: false };
+      const s = ultima !== D.id && olhaSalva(ultima); return { d: s ? structuredClone(s) : null, sujo: false };
+    },
+    entra(n, l) { lados[n] = l; topo(); },
+    // O rascunho da dieta de trás continua guardado enquanto ela é mexida aqui, como na página normal.
+    desenhou(n) { const d = lados[n]?.dieta(); if (d?.id === D.id) guarda.por("rascunho", d); topo(); },
+    // A metade n vai trocar a dieta "de" pela "para". Se a que sai é a de trás, a pessoa já aceitou perder o que não salvou.
+    troca(n, de, para) {
+      if (de !== para && lados[1 - n]?.dieta().id === para) return false;
+      const s = de !== para && de === D.id && sujo && olhaSalva(de); if (s) abre(s); return true;
+    }
+  };
+  return { abre: comeca, dados, nuvem, banco: b => { if (aberta) lados.forEach(l => l?.banco(b)); } };
 })();
