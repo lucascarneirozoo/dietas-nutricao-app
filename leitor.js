@@ -61,15 +61,17 @@
     if (al.cols[0] !== "Alimento") throw new Error("O Banco mudou de formato: não achei a coluna Alimento na linha 11.");
     return { al, req, tm };
   }
-  // Abas de um .xlsx, na ordem, como linhas de textos e números. quantas: só as primeiras.
-  async function abas(buf, quantas = Infinity) {
+  // Abas de um .xlsx, na ordem, como linhas de textos e números. quais: só as primeiras, em número, ou uma função que escolhe.
+  async function abas(buf, quais = Infinity) {
     const ler = await abrirZip(buf), livro = xml(await ler("xl/workbook.xml")), rel = xml(await ler("xl/_rels/workbook.xml.rels")), ss = await ler("xl/sharedStrings.xml");
     const textos = ss ? [...xml(ss).getElementsByTagName("si")].map(s => [...s.getElementsByTagName("t")].filter(t => t.parentNode.nodeName !== "rPh").map(t => t.textContent).join("")) : [];
     const alvo = id => [...rel.getElementsByTagName("Relationship")].find(r => r.getAttribute("Id") === id).getAttribute("Target").replace(/^\/?(xl\/)?/, "");
     const linhas = async s => [...xml(await ler("xl/" + alvo(s.getAttribute("r:id")))).getElementsByTagName("row")].map(r => { const l = []; for (const c of r.children) { const v = [...c.children].find(x => x.nodeName === "v"), t = c.getAttribute("t"); l[coluna(c.getAttribute("r"))] = t === "inlineStr" ? c.textContent : !v ? "" : t === "s" ? textos[+v.textContent] : t === "str" ? v.textContent : parseFloat(v.textContent); } return l; });
-    return Promise.all([...livro.getElementsByTagName("sheet")].slice(0, quantas).map(linhas));
+    return Promise.all([...livro.getElementsByTagName("sheet")].filter((s, i) => typeof quais === "function" ? quais(s) : i < quais).map(linhas));
   }
+  // Uma aba só, pelo nome: não abre as outras, que podem ser grandes.
+  const aba = async (buf, nome) => (await abas(buf, s => s.getAttribute("name") === nome))[0];
   const primeiraAba = async buf => (await abas(buf, 1))[0];
   const objetos = t => t.linhas.map(l => { const o = {}; t.cols.forEach((c, i) => { if (c) o[c] = l[i]; }); return o; });
-  raiz.Leitor = { lerBanco, objetos, primeiraAba, abas };
+  raiz.Leitor = { lerBanco, objetos, primeiraAba, abas, aba };
 })(window);
