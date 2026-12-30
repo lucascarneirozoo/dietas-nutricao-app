@@ -34,3 +34,12 @@ test("dieta nova já marca só os recintos sem dieta; sem plantel, continua pedi
   const { lista, aplica, D } = await abre(t, an, ds); assert.deepEqual((await lista()).map(x => x.slice(0, 2)), [["R 1", false], ["R 2", true]]); await aplica(); assert.deepEqual(await D(), { r: "R 2", n: 1, l: undefined });
   const b = await abre(t, null, [dieta("a", { especie: ESP, recintos: [{ r: "R 1", n: 1 }] })]); assert.equal(await b.p.locator("[data-f=doPlantel]").count(), 0); assert.equal(await b.p.getByText("Preencher com o relatório").count(), 1);
 });
+
+test("a porção sai pelo peso de referência; a média do plantel só entra quando se toca no botão", async t => {
+  const { p } = await abre(t, null, [dieta("a", { especie: ESP, peso: 1.6, recintos: [{ r: "R 1", n: 2, an: [{ i: "X1", kg: 1.2 }, { i: "X2", kg: 1.3 }] }] })]);
+  const peso = () => p.evaluate(() => D.peso), b = p.locator("[data-f=usaMedia]");
+  assert.match(await p.locator("[data-f=modoIgual]").innerText(), /pelo peso de referência/); assert.equal(await peso(), 1.6); assert.equal(await b.innerText(), "Usar a média: 1,25 kg");
+  await b.click(); await b.waitFor({ state: "detached" }); assert.equal(await peso(), 1.25);
+  await p.getByText("Desfazer", { exact: true }).click(); await b.waitFor(); assert.equal(await peso(), 1.6);
+  await p.evaluate(() => mudou(() => D.kcalFixa = 100)); await p.getByText("pela kcal pré-definida").waitFor();
+});
