@@ -45,7 +45,8 @@ const Recintos = (() => {
   // Ao lado do peso de referência, que é o que conta: a média só entra na dieta quando o formulador toca aqui.
   function usarMedia() {
     const t = D.individual ? [] : pesados(D.recintos || []), m = t.length ? media(t) : 0; if (!m || m === +D.peso) return null;
-    return el("button", { cls: "btn", "data-f": "usaMedia", onclick: () => { const antes = D.peso, id = D.id; mudou(() => D.peso = m); toast(`Peso de referência: ${quilos(m)}. Salve para guardar.`, () => { if (D.id === id) mudou(() => D.peso = antes); }); } }, `Usar a média: ${quilos(m)}`);
+    const ks = t.map(x => x.kg), a = Math.min(...ks), z = Math.max(...ks), n = total(D.recintos), sao = t.length < n ? `${t.length} de ${nAnimais(n)}` : nAnimais(n);
+    return [el("button", { cls: "btn", "data-f": "usaMedia", onclick: () => { const antes = D.peso, id = D.id; mudou(() => D.peso = m); toast(`Peso de referência: ${quilos(m)}. Salve para guardar.`, () => { if (D.id === id) mudou(() => D.peso = antes); }); } }, `Usar a média: ${quilos(m)}`), el("small", { cls: "muted" }, `${a === z ? "Peso" : "Pesos"} de ${a === z ? "" : nf(a, 3) + " a "}${quilos(z)}, ${sao}`)];
   }
 
   /* ---------- o que mudou na lista ---------- */

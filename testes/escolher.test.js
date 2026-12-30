@@ -36,9 +36,9 @@ test("dieta nova já marca só os recintos sem dieta; sem plantel, continua pedi
 });
 
 test("a porção sai pelo peso de referência; a média do plantel só entra quando se toca no botão", async t => {
-  const { p } = await abre(t, null, [dieta("a", { especie: ESP, peso: 1.6, recintos: [{ r: "R 1", n: 2, an: [{ i: "X1", kg: 1.2 }, { i: "X2", kg: 1.3 }] }] })]);
+  const { p } = await abre(t, null, [dieta("a", { especie: ESP, peso: 1.6, recintos: [{ r: "R 1", n: 3, an: [{ i: "X1", kg: 1.2 }, { i: "X2", kg: 1.3 }] }] })]);
   const peso = () => p.evaluate(() => D.peso), b = p.locator("[data-f=usaMedia]");
-  assert.match(await p.locator("[data-f=modoIgual]").innerText(), /pelo peso de referência/); assert.equal(await peso(), 1.6); assert.equal(await b.innerText(), "Usar a média: 1,25 kg");
+  assert.match(await p.locator("[data-f=modoIgual]").innerText(), /pelo peso de referência/); assert.equal(await peso(), 1.6); assert.equal(await b.innerText(), "Usar a média: 1,25 kg"); assert.equal(await p.locator(".recUm > small").innerText(), "Pesos de 1,2 a 1,3 kg, 2 de 3 animais");
   await b.click(); await b.waitFor({ state: "detached" }); assert.equal(await peso(), 1.25);
   await p.getByText("Desfazer", { exact: true }).click(); await b.waitFor(); assert.equal(await peso(), 1.6);
   await p.evaluate(() => mudou(() => D.kcalFixa = 100)); await p.getByText("pela kcal pré-definida").waitFor();
