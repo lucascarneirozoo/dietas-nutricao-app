@@ -33,9 +33,9 @@ test("animal ligado pelo número conta mesmo em outro recinto; dieta fora de uso
 test("marcar como certo some do aviso, vai para a pasta e outro computador recebe; dá para voltar", async t => {
   const { s, a, ve } = await comeca(t, [A("1", "Solus unicus", "R 4"), A("2", "Primus albus", "R 2")], [dieta("a", { especie: "Primo (Primus albus)", recinto: "R 1" })]), b = await s.aparelho();
   assert.match(await a.p.evaluate(() => Atribuir.aviso().textContent), /1 espécie sem dieta, 1 recinto que a dieta não alcança, 1 dieta sem o animal no recinto/);
-  await a.p.evaluate(() => Atribuir.tela()); await a.p.click("text=Não recebe dieta"); await b.p.evaluate(() => Atribuir.marca(["d|a|R 1"], true)); await a.quieto(); await b.quieto(); await b.sincroniza(); await a.sincroniza();
+  await a.p.evaluate(() => Atribuir.tela()); await a.p.click("#dlg [aria-label='Solus unicus: não recebe dieta']"); await a.p.click("[data-f=naoRecebe]"); await b.p.evaluate(() => Atribuir.marca(["d|a|R 1"], true)); await a.quieto(); await b.quieto(); await b.sincroniza(); await a.sincroniza();
   const fim = { e: [], r: ["Primus albus|R 2"], d: [] }; assert.deepEqual(await ve(a), fim); assert.deepEqual(await ve(b), fim);
-  await a.p.click("#dlg [aria-label='Primus albus em R 2: está certo'], #dlg [aria-label='Primo em R 2: está certo']"); assert.equal(await a.p.evaluate(() => Atribuir.aviso()), null); assert.match(await a.p.textContent("#dlg"), /Tudo atribuído/);
+  await a.p.click("#dlg [aria-label='Primo em R 2: não recebe dieta']"); await a.p.click("text=Primo, neste recinto"); await a.p.click("[data-f=naoRecebe]"); assert.equal(await a.p.evaluate(() => Atribuir.aviso()), null); assert.match(await a.p.textContent("#dlg"), /Tudo atribuído/);
   await a.p.click("#dlg details[data-p=m] summary"); await a.p.click("#dlg [aria-label='Voltar a avisar sobre Solus unicus']"); await a.quieto(); await b.sincroniza(); assert.deepEqual((await ve(b)).e, ["Solus unicus"]);
   const c = JSON.parse(s.acha("ROOT", "Fora das dietas.json").c).certos; assert.equal(Object.keys(c).length, 3); assert.match(c["e|Solus unicus"], /^-/);
 });
@@ -44,4 +44,23 @@ test("Formulador vê e não marca; Líder não recebe o aviso; sem plantel não 
   const { a } = await comeca(t, [A("1", "Solus unicus", "R 4")], [dieta("a", { especie: "Primo (Primus albus)", recinto: "R 1" })]), como = p => a.p.evaluate(p => { sessionStorage.setItem("verComo", p); Atribuir.tela(); return [!!Atribuir.aviso(), document.querySelectorAll("#dlg .atrib .uso1").length]; }, p);
   assert.deepEqual(await como("formulador"), [true, 0]); assert.equal((await como("lider"))[0], false);
   assert.equal(await a.p.evaluate(() => { sessionStorage.removeItem("verComo"); guarda.por("plantel", {}); return Atribuir.aviso(); }), null);
+});
+
+test("não recebe dieta: vale para estes animais, com motivo e dia para voltar a avisar; animal novo no recinto avisa", async t => {
+  const { a, ve } = await comeca(t, [A("1", "Primus albus", "R 1"), A("2", "Primus albus", "R 2"), A("3", "Primus albus", "R 2")], [dieta("a", { especie: "Primo (Primus albus)", recinto: "R 1" })]), p = a.p;
+  await p.evaluate(() => Atribuir.tela()); await p.click("#dlg [aria-label='Primo em R 2: não recebe dieta']"); await p.click("text=Filhote"); assert.match(await p.locator("#dlg").innerText(), /O aviso volta em \d\d\/\d\d\/\d{4}/); await p.click("[data-f=naoRecebe]");
+  assert.deepEqual((await ve()).r, []); assert.deepEqual(await p.evaluate(() => [Atribuir.semDieta(["Primus albus"], "R 2"), Atribuir.semDieta(["Primus albus"], "R 1")]), [true, false]);
+  await p.click("#dlg details[data-p=m] summary"); assert.match(await p.locator("#dlg details[data-p=m]").innerText(), /Primo em R 2\s+Só 2 animais · Filhote · volta a avisar em/);
+  await p.evaluate(() => guarda.por("plantel", { ...guarda.ler("plantel", {}), animais: [...Populacao.animais(), { g: "9", i: "X9", e: "Primus albus", z: "R 2" }] })); assert.deepEqual((await ve()).r, ["Primus albus|R 2"]); assert.equal(await p.evaluate(() => Atribuir.confere().recintos[0].l.length), 1);
+  await p.evaluate(() => { const c = guarda.ler("foradieta", {}); guarda.por("foradieta", { ...c, certos: Object.fromEntries(Object.entries(c.certos).map(([k, v]) => [k, v.replace(/\|[^|]*\|/, "|2020-01-01|")])) }); });
+  assert.equal(await p.evaluate(() => Atribuir.confere().recintos[0].l.length), 3); // passou o dia
+});
+
+test("aplicar uma dieta: entram as espécies que ela atende nesse recinto, e só vale depois de salva", async t => {
+  const { a } = await comeca(t, [A("1", "Primus albus", "R 1"), A("2", "Primus albus", "R 2", { kg: 2 }), A("3", "Primus niger", "R 2"), A("4", "Outrus albus", "R 2")], [dieta("a", { especie: "Primo (Primus albus), Negro (Primus niger)", recinto: "R 1", animais: 1 }), dieta("b", { especie: "Outro (Outrus albus)", recinto: "R 9" })]), p = a.p;
+  await p.evaluate(() => { prepara({ al: { cols: ["Alimento", "Grupo alimentar"], linhas: [["Ração exemplo", "Rações"]] }, tm: { cols: ["Grupo"], linhas: [] }, req: { cols: ["Grupo"], linhas: [] } }); Atribuir.tela(); });
+  await p.click("#dlg [aria-label='Aplicar uma dieta a Primo em R 2']"); assert.match(await p.locator("#dlg .op").innerText(), /Dieta a\s+Entram: 1 animal de Primo, 1 animal de Negro/); await p.click("#dlg .op");
+  const D = () => p.evaluate(() => [D.id, D.recinto, D.recintos?.map(x => [x.r, x.n, x.z || "", (x.an || []).map(y => y.i)])]);
+  assert.deepEqual(await D(), ["a", "", [["R 1", 1, "", []], ["R 2", 2, "R 2", ["X2", "X3"]]]]); assert.equal(await p.evaluate(() => olhaSalva("a").recintos), undefined);
+  await p.getByText("Desfazer", { exact: true }).click(); assert.deepEqual((await D()).slice(0, 2), ["a", "R 1"]);
 });

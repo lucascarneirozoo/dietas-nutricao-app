@@ -157,6 +157,13 @@ const Recintos = (() => {
   const escolher = () => { Populacao.leComuns(); confere(Populacao.lista(), Populacao.dia()); };
   // Na dieta de um recinto só, embaixo do campo Recinto.
   const botaoPlantel = () => Populacao.tem() ? el("button", { cls: "btn doPlantel", "data-f": "doPlantel", onclick: escolher }, "Escolher do plantel") : null;
+  // Um recinto do plantel entra na dieta aberta (atribuir.js). Só vale depois de salva.
+  function inclui(z, l) {
+    const antes = foto(), id = D.id, r = Plantel.nome(z), an = enxuto(l), setor = lembra(r), mais = { z, ...(setor && { setor }) }; notas.clear();
+    if (!D.recintos && !D.recinto) mudou(() => { D.recinto = r; D.animais = l.length; if (setor) D.setor = setor; });
+    else { if (!D.recintos) liga(true); mudou(() => D.recintos.push(...(D.individual ? l.map(x => enxuto([x])[0] || {}).map(a => ({ r, n: 1, nome: true, ...(a.a && { a: a.a }), ...(a.kg && { kg: a.kg, ...(a.em && { em: a.em }) }), ...mais, an: [a] })) : [{ r, n: l.length, ...mais, an }]))); }
+    toast(`${r}, ${nAnimais(l.length)}: entrou nesta dieta.${l.some(a => a.grupo) ? " É um grupo: confira o número." : ""} Confira e salve.`, volta(antes, id));
+  }
   const notas = new Map(); // observações que o formulador abriu ou escondeu: "id da dieta|k" → aberta. Sem escolha, a preenchida aparece.
   function quadro() {
     const l = D.recintos, ind = !!D.individual, chaves = l.map(x => Plantel.chave(rotulo(x))), rep = l.filter((x, k) => chaves[k] && chaves.indexOf(chaves[k]) !== k);
@@ -236,7 +243,7 @@ const Recintos = (() => {
       return c;
     }
     let c = monta();
-    const situ = x => x.sumiu ? x.por : x.partes ? "já está na dieta, com outro nome" : x.outras?.length ? `já ${x.n > 1 ? "comem" : "come"}: ${x.outras.slice(0, 2).join(", ")}${x.outras.length > 2 ? ` e mais ${x.outras.length - 2}` : ""}` : x.de == null ? doPlantel ? x.marcado ? "marcado como certo sem dieta" : "sem dieta" : "novo" : [x.trocou && "animais atualizados", doPlantel && !ind && !x.colonia && x.de !== x.zims && `no ZIMS: ${x.zims}`, x.veio && "veio de " + x.veio, x.de !== x.n && `de ${x.de} para ${x.n}`, x.nome && x.v.nome && x.v.a && x.v.a !== x.a && `era ${x.v.a}`, ind && x.kg !== (x.v.kg || 0) && (x.v.kg ? `peso de ${quilos(x.v.kg)} para ${x.kg ? quilos(x.kg) : "nenhum"}` : x.kg && "peso novo")].filter(Boolean).join(", ");
+    const situ = x => x.sumiu ? x.por : x.partes ? "já está na dieta, com outro nome" : x.outras?.length ? `já ${x.n > 1 ? "comem" : "come"}: ${x.outras.slice(0, 2).join(", ")}${x.outras.length > 2 ? ` e mais ${x.outras.length - 2}` : ""}` : x.de == null ? doPlantel ? x.marcado ? "marcado: não recebe dieta" : "sem dieta" : "novo" : [x.trocou && "animais atualizados", doPlantel && !ind && !x.colonia && x.de !== x.zims && `no ZIMS: ${x.zims}`, x.veio && "veio de " + x.veio, x.de !== x.n && `de ${x.de} para ${x.n}`, x.nome && x.v.nome && x.v.a && x.v.a !== x.a && `era ${x.v.a}`, ind && x.kg !== (x.v.kg || 0) && (x.v.kg ? `peso de ${quilos(x.v.kg)} para ${x.kg ? quilos(x.kg) : "nenhum"}` : x.kg && "peso novo")].filter(Boolean).join(", ");
     function mostra() {
       const igual = x => x.sim && !situ(x) && !(ind && !x.kg), primeira = !doPlantel && !atuais.some(x => x.z), calados = doPlantel || primeira || todas ? [] : linhas.filter(igual), vistas = linhas.filter(x => !calados.includes(x)), fica = linhas.filter(x => x.sim), jovens = c.jovens.reduce((s, x) => s + x.n, 0);
       const estranha = sp && sp !== TODAS && minha.length && (dela ? dela.size > 0 && !dela.has(sp) : !minha.includes(epiteto(sp))), nomeS = s => doPlantel && Populacao.comum(s) ? `${Populacao.comum(s)} (${s})` : s, aZ = doPlantel ? [...sps].sort((a, b) => nomeS(a).localeCompare(nomeS(b), "pt")) : sps;
@@ -279,5 +286,5 @@ const Recintos = (() => {
     mostra(); janela(doPlantel ? ind ? "Escolher os animais" : "Escolher os recintos" : ind ? "Conferir os animais" : "Conferir os recintos", null, corpo);
   }
   const curto = l => l.length > 3 ? l.slice(0, 2).join("; ") + ` e mais ${l.length - 2}` : l.join("; ");
-  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, linha, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere, botaoPlantel, opcoesPlantel, usarMedia };
+  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, linha, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere, botaoPlantel, opcoesPlantel, usarMedia, inclui };
 })();

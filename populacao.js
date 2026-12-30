@@ -153,6 +153,6 @@ const Populacao = (() => {
   }
   // O plantel como a lista que plantel.js lê do arquivo: serve à escolha dos recintos na dieta. A idade é a de hoje.
   const mesesDe = x => { if (!x.n) return x.m ?? null; const [a, m, d] = x.n.split("-"), h = new Date(); return Math.max(0, (h.getFullYear() - a) * 12 + h.getMonth() + 1 - m - (h.getDate() < +d ? 1 : 0)); };
-  const comoArquivo = () => animais().map(x => ({ especie: x.e, recinto: x.z, meses: mesesDe(x), ...(x.i && { i: x.i }), ...(x.a && { a: x.a }), ...(x.kg && { kg: x.kg }), ...(x.em && { em: x.em }), ...(x.c && { grupo: true }) }));
-  return { ARQUIVO, tem, lista: comoArquivo, dia: () => ler().arq || "", animais, conta, comum, nomeE, leComuns, resumo, aviso, velho, tela, compara, volta, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  const comoArquivo = (f = () => true) => animais().filter(f).map(x => ({ especie: x.e, recinto: x.z, meses: mesesDe(x), ...(x.i && { i: x.i }), ...(x.a && { a: x.a }), ...(x.kg && { kg: x.kg }), ...(x.em && { em: x.em }), ...(x.c && { grupo: true }) }));
+  return { ARQUIVO, tem, lista: comoArquivo, meses: mesesDe, dia: () => ler().arq || "", animais, conta, comum, nomeE, leComuns, resumo, aviso, velho, tela, compara, volta, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
