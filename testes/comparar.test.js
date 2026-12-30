@@ -13,11 +13,13 @@ async function duas(t) {
     faz("b2", "Bicho Dois", "13:00", [{ alimento: "Ração exemplo", inc: 70, come: 100 }, { alimento: "Fruta exemplo", inc: 30, come: 100 }]);
   }, [EM, M.COLUNA_EM[EM]]);
   await a.quieto();
-  await p.locator("[data-f=comparar]").click();
+  const compara = async () => { await p.locator("[data-f=comparar]").click(); await p.locator(".pergunta.calma .faz").click(); };
+  await p.locator("[data-f=comparar]").click(); assert.equal(await p.locator("#cmp").count(), 0); await p.locator(".pergunta.calma [data-f=cancela]").click(); assert.equal(await p.locator(".pergunta").count() + await p.locator("#cmp").count(), 0); // clique errado
+  await compara();
   const e = p.frameLocator("#cmp iframe >> nth=0"), d = p.frameLocator("#cmp iframe >> nth=1");
   await d.locator("#dlg .op", { hasText: "Bicho Um" }).click(); await d.locator(".card.dieta").waitFor();
   const nome = n => p.locator(".cmpN b").nth(n).innerText(), salva = async id => (await a.dietas()).find(x => x.id === id);
-  return { s, a, p, e, d, nome, salva };
+  return { s, a, p, e, d, nome, salva, compara };
 }
 const linha = (p, r) => p.locator(".cmpL", { has: p.locator(".cmpR", { hasText: r }) });
 
@@ -44,12 +46,12 @@ test("ajusta e salva de um lado; o outro e a ficha da bancada não mudam, e a mu
 });
 
 test("a dieta de trás leva para a comparação o que não foi salvo, e volta como ficou", async t => {
-  const { p, e, salva } = await duas(t);
+  const { p, e, salva, compara } = await duas(t);
   await e.locator('[data-f="maisRação"]').click(); await p.locator(".cmpN .sujo", { hasText: "Não salva" }).waitFor();
   assert.equal(await p.evaluate(() => guarda.ler("rascunho").itens[0].inc), 71);
   await p.locator("#cmp .fechar").click(); await p.waitForFunction(() => !document.querySelector("#cmp"));
   assert.deepEqual(await p.evaluate(() => [D.id, sujo, D.itens[0].inc]), ["b2", true, 71]); assert.equal((await salva("b2")).itens[0].inc, 70);
-  await p.locator("[data-f=comparar]").click(); await p.waitForFunction(() => [...document.querySelectorAll(".cmpN b")].map(x => x.textContent).join() === "Bicho Dois,Bicho Um");
+  await compara(); await p.waitForFunction(() => [...document.querySelectorAll(".cmpN b")].map(x => x.textContent).join() === "Bicho Dois,Bicho Um");
   assert.equal(await p.frameLocator("#cmp iframe >> nth=0").locator('[data-f="pctRação"]').inputValue(), "71%");
 });
 
