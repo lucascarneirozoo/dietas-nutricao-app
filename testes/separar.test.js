@@ -23,13 +23,14 @@ const gramas = (p, f, r) => p.evaluate(([f, r]) => { const q = f.recintos ? Fich
 test("separa um recinto sem nome: a dieta nova nasce preenchida e o grupo só muda na liberação", async t => {
   const { p, a, libera, dieta } = await grupo(t); await libera(); const g0 = await dieta("g1"); assert.ok(g0.ficha);
   await p.evaluate(() => { animalAberto = true; desenha(); }); assert.equal(await p.locator(".sep").count(), 2);
-  const n = await separa(p, 0); assert.equal(n.nome, "Bicho exemplo - Recinto 33"); assert.deepEqual([n.recinto, n.animais, n.peso, n.obs, n.recintos], ["33", 2, 1.25, "Só no 33", undefined]);
+  const n = await separa(p, 0); assert.deepEqual([n.nome, n.animal], ["Bicho exemplo", ""]); assert.deepEqual([n.recinto, n.animais, n.peso, n.obs, n.recintos], ["33", 2, 1.25, "Só no 33", undefined]);
   assert.deepEqual(n.refeicoes.map(o => [o.vasilhas, o.porAnimal]), [[2, undefined], [1, undefined]]); // uma por animal vira duas
   assert.deepEqual(await dieta("g1"), g0); assert.match(await p.locator(".modelo").first().innerText(), /Dieta só do recinto 33\. .*o recinto 33 continua na dieta Bicho exemplo/s);
   await libera(); const g1 = await dieta("g1"), f = await dieta(n.id);
   assert.deepEqual(g1.recintos.map(x => x.r), ["34"]); assert.deepEqual(g1.ficha.recintos.map(x => x.r), ["34"]); assert.equal(g1.ficha.animais, 2); assert.equal(g1.fora, false);
-  assert.deepEqual(g1.historico.at(-1).mudou, ["33: saiu e agora tem a dieta própria, Bicho exemplo - Recinto 33"]); assert.deepEqual(await gramas(p, g1.ficha, "34"), await gramas(p, g0.ficha, "34"));
+  assert.deepEqual(g1.historico.at(-1).mudou, ["33: saiu e agora tem a dieta própria, Bicho exemplo"]); assert.deepEqual(await gramas(p, g1.ficha, "34"), await gramas(p, g0.ficha, "34"));
   assert.deepEqual(await gramas(p, f.ficha), await gramas(p, g0.ficha, "33")); // com kcal fixa, a porção do 33 é a mesma de antes
+  assert.equal(await p.evaluate(f => Ficha.chamada(f), f.ficha), "Bicho exemplo, Recinto 33"); // o recinto distingue as duas
   assert.ok(f.saiuDe.em); assert.equal(f.herdado.nome, "Bicho exemplo");
   await a.sincroniza(); assert.equal((await a.dietas()).some(d => d.pend), false);
 });
@@ -58,6 +59,23 @@ test("um animal com nome continua saindo sozinho, e o outro fica no recinto", as
   const { p, libera, dieta } = await grupo(t, { recintos: [{ r: "33", n: 2, nome: true, a: "Ana e Bia", an: [{ i: "1", a: "Ana" }, { i: "2", a: "Bia" }] }, { r: "34", n: 1 }] }); await libera(); await p.evaluate(() => { animalAberto = true; desenha(); });
   await p.locator("[data-f=recsep0]").click(); await p.locator("#dlg .op").first().click(); assert.deepEqual(await p.evaluate(() => [D.nome, D.animais]), ["Bicho exemplo - Ana", 1]); await libera();
   assert.deepEqual((await dieta("g1")).ficha.recintos.map(x => [x.r, x.n]), [["Bia", 1], ["34", 1]]);
+});
+
+test("dieta sem nome comum: a do recinto fica com o nome da dieta de onde saiu", async t => {
+  const { p } = await grupo(t, { animal: "Casal exemplo", especie: "" }); await p.evaluate(() => { Nomes.acerta(D); salvar(); animalAberto = true; desenha(); });
+  assert.equal((await separa(p, 0)).nome, "Casal exemplo");
+});
+
+test("vários recintos, todos na Veterinária: a prioridade liga e a marca aparece", async t => {
+  const { p, libera, dieta } = await grupo(t), marca = p.locator("[data-f=vet]"), espera = v => p.waitForFunction(v => (document.querySelector("[data-f=vet]")?.checked ?? null) === v, v);
+  await espera(null); await p.evaluate(() => mudou(() => { D.recintos[0].setor = "Veterinária"; })); await p.waitForTimeout(200); assert.equal(await marca.count(), 0); // parque e Veterinária: segue sem a marca
+  await p.evaluate(() => { salvar(); }); await p.waitForTimeout(300);
+  const so = await separa(p, 0); assert.deepEqual([so.setor, so.vet], ["Veterinária", true]);
+  await p.evaluate(() => { sujo = false; abre(salvas().find(d => d.id === "g1")); animalAberto = true; desenha(); });
+  await p.locator("[data-f=setor]").selectOption("Veterinária"); await espera(true);
+  await marca.uncheck(); await espera(false); await marca.check(); await espera(true); // dá para mudar à mão, e ela não some
+  await libera(); const d = await dieta("g1"); assert.deepEqual([d.vet, d.ficha.vet, d.ficha.recintos.length], [true, true, 2]);
+  await p.evaluate(() => { animalAberto = true; mudou(() => { D.setor = "Safari"; D.recintos.forEach(x => delete x.setor); }); }); await espera(null);
 });
 
 test("um recinto só, ou a dieta individual sem nomes: sem botão", async t => {

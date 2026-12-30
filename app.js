@@ -116,7 +116,9 @@ function mudaCat(c, v) {
   const l = itensDe(c), s = soma(l); v = Math.min(100, Math.max(0, v));
   l.forEach(i => i.inc = +(s > 0 ? i.inc * v / s : v / l.length).toFixed(4));
 }
-function mudou(f) { f && f(); sujo = true; guarda.por("rascunho", D); pedeDesenho(); }
+// Se todos os pontos de distribuição da dieta passam a ser a Veterinária, a prioridade no preparo liga; se nenhum mais é, desliga. Com parte na Veterinária, ou em outro ponto, a marca fica como o formulador deixou.
+const naVet = () => { const s = Recintos.setores(D); return !s.some(Ajustes.vet) ? 0 : s.every(Ajustes.vet) ? 2 : 1; };
+function mudou(f) { const era = f && naVet(); f && f(); if (f) { const e = naVet(); if (e !== era && e !== 1) D.vet = e === 2; } sujo = true; guarda.por("rascunho", D); pedeDesenho(); }
 // Espera o foco mudar de campo, ou o clique terminar, antes de redesenhar: sem isso o Tab e o clique se perderiam.
 let apertado = false, pendente = 0;
 const pedeDesenho = () => { if (apertado) { pendente = 1; return; } clearTimeout(pedeDesenho.t); pedeDesenho.t = setTimeout(desenha, 0); };
@@ -226,10 +228,9 @@ function fimAnimal(pronto) {
   return p;
 }
 
-// Escolher o setor Veterinária liga a prioridade no preparo; sair dele desliga. Nos outros setores, a marca fica como o formulador deixou.
 function campoSetor() {
   const fora = D.setor && !Ajustes.oficial(D.setor);
-  return el("label", { cls: "c" }, "Ponto de distribuição", el("select", { cls: fora || vazioAqui(D.setor).cls ? "falta" : "", "data-f": "setor", onchange: e => mudou(() => { const era = Ajustes.vet(D.setor); D.setor = e.target.value; const e1 = Ajustes.vet(D.setor); if (era !== e1 && (!D.recintos || D.vet)) D.vet = e1; }) }, Recintos.opcoes(D.setor, "Escolher").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))));
+  return el("label", { cls: "c" }, "Ponto de distribuição", el("select", { cls: fora || vazioAqui(D.setor).cls ? "falta" : "", "data-f": "setor", onchange: e => mudou(() => D.setor = e.target.value) }, Recintos.opcoes(D.setor, "Escolher").map(([v, t, sim]) => el("option", { value: v, selected: sim }, t))));
 }
 // Na dieta que começou por uma padrão, o que é do animal vem em branco e destacado.
 const vazioAqui = tem => D.origem && !tem ? { cls: "falta" } : {};
@@ -252,7 +253,7 @@ function cartaoAnimal(faixa) {
       D.recintos || D.padrao ? null : comBotao(campo("Recinto", "recinto", D.recinto || "", v => D.recinto = v.trim(), { inputmode: "text", ...(Populacao.tem() && { list: "recPlantel" }), ...vazioAqui(D.recinto) })),
       meia(lista("Bancada que prepara", "bancada", [["", "Escolher"], ...[...new Set([...BANCADAS, D.bancada])].filter(Boolean).map(b => [b, b])], D.bancada || "", v => { D.bancada = v; if (D.bloco !== Blocos.RACOES && !Ajustes.blocos(v).includes(D.bloco)) delete D.bloco; })),
       D.padrao || !D.bancada || !Ajustes.blocos(D.bancada).length && !D.bloco ? null : meia(lista("Bloco de preparo", "bloco", [["", "Escolher"], ...[...new Set([...Ajustes.blocos(D.bancada), Blocos.RACOES, D.bloco])].filter(Boolean).map(b => [b, b])], D.bloco || "", v => { if (v) D.bloco = v; else delete D.bloco; })),
-      D.padrao || D.recintos && !D.vet ? null : meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
+      D.padrao || D.recintos && !D.vet && naVet() < 2 ? null : meia(el("label", { cls: "chk marcaVet" + (D.vet ? " sim" : "") }, el("input", { type: "checkbox", "data-f": "vet", checked: !!D.vet, onchange: e => mudou(() => D.vet = e.target.checked) }), "Está na Veterinária (prioridade no preparo)")),
       D.padrao ? null : meia(el("label", { cls: "chk marcaEtq" }, el("input", { type: "checkbox", "data-f": "etiqueta", checked: !D.semEtiqueta, onchange: e => mudou(() => { if (e.target.checked) delete D.semEtiqueta; else D.semEtiqueta = true; }) }), "Imprimir etiquetas das vasilhas")),
       D.padrao ? null : Recintos.marca(), D.recintos ? Recintos.quadro() : null,
       comMedia(campo("Peso referência (kg)", "peso", D.peso === "" ? "" : nf(+D.peso, 4), v => D.peso = lerNum(v) || "", vazioAqui(+D.peso > 0))),
