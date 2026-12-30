@@ -50,6 +50,8 @@ const Atribuir = (() => {
   const semParte = r => /^(.*\d.*?)\s+[-–]\s+\S/.exec(r)?.[1] || "";
   const mesmoLugar = (r, z) => { const a = formas(r), b = formas(z); return a.some(x => b.some(y => casa(x, y))); };
 
+  const lugar = (r, z) => mesmoLugar(r, z) || !!semParte(r) && mesmoLugar(semParte(r), z);
+
   /* ---------- a mesma espécie ---------- */
   // Muda a terminação conforme o gênero (coronata e coronatus), e o gênero muda de nome (Aburria e Pipile). Vale o mesmo gênero, o mesmo segundo nome no mesmo recinto ou, se o gênero de cada um não existe do outro lado, o mesmo segundo nome.
   const raiz = s => (s || "").replace(/(us|um|is|os|a|e|i)$/, ""), partes = s => { const [g, e] = limpa(s).split(/[^a-z]+/); return { g, e: raiz(e) }; };
@@ -75,8 +77,12 @@ const Atribuir = (() => {
     const soltos = gs.filter(g => !g.dietas.length).map(g => ({ ...g, l: g.l.filter(x => !g.feitos?.has(x)) })).filter(g => g.l.length).map(g => ({ ...g, outras: [igual, parente].map(f => usadas.filter(x => x.sp.some(s => f(s, g.p))).map(x => x.d)).find(l => l.length) || [] }));
     const fora = g => vale("e|" + g.e) || vale("z|" + g.z) || vale(`ez|${g.e}|${g.z}`);
     const abertos = soltos.filter(g => !fora(g)), especies = new Map(); abertos.filter(g => !g.outras.length).forEach(g => especies.has(g.e) ? especies.get(g.e).push(g) : especies.set(g.e, [g]));
-    return pronto = { especies: [...especies.values()], recintos: abertos.filter(g => g.outras.length), dietas: semAnimal.filter(x => !vale(x.k)) };
+    return pronto = { grupos: gs, doTexto: t => { const sp = cientificos(t); const f = c => gs.filter(g => sp.some(s => c(s, g.p))).map(g => g.e), l = f(igual); return new Set(l.length ? l : f(parente)); }, especies: [...especies.values()], recintos: abertos.filter(g => g.outras.length), dietas: semAnimal.filter(x => !vale(x.k)) };
   }
+  // As dietas em uso que já alcançam estes recintos: quem já come outra dieta aparece na escolha dos recintos (recintos.js).
+  const comem = (es, z, menos) => [...new Set(confere().grupos.filter(g => g.z === z && es.includes(g.e)).flatMap(g => g.dietas))].filter(d => d.id !== menos);
+  const semDieta = (es, z) => vale("z|" + z) || es.every(e => vale("e|" + e) || vale(`ez|${e}|${z}`)); // marcado como certo sem dieta
+  const especiesDe = t => confere().doTexto(t); // as espécies do plantel que o texto da dieta diz
   const total = () => { if (!Populacao.animais().length || !olhaSalvas().length) return 0; const c = confere(); return c.especies.length + c.recintos.length + c.dietas.length; };
   const resumo = () => {
     const c = confere(), t = (n, um, v) => n ? `${n} ${n === 1 ? um : v}` : ""; return [t(c.especies.length, "espécie sem dieta", "espécies sem dieta"), t(c.recintos.length, "recinto que a dieta não alcança", "recintos que a dieta não alcança"), t(c.dietas.length, "dieta sem o animal no recinto", "dietas sem o animal no recinto")].filter(Boolean).join(", ");
@@ -103,5 +109,5 @@ const Atribuir = (() => {
       parte("r", "Recintos que a dieta não alcança", "A espécie tem dieta, mas nenhuma para este recinto. Se falta, inclua o recinto na dieta.", rs), parte("d", "Dietas sem o animal no recinto", "O ZIMS não mostra a espécie no recinto da dieta. Pode ser mudança, escrita diferente ou ZIMS desatualizado.", ds), parte("e", "Espécies sem dieta", "Nenhuma dieta em uso é para esta espécie.", sp), parte("m", "Já marcados", "", ms, false)), ["Plantel", () => Populacao.tela()]);
     $("#dlg").scrollTop = y;
   }
-  return { ARQUIVO, confere, mesmoLugar, total, resumo, aviso, tela, marca, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, confere, mesmoLugar, lugar, comem, semDieta, especiesDe, total, resumo, aviso, tela, marca, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();
