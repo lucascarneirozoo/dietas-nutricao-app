@@ -247,7 +247,7 @@ const Painel = (() => {
     const esperam = Acesso.aprova() ? Liberacao.pedidos().length + Alimentos.esperando().length : 0;
     const botao = ([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); if (k === "entregas") Nuvem.entregas(); } }, icone(k, "20"), el("span", {}, t), k === "conferir" && esperam ? el("i", { cls: "nPed" }, String(esperam)) : null);
     const barra = el("nav", { cls: "pAbas", "aria-label": "Partes do painel" }, MENU.map(([g, l]) => [g && el("small", {}, g), abas().filter(x => l.includes(x[0])).map(botao)]));
-    janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length || aba === "saidas" ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
+    janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, aba === "geral" ? Populacao.aviso() : null, dados.usadas.length || aba === "saidas" ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     // o nome da parte no alto: no celular o menu rola de lado e a parte escolhida pode ficar escondida
     d.querySelector(".cab h2").textContent = "Painel · " + ABAS.find(x => x[0] === aba)[1];

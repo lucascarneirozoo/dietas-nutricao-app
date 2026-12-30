@@ -114,7 +114,7 @@ const Ajustes = (() => {
   const opcao = (ic, t, s, vai) => el("button", { cls: "op cfg", onclick: () => { deAjustes = true; vai(); } }, icone(ic, "28"), el("span", {}, el("b", {}, t), el("small", {}, s)), icone("seta", "20"));
   function tela() {
     deAjustes = false; mudando = mudandoB = null; const abre = k => GRUPOS[k][1][0][1]();
-    janela("Configurações", null, corpo(opcao("pontos", GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
+    janela("Configurações", null, corpo(opcao("plantel", "Plantel: animais e recintos", Populacao.resumo(), () => Populacao.tela()), opcao("pontos", GRUPOS[0][0], `Onde a cozinha deixa cada dieta (${setores().length} pontos) e as dietas feitas em sequência${resumoBlocos()}`, () => abre(0)),
       opcao("balanca", GRUPOS[1][0], "Rações em uso, tamanho das presas, pesos por unidade, medidores de ração e alimentos novos", () => abre(1)),
       opcao("internados", "Animais internados", Internados.resumo(), () => Internados.tela()),
       opcao("instituicao", "Instituição, pessoas e arquivos", `${Instituicao.resumo()} ${Acesso.resumo()}`, () => Acesso.tela())));

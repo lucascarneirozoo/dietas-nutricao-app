@@ -1,6 +1,6 @@
 "use strict";
 // Login Microsoft e troca de arquivos com a pasta de dados no OneDrive.
-// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", as pessoas e os perfis, em "Usuarios.json" (acesso.js), os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json". Os alimentos cadastrados fora do Banco, em "Alimentos novos.json" (alimentos.js). Os preços das entregas de hortifrúti e capins, em "Precos.json" (precos.js).
+// O Banco é só lido. Cada dieta é um arquivo na subpasta "Dietas" ou, se está fora de uso, em "Dietas descontinuadas". As marcas em uso ficam em "Marcas.json", as pessoas e os perfis, em "Usuarios.json" (acesso.js), os setores de entrega, em "Configuracoes.json", e o tamanho das presas e os pesos por unidade, em "Medidas.json". O peso dos feixes de cada entrega e os ajustes do pedido de hortifrúti ficam em "Painel.json". Os alimentos cadastrados fora do Banco, em "Alimentos novos.json" (alimentos.js). Os preços das entregas de hortifrúti e capins, em "Precos.json" (precos.js). Os animais e os recintos da instituição, em "Plantel.json" (populacao.js).
 // Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
 // Os animais internados e a instituição (instituicao.js) ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
@@ -362,6 +362,7 @@ const Nuvem = (() => {
       await cadastro(tok, drive, (await pasta(false)).id, inst, app.instituicao, app.instituicao.ARQUIVO, "O nome e a logo da instituição", raiz.id);
       if (!app.internados.refaz()) { const e = new Error("internados"); e.cheia = true; throw e; }
       await cadastro(tok, drive, (await pasta(false)).id, inter, app.internados, `Internados [${app.internados.ID}].json`, "Os internados", raiz.id);
+      await cadastro(tok, drive, raiz.id, dentro.find(i => i.file && i.name === app.populacao.ARQUIVO), app.populacao, app.populacao.ARQUIVO, "Os animais do plantel"); // por último: é o maior, e se faltar memória as dietas já foram
       for (const [nome, alvo] of [["Perfis.json", app.perfis], ["Especies.json", app.especies], ["Fichas antigas.json", app.antigos]]) { // só leitura
         const i = dentro.find(x => x.file && x.name === nome);
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
