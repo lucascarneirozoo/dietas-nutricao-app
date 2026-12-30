@@ -35,10 +35,18 @@ const Recintos = (() => {
   const diaPeso = em => em.split("-").reverse().join("/"), pesado = x => x.kg ? x.em ? "pesado em " + diaPeso(x.em) : "sem data da pesagem" : "";
   const semData = l => { const t = l.filter(x => x.kg && !x.em); return t.length ? el("div", { cls: "selo" }, `Sem data da pesagem: ${t.length > 6 ? nAnimais(t.length) : juntaNomes(t.map(x => rotulo(x) || x.i || "1 animal"))}. O peso pode não ser o atual.`) : null; };
   // Na porção igual para todos: os pesos que vieram do relatório, para conferir o peso de referência.
+  const pesados = l => l.flatMap(x => (x.an || []).filter(y => y.kg).map(y => ({ ...y, r: x.r }))), media = t => +(t.reduce((s, x) => s + x.kg, 0) / t.length).toPrecision(3);
   function pesos(l) {
-    const t = l.flatMap(x => (x.an || []).filter(y => y.kg).map(y => ({ ...y, r: x.r }))); if (!t.length) return null;
-    const m = t.reduce((s, x) => s + x.kg, 0) / t.length, ds = t.map(x => x.em).filter(Boolean).sort(), quando = ds.length ? ds[0] === ds.at(-1) ? `, em ${diaPeso(ds[0])}` : `, de ${diaPeso(ds[0])} a ${diaPeso(ds.at(-1))}` : "";
-    return el("div", {}, el("details", { cls: "pesosRel" }, el("summary", {}, `Pesos do relatório: média de ${quilos(+m.toPrecision(3))}, ${nAnimais(t.length)}${quando}`), t.map(x => el("p", {}, el("b", {}, x.a || x.i || x.r), ` ${quilos(x.kg)}, ${pesado(x)}`))), semData(t.map(x => ({ ...x, nome: true, a: x.a || x.i }))));
+    const t = pesados(l); if (!t.length) return null;
+    const ds = t.map(x => x.em).filter(Boolean).sort(), quando = ds.length ? ds[0] === ds.at(-1) ? `, em ${diaPeso(ds[0])}` : `, de ${diaPeso(ds[0])} a ${diaPeso(ds.at(-1))}` : "";
+    return el("div", {}, el("details", { cls: "pesosRel" }, el("summary", {}, `Pesos do relatório: média de ${quilos(media(t))}, ${nAnimais(t.length)}${quando}`), t.map(x => el("p", {}, el("b", {}, x.a || x.i || x.r), ` ${quilos(x.kg)}, ${pesado(x)}`))), semData(t.map(x => ({ ...x, nome: true, a: x.a || x.i }))));
+  }
+
+  // Ao lado do peso de referência, que é o que conta: a média só entra na dieta quando o formulador toca aqui.
+  function usarMedia() {
+    const t = D.individual ? [] : pesados(D.recintos || []), m = t.length ? media(t) : 0; if (!m || m === +D.peso) return null;
+    const ks = t.map(x => x.kg), a = Math.min(...ks), z = Math.max(...ks), n = total(D.recintos), sao = t.length < n ? `${t.length} de ${nAnimais(n)}` : nAnimais(n);
+    return [el("button", { cls: "btn", "data-f": "usaMedia", onclick: () => { const antes = D.peso, id = D.id; mudou(() => D.peso = m); toast(`Peso de referência: ${quilos(m)}. Salve para guardar.`, () => { if (D.id === id) mudou(() => D.peso = antes); }); } }, `Usar a média: ${quilos(m)}`), el("small", { cls: "muted" }, `${a === z ? "Peso" : "Pesos"} de ${a === z ? "" : nf(a, 3) + " a "}${quilos(z)}, ${sao}`)];
   }
 
   /* ---------- o que mudou na lista ---------- */
@@ -170,7 +178,7 @@ const Recintos = (() => {
     const rot = () => el("div", { cls: "recinto rot" + (ind ? " ind" : ""), "aria-hidden": "true" }, (ind ? ["Animal", "Recinto", "Ponto de distribuição", "Peso (kg)"] : ["Recinto", "Ponto de distribuição", "Animais"]).map(t => el("span", {}, t)));
     const opc = (sim, t, s) => el("button", { cls: sim === ind ? "sim" : "", "data-f": sim ? "modoInd" : "modoIgual", "aria-pressed": String(sim === ind), onclick: () => modo(sim) }, el("b", {}, t), el("small", {}, s));
     const semKg = ind ? validos(l).filter(x => !x.kg) : [];
-    return el("div", { cls: "recintos larga" }, el("div", { cls: "modo" }, opc(false, "Mesma porção para todos", "pelo peso médio"), opc(true, "Individual", "pelo peso de cada animal")),
+    return el("div", { cls: "recintos larga" }, el("div", { cls: "modo" }, opc(false, "Mesma porção para todos", +D.kcalFixa > 0 ? "pela kcal pré-definida" : "pelo peso de referência"), opc(true, "Individual", "pelo peso de cada animal")),
       el("div", { cls: "recTopo" }, el("b", {}, l.length ? ind ? `${nAnimais(l.length)}, uma ficha para cada` : resumo(l) : ind ? "Nenhum animal na lista" : "Nenhum recinto na lista"), D.plantel?.em ? el("span", { cls: "muted" }, (D.plantel.doPlantel ? "Plantel de " : "Relatório de ") + Ficha.data(D.plantel.em)) : null),
       ind && +D.kcalFixa > 0 ? el("div", { cls: "selo" }, "A dieta tem kcal pré-definida, e por isso o peso não muda a porção.") : null,
       l.length ? el("div", { cls: "recLista" + (ind ? " um" : "") }, rot(), l.length > 1 && !ind ? rot() : null, l.map(linha)) : null,
@@ -271,5 +279,5 @@ const Recintos = (() => {
     mostra(); janela(doPlantel ? ind ? "Escolher os animais" : "Escolher os recintos" : ind ? "Conferir os animais" : "Conferir os recintos", null, corpo);
   }
   const curto = l => l.length > 3 ? l.slice(0, 2).join("; ") + ` e mais ${l.length - 2}` : l.join("; ");
-  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, linha, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere, botaoPlantel, opcoesPlantel };
+  return { naFicha, rotulo, par, deOnde, semNome, nAnimais, total, resumo, onde, linha, nomes, setores, semSetor, deFora, foraDaLista, opcoes, falta, diferenca, registro, daFicha, direto, curto, marca, quadro, confere, botaoPlantel, opcoesPlantel, usarMedia };
 })();
