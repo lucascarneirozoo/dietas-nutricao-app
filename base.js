@@ -46,6 +46,7 @@ const ICONES = {
   config: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
   dietas: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   salvar: "M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7",
+  comparar: "M4 5h6v14H4zM14 5h6v14h-6z",
   fechar: "M6 6l12 12M18 6 6 18", voltar: "M15 5l-7 7 7 7", seta: "M9 5l7 7-7 7",
   imprimir: "M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z",
   trocar: "M4 8h15l-4-4M20 16H5l4 4",

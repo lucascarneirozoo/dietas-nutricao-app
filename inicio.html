@@ -30,8 +30,8 @@ h1{font-size:var(--l5);line-height:1.2;margin:0 0 20px;color:var(--verde)}
 .app span{grid-column:1/-1;margin-top:6px}
 .app em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:var(--l2);margin-top:8px;background:var(--ambar-cl);border:1px solid var(--alerta);color:var(--alerta-t);border-radius:var(--r2);padding:6px 12px}
 .hidden,[hidden]{display:none!important}
-#config{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:var(--r3);text-decoration:none;color:inherit}
-#config:hover{border-color:var(--verde)}#config i{font-style:normal;font-size:var(--l5);line-height:1;color:var(--verde)}#config b{color:var(--verde);font-size:var(--l4)}#config span{color:var(--cinza);font-size:var(--l2)}
+.faixa{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:16px;min-height:60px;padding:10px 20px;background:#fff;border:1px solid var(--linha);border-radius:var(--r3);text-decoration:none;color:inherit}
+.faixa:hover{border-color:var(--verde)}.faixa i{font-style:normal;font-size:var(--l5);line-height:1;color:var(--verde)}.faixa b{color:var(--verde);font-size:var(--l4)}.faixa span{color:var(--cinza);font-size:var(--l2)}
 #perfil{margin:22px 0 0;color:var(--cinza);font-size:var(--l2)}
 #vendo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;background:var(--ambar-cl);color:var(--alerta-t);border-bottom:1px solid var(--alerta);padding:6px 16px}
 .btn,.versao button{min-height:44px;padding:0 16px;border-radius:var(--r2);border:1px solid var(--linha);background:#fff;color:var(--tinta);font:inherit;font-weight:600;cursor:pointer}
@@ -45,7 +45,8 @@ h1{font-size:var(--l5);line-height:1.2;margin:0 0 20px;color:var(--verde)}
 <main>
 <h1>O que você vai fazer?</h1>
 <div id="apps"></div>
-<a id="config" class="hidden" href="./#configuracoes"><i aria-hidden="true"></i><b>Configurações</b><span>Pontos de distribuição, blocos, alimentos e medidas, instituição e pessoas</span></a>
+<a id="comparar" class="faixa hidden" href="./#comparar"><i aria-hidden="true"></i><b>Comparar dietas</b><span>Duas dietas lado a lado</span></a>
+<a id="config" class="faixa hidden" href="./#configuracoes"><i aria-hidden="true"></i><b>Configurações</b><span>Pontos de distribuição, blocos, alimentos e medidas, instituição e pessoas</span></a>
 <p id="perfil"></p>
 </main>
 <script src="base.js"></script>
