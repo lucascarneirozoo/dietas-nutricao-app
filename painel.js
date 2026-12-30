@@ -508,7 +508,9 @@ const Painel = (() => {
     return Precos.tela({ dia: dataDe, dm, escolhe, tela, ultimaEntrega: ultima, poeCaixa: (n, v) => poeItem("caixa", n, v),
       itens: q => q === "feira" ? divideTodas(feira(dados, DIAS.map((_, d) => d))).map(x => ({ n: x.n, c: x.c })) : capins.map(n => ({ n, c: "" })),
       grupos: q => q === "feira" ? [...CATF, ["", "Outros"]] : [["", ""]], grupoDe: (q, n) => q === "feira" ? catFeira().get(n) || "" : "",
-      outros: q => q === "feira" ? nomesFeira() : Object.keys(ALIM).filter(n => Medidas.ehFeixe(n)).sort(alfabeto),
+      // A nota sai no dia da entrega ou um pouco antes: vale o primeiro dia de entrega a partir dela, até 3 dias depois, se já passou.
+      chegou: d => { const h = mais(new Date(), 0); for (let k = 0, t = new Date(d + "T00:00"); k < 4 && t <= h; k++, t = mais(t, 1)) if (ehEntrega(t, "feira")) return iso(t); return d; },
+      outros: q => q === "feira" ? [...nomesFeira(), ...new Set(Object.keys(ALIM).filter(n => /^Ovo de .*inteiro$/.test(n)).map(nomeServido))].sort(alfabeto) : Object.keys(ALIM).filter(n => Medidas.ehFeixe(n)).sort(alfabeto),
       peso: (q, n, id) => q === "feira" ? (pasta().caixa[n] || 0) * 1000 : e[id]?.peso?.[n] || Medidas.pesoPadrao(n) });
   }
 
