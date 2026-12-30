@@ -28,6 +28,11 @@ const Nomes = (() => {
     const c = partes(d.especie).map(x => x.c).filter(Boolean), s = lista(v).map(x => /^[–-]$/.test(x) ? "" : x.replace(/[()]/g, "")), n = Math.max(c.length, 1);
     d.especie = monta(Array.from({ length: n }, (_, k) => ({ c: c[k] || "", s: (k === n - 1 ? s.slice(k).filter(Boolean).join(" e ") : s[k]) || "" }))); acerta(d);
   }
+  // novas: [{ c, s }], espécies que passam a comer a dieta. Em "Papagaios", sem nome científico, entram todas no mesmo nome, e o nome da dieta fica. A espécie sem nome comum conhecido vai junto da última.
+  function inclui(d, novas) {
+    const l = partes(d.especie), grupo = l.length === 1 && l[0].c && !l[0].s;
+    novas.forEach(x => { const u = l.at(-1); if (u && (grupo || !x.c)) u.s = [u.s, x.s].filter(Boolean).join(" e "); else l.push({ ...x }); }); d.especie = monta(l); acerta(d);
+  }
   const animal = d => d.animal ?? d.nome ?? "";
-  return { comum, cientifico, animal, antiga, rotulo, acerta, poeAnimal, poeComum, poeCientifico };
+  return { comum, cientifico, animal, antiga, rotulo, acerta, poeAnimal, poeComum, poeCientifico, inclui };
 })();

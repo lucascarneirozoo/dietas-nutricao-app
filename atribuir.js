@@ -78,7 +78,9 @@ const Atribuir = (() => {
     const soltos = gs.filter(g => !g.dietas.length).map(g => ({ ...g, l: g.l.filter(x => !g.feitos?.has(x) && !vale("a|" + x.g)) })).filter(g => g.l.length).map(g => ({ ...g, outras: [igual, parente].map(f => usadas.filter(x => x.sp.some(s => f(s, g.p))).map(x => x.d)).find(l => l.length) || [] }));
     const fora = g => vale("e|" + g.e) || vale("z|" + g.z) || vale(`ez|${g.e}|${g.z}`);
     const abertos = soltos.filter(g => !fora(g)), especies = new Map(); abertos.filter(g => !g.outras.length).forEach(g => especies.has(g.e) ? especies.get(g.e).push(g) : especies.set(g.e, [g]));
-    return pronto = { grupos: gs, doTexto: t => { const sp = cientificos(t); const f = c => gs.filter(g => sp.some(s => c(s, g.p))).map(g => g.e), l = f(igual); return new Set(l.length ? l : f(parente)); }, especies: [...especies.values()], recintos: abertos.filter(g => g.outras.length), dietas: semAnimal.filter(x => !vale(x.k)) };
+    // diz: a dieta diz esta espécie. semNome: não diz nenhuma do plantel ("Papagaios", sem o nome científico).
+    const diz = (d, g) => cientificos(Especies.de(d)).some(s => igual(s, g.p)), semNome = d => !/\(/.test(Especies.de(d)) && !cientificos(Especies.de(d)).some(s => gZ.has(s.g));
+    return pronto = { grupos: gs, diz, semNome, doTexto: t => { const sp = cientificos(t); const f = c => gs.filter(g => sp.some(s => c(s, g.p))).map(g => g.e), l = f(igual); return new Set(l.length ? l : f(parente)); }, especies: [...especies.values()], recintos: abertos.filter(g => g.outras.length), dietas: semAnimal.filter(x => !vale(x.k)) };
   }
   // As dietas em uso que já alcançam estes recintos: quem já come outra dieta aparece na escolha dos recintos (recintos.js).
   const comem = (es, z, menos) => [...new Set(confere().grupos.filter(g => g.z === z && es.includes(g.e)).flatMap(g => g.dietas))].filter(d => d.id !== menos);
@@ -114,17 +116,30 @@ const Atribuir = (() => {
       el("h4", {}, "Motivo"), cM, outro, el("h4", {}, "Voltar a avisar"), cD, quando, el("div", { cls: "poFim" }, el("button", { cls: "btn", onclick: () => tela() }, "Cancelar"), el("button", { cls: "btn pri", "data-f": "naoRecebe", onclick: guardaMarca }, "Marcar"))), ["Falta atribuir", () => tela()]);
     mostra(); $("#dlg").scrollTop = 0;
   }
-  // Põe o recinto em uma dieta que já existe. Vão juntas todas as espécies desse recinto que a dieta atende e que ainda estão sem dieta. A dieta abre com a mudança, e só vale depois de salva.
-  function aplicar(g) {
-    ficou = vista();
-    const aqui = confere().recintos.filter(x => x.z === g.z), junto = d => aqui.filter(x => x.outras.includes(d)), diz = l => lista(l.map(x => `${Populacao.conta(x.l)} de ${nomeDe(x.e)}`), 6);
+  // Põe o recinto em uma dieta que já existe. Quem entra: as espécies desse recinto ainda sem dieta que a pessoa deixar marcadas. A espécie que a dieta não diz entra no nome científico dela, senão o aviso continuaria.
+  // A dieta abre com a mudança, e só vale depois de salva. zs: os outros recintos da mesma espécie, quando ela não tem dieta em nenhum.
+  function aplicar(g, zs = []) {
+    if ($("#dlg .atrib")) ficou = vista();
+    const c = confere(), aqui = [...c.recintos, ...c.especies.flat()].filter(x => x.z === g.z), usadas = olhaSalvas().filter(d => !d.fora), dizR = d => d.recintos ? lista(d.recintos.map(x => x.r || x.a).filter(Boolean)) : d.recinto || "sem recinto";
+    const daqui = usadas.filter(d => c.semNome(d) && (d.recintos ? d.recintos.map(x => x.z || x.r) : [d.recinto]).some(r => r && lugar(r, g.z))), suas = g.outras.filter(d => !daqui.includes(d));
+    const vao = new Set(aqui.filter(x => x.e === g.e || daqui.length || x.outras.some(d => suas.includes(d)))), cabe = d => aqui.filter(x => vao.has(x) && c.diz(d, x)).length;
     const vai = d => {
-      const l = junto(d), nesta = D.id === d.id && sujo; if (!nesta && sujo && D.itens.length && !confirm("As mudanças da dieta aberta não foram salvas. Continuar mesmo assim?")) return;
-      $("#dlg").close(); ficou = null; if (!nesta) abre(salvas().find(x => x.id === d.id)); if (D.id !== d.id) return; animalAberto = true; const de = new Set(l.flatMap(x => x.l.map(a => a.g))); Recintos.inclui(g.z, Populacao.lista(x => de.has(x.g))); scrollTo(0, 0);
+      const l = aqui.filter(x => vao.has(x)), nesta = D.id === d.id && sujo; if (!l.length) return toast("Marque quem vai comer esta dieta."); if (!nesta && sujo && D.itens.length && !confirm("As mudanças da dieta aberta não foram salvas. Continuar mesmo assim?")) return;
+      $("#dlg").close(); ficou = null; if (!nesta) abre(salvas().find(x => x.id === d.id)); if (D.id !== d.id) return; animalAberto = true;
+      const de = new Set(l.flatMap(x => x.l.map(a => a.g))); Recintos.inclui(g.z, Populacao.lista(x => de.has(x.g)), l.filter(x => !c.diz(D, x)).map(x => ({ c: Populacao.comum(x.e), s: x.e }))); scrollTo(0, 0);
     };
-    const cabe = d => junto(d).reduce((s, x) => s + x.l.length, 0), ds = [...g.outras].sort((a, b) => cabe(b) - cabe(a) || alfabeto.compare(a.nome, b.nome));
-    janela("Aplicar uma dieta", null, el("div", { cls: "corpo popu" }, el("h3", {}, `Recinto ${g.z}`), el("p", { cls: "muted" }, "Escolha a dieta. Ela abre com o recinto incluído, para você conferir, salvar e liberar."),
-      ds.map(d => el("button", { cls: "op", onclick: () => vai(d) }, el("b", {}, d.nome), el("small", {}, "Entram: " + diz(junto(d))), el("small", {}, [`Hoje em: ${d.recintos ? lista(d.recintos.map(x => x.r || x.a).filter(Boolean)) : d.recinto || "sem recinto"}`, d.bancada && "Bancada " + d.bancada].filter(Boolean).join(" · "))))), ["Falta atribuir", () => tela()]);
+    const op = (d, t) => el("button", { cls: "op", onclick: () => vai(d) }, el("b", {}, d.nome), t ? el("small", {}, t) : null, el("small", {}, [`Hoje em: ${dizR(d)}`, d.bancada && "Bancada " + d.bancada].filter(Boolean).join(" · ")));
+    const achadas = el("div"), q = el("input", { type: "search", "aria-label": "Procurar outra dieta", placeholder: "Procurar outra dieta", autocomplete: "off", oninput: () => mostra() }), dietas = el("div");
+    function mostra() {
+      const l = q.value.trim() ? achaDietas(usadas, q.value).filter(d => !daqui.includes(d) && !suas.includes(d)) : [];
+      dietas.replaceChildren(...daqui.map(d => op(d, "Já é deste recinto, mas está sem o nome científico. Ele entra junto.")), ...[...suas].sort((a, b) => cabe(b) - cabe(a) || alfabeto.compare(a.nome, b.nome)).map(d => op(d)));
+      achadas.replaceChildren(...l.slice(0, 8).map(d => op(d)), q.value.trim() && !l.length ? el("p", { cls: "muted" }, "Nenhuma outra dieta em uso com esse nome.") : l.length > 8 ? el("p", { cls: "muted" }, `E mais ${l.length - 8}. Escreva mais uma parte do nome.`) : "");
+    }
+    mostra();
+    janela("Aplicar uma dieta", null, el("div", { cls: "corpo popu naoRec" }, el("h3", {}, `Recinto ${g.z}`),
+      zs.length > 1 ? el("div", { cls: "chips", role: "group", "aria-label": "Recinto" }, zs.map(x => el("button", { "aria-pressed": String(x === g), onclick: () => aplicar(x, zs) }, x.z))) : null,
+      el("h4", {}, "Quem vai comer"), aqui.map(x => el("label", { cls: "chk" }, el("input", { type: "checkbox", checked: vao.has(x), onchange: e => { e.target.checked ? vao.add(x) : vao.delete(x); mostra(); } }), el("span", {}, Populacao.conta(x.l), " de ", Populacao.nomeE(x.e)))),
+      el("h4", {}, "Dieta"), el("p", { cls: "muted" }, "A dieta abre com a mudança, para você conferir, salvar e liberar."), dietas, q, achadas), ["Falta atribuir", () => tela()]);
     $("#dlg").scrollTop = 0;
   }
   function tela(recado) {
@@ -132,10 +147,10 @@ const Atribuir = (() => {
     const faz = (ks, sim, t) => { const ok = marca(ks, sim); tela(!ok ? "Não consegui guardar neste navegador. Nada mudou." : sim ? [t + " ", el("button", { cls: "lnk", onclick: () => { marca(ks, false); tela("Desfeito."); } }, "Desfazer")] : t); };
     const bot = (t, rot, ks, diz) => pode() ? el("button", { cls: "btn uso1", "aria-label": rot, onclick: () => faz(ks, true, diz) }, t) : null, lin = (a, b, ...bs) => el("div", { cls: "marca" }, el("div", {}, el("b", {}, a), el("small", {}, b)), ...bs);
     const parte = (p, t, nota, linhas, cheia = linhas.length <= 12) => linhas.length ? el("details", { cls: "poP", "data-p": p, open: primeira ? cheia || p !== "m" && [sp, rs, ds].filter(x => x.length).length === 1 : abertas.includes(p) }, el("summary", {}, `${t}: ${linhas.length}`), nota ? el("p", { cls: "muted" }, nota) : null, linhas) : null;
-    const nome = nomeDe, nao = (gs, especie, rot) => pode() ? el("button", { cls: "btn uso1", "aria-label": rot + ": não recebe dieta", onclick: () => naoRecebe(gs, especie) }, "Não recebe dieta") : null, ordem = (l, f) => [...l].sort((a, b) => alfabeto.compare(f(a), f(b)));
-    const sp = ordem(c.especies, g => nome(g[0].e)).map(g => { const l = g.flatMap(x => x.l), z = ordem(g.map(x => x.z), x => x); return lin([Populacao.nomeE(g[0].e), ": " + Populacao.conta(l)], lista(z), nao(g, true, nome(g[0].e))); });
-    const rs = ordem(c.recintos, g => g.z).map(g => lin([g.z, ": ", Populacao.conta(g.l), " de ", Populacao.nomeE(g.e)], `${g.outras.length > 1 ? "Dietas" : "Dieta"} em outro recinto: ${lista(g.outras.map(d => d.nome), 3)}`, nao([g], false, `${nome(g.e)} em ${g.z}`), Acesso.formula() ? el("button", { cls: "btn aplD", "aria-label": `Aplicar uma dieta a ${nome(g.e)} em ${g.z}`, onclick: () => aplicar(g) }, "Aplicar uma dieta") : null));
-    const ds = ordem(c.dietas, x => x.d.nome).map(x => lin(x.d.nome, `Na dieta: ${x.r || "sem recinto"}. No ZIMS: ${x.onde.length ? lista(ordem(x.onde, z => z)) : "não tem este animal"}`, bot("Está certo", `${x.d.nome}, ${x.r}: está certo`, [x.k], `${x.d.nome}: marcada como certa.`)));
+    const nome = nomeDe, nao = (gs, especie, rot) => pode() ? el("button", { cls: "btn uso1", "aria-label": rot + ": não recebe dieta", onclick: () => naoRecebe(gs, especie) }, "Não recebe dieta") : null, apl = gs => Acesso.formula() ? el("button", { cls: "btn aplD", "aria-label": `Aplicar uma dieta a ${nomeDe(gs[0].e)} em ${gs[0].z}`, onclick: () => aplicar(gs[0], gs) }, "Aplicar uma dieta") : null, ordem = (l, f) => [...l].sort((a, b) => alfabeto.compare(f(a), f(b)));
+    const sp = ordem(c.especies, g => nome(g[0].e)).map(g => { const l = g.flatMap(x => x.l), z = ordem(g.map(x => x.z), x => x); return lin([Populacao.nomeE(g[0].e), ": " + Populacao.conta(l)], lista(z), nao(g, true, nome(g[0].e)), apl(ordem(g, x => x.z))); });
+    const rs = ordem(c.recintos, g => g.z).map(g => lin([g.z, ": ", Populacao.conta(g.l), " de ", Populacao.nomeE(g.e)], `${g.outras.length > 1 ? "Dietas" : "Dieta"} em outro recinto: ${lista(g.outras.map(d => d.nome), 3)}`, nao([g], false, `${nome(g.e)} em ${g.z}`), apl([g])));
+    const ds = ordem(c.dietas, x => x.d.nome).map(x => lin(x.d.nome, `Na dieta: ${x.r || "sem recinto"}. ${c.semNome(x.d) ? "A dieta está sem o nome científico" : `No ZIMS: ${x.onde.length ? lista(ordem(x.onde, z => z)) : "não tem este animal"}`}`, bot("Está certo", `${x.d.nome}, ${x.r}: está certo`, [x.k], `${x.d.nome}: marcada como certa.`)));
     const dietas = new Map(olhaSalvas().map(d => [d.id, d])), marcadas = Object.keys(certos()).filter(vale), diz = k => { const [t, a, b] = k.split("|"); return t === "e" ? [nome(a), "Espécie que não recebe dieta"] : t === "z" ? [a, "Recinto em que ninguém recebe dieta"] : t === "ez" ? [`${nome(a)} em ${b}`, "Marcado como certo"] : [dietas.get(a)?.nome || "Dieta apagada", `Marcada como certa em ${b || "sem recinto"}`]; };
     // Os animais marcados juntos voltam juntos.
     const bichos = new Map(Populacao.animais().map(x => [x.g, x])), porVez = new Map(); marcadas.filter(k => k.startsWith("a|")).forEach(k => { const v = certos()[k]; porVez.has(v) ? porVez.get(v).push(k) : porVez.set(v, [k]); });
@@ -143,7 +158,7 @@ const Atribuir = (() => {
     const ms = ordem(linhasM, x => x[1]).map(([ks, a, b]) => lin(a, b, pode() ? el("button", { cls: "btn uso1", "aria-label": "Voltar a avisar sobre " + a, onclick: () => faz(ks, false, `${a}: volta a ser conferido.`) }, "Voltar a avisar") : null));
     janela("Plantel: o que falta atribuir", null, el("div", { cls: "corpo popu atrib" }, el("div", { cls: "recado", role: "status" }, recado), el("p", { cls: "muted" }, "Nada muda nas dietas sozinho. O número de animais não é conferido aqui." + (pode() ? "" : " Quem marca o que está certo é o responsável técnico.")),
       sp.length + rs.length + ds.length ? null : el("p", {}, "Tudo atribuído: todo animal do plantel tem dieta ou está marcado."),
-      parte("r", "Recintos que a dieta não alcança", "A espécie tem dieta, mas nenhuma para este recinto. Aplique uma dieta ou marque quem não recebe.", rs), parte("d", "Dietas sem o animal no recinto", "O ZIMS não mostra a espécie no recinto da dieta. Pode ser mudança, escrita diferente ou ZIMS desatualizado.", ds), parte("e", "Espécies sem dieta", "Nenhuma dieta em uso é para esta espécie.", sp), parte("m", "Já marcados", "", ms, false)), ["Plantel", () => Populacao.tela()]);
+      parte("r", "Recintos que a dieta não alcança", "A espécie tem dieta, mas nenhuma para este recinto. Aplique uma dieta ou marque quem não recebe.", rs), parte("d", "Dietas sem o animal no recinto", "O ZIMS não mostra a espécie no recinto da dieta. Pode ser mudança, escrita diferente ou ZIMS desatualizado.", ds), parte("e", "Espécies sem dieta", "Nenhuma dieta em uso diz esta espécie no nome científico. Aplique uma dieta ou marque quem não recebe.", sp), parte("m", "Já marcados", "", ms, false)), ["Plantel", () => Populacao.tela()]);
     $("#dlg").scrollTop = y;
   }
   return { ARQUIVO, confere, mesmoLugar, lugar, comem, semDieta, especiesDe, total, resumo, aviso, tela, marca, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };

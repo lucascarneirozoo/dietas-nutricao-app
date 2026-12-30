@@ -158,11 +158,15 @@ const Recintos = (() => {
   // Na dieta de um recinto só, embaixo do campo Recinto.
   const botaoPlantel = () => Populacao.tem() ? el("button", { cls: "btn doPlantel", "data-f": "doPlantel", onclick: escolher }, "Escolher do plantel") : null;
   // Um recinto do plantel entra na dieta aberta (atribuir.js). Só vale depois de salva.
-  function inclui(z, l) {
+  // novas: as espécies que a dieta ainda não diz. Se o recinto já está na dieta, só elas entram, e o número de animais fica.
+  function inclui(z, l, novas = []) {
+    const { especie, nome } = D, ja = (D.recintos || (D.recinto ? [{ r: D.recinto }] : [])).find(x => x.z === z || x.r && Atribuir.lugar(x.r, z)); if (novas.length) mudou(() => Nomes.inclui(D, novas));
     const antes = foto(), id = D.id, r = Plantel.nome(z), an = enxuto(l), setor = lembra(r), mais = { z, ...(setor && { setor }) }; notas.clear();
-    if (!D.recintos && !D.recinto) mudou(() => { D.recinto = r; D.animais = l.length; if (setor) D.setor = setor; });
+    if (ja) { if (D.recintos && !ja.z && !ja.an && !D.individual) mudou(() => { ja.z = z; ja.an = an; }); }
+    else if (!D.recintos && !D.recinto) mudou(() => { D.recinto = r; D.animais = l.length; if (setor) D.setor = setor; });
     else { if (!D.recintos) liga(true); mudou(() => D.recintos.push(...(D.individual ? l.map(x => enxuto([x])[0] || {}).map(a => ({ r, n: 1, nome: true, ...(a.a && { a: a.a }), ...(a.kg && { kg: a.kg, ...(a.em && { em: a.em }) }), ...mais, an: [a] })) : [{ r, n: l.length, ...mais, an }]))); }
-    toast(`${r}, ${nAnimais(l.length)}: entrou nesta dieta.${l.some(a => a.grupo) ? " É um grupo: confira o número." : ""} Confira e salve.`, volta(antes, id));
+    const desfaz = volta(antes, id), tudo = () => { if (D.id !== id) return; D.especie = especie; D.nome = nome; desfaz(); };
+    toast(ja ? `Nome científico incluído. A dieta já é do recinto ${ja.r || r}. Confira e salve.` : `${r}, ${nAnimais(l.length)}: entrou nesta dieta.${l.some(a => a.grupo) ? " É um grupo: confira o número." : ""} Confira e salve.`, tudo);
   }
   const notas = new Map(); // observações que o formulador abriu ou escondeu: "id da dieta|k" → aberta. Sem escolha, a preenchida aparece.
   function quadro() {
