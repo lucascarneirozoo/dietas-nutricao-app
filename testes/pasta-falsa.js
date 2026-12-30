@@ -28,7 +28,7 @@ module.exports = async function monta(opcoes = {}) {
     }
     const u = url.replace(G, "").replace(/\?.*$/, ""), falha = /conflictBehavior=fail/.test(url); let k;
     if (m !== "GET") pedidos.push(`${m} ${u}`);
-    if (u.startsWith("/me/drive/root:/")) return u.endsWith("Controle Estoque") ? j({}, 404) : j(fora(itens.ROOT));
+    if (u.startsWith("/me/drive/root:/")) return u.endsWith("Controle Estoque") ? itens.CE ? j(fora(itens.CE)) : j({}, 404) : j(fora(itens.ROOT));
     if (k = /^\/drives\/D\/items\/(\w+)\/children$/.exec(u)) return !itens[k[1]] ? j({}, 404) : m === "POST" ? j(fora(poe("P" + seq++, { name: JSON.parse(corpo).name, folder: {}, pai: k[1] })), 201) : j({ value: Object.values(itens).filter(i => i.pai === k[1]).map(fora) });
     if (k = /^\/drives\/D\/items\/(\w+)(?::\/(.+):)?\/(content|createUploadSession)$/.exec(u)) {
       const [, id, nome, que] = k; if (m === "GET") return itens[id] ? r.fulfill({ status: 200, body: itens[id].c }) : j({}, 404);

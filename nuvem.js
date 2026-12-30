@@ -9,6 +9,8 @@ const Nuvem = (() => {
   const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
   // O link de compartilhamento da pasta de dados. Sozinho não abre nada: só entra a conta liberada pelo dono no OneDrive.
   const LINK_PASTA = "https://1drv.ms/f/c/BA31E598BB7F2C19/Au8QrPGTYtFHnPrLbqg00Mc?e=v5mXMN", SEM_PASTA = [400, 403, 404];
+  // O mesmo para a pasta "Controle Estoque". É o link que o app de Estoque usa.
+  const LINK_ESTOQUE = "https://1drv.ms/f/c/ba31e598bb7f2c19/IgCmqIlPVR-GRI2TUxSASnlIAZE391OoltMtqKeL_3xHAd4?e=kKVPvh";
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
@@ -229,6 +231,22 @@ const Nuvem = (() => {
     try { levarVisto = (await grava(tok, drive, raiz.id, i, dietas, Entregas.ARQ_LEVAR, corpo)).cTag + corpo; } catch (e) { if (!mudouLa(e)) throw e; } // outro computador acabou de gravar: fica para a próxima
   }
 
+  /* ---------- saídas do Estoque (saidas.js) ---------- */
+  // Só leitura. Devolve os textos dos .csv que podem ter saídas do mês e, se pedida, a planilha do Estoque. O que já foi baixado e não mudou não é baixado de novo.
+  const baixados = new Map();
+  async function saidas(mes, comPlanilha) {
+    if (!conta) throw Object.assign(new Error("sem conta"), { semConta: true });
+    let tok; try { tok = await token(); } catch (e) { throw navigator.onLine ? Object.assign(e, { semConta: true }) : e; }
+    let p; try { p = await graph(tok, `/me/drive/root:/${cam(PASTA_ESTOQUE)}`); } catch (e) { if (!SEM_PASTA.includes(e.status)) throw e; p = await porLink(tok, LINK_ESTOQUE); }
+    const drive = p.parentReference.driveId, dentro = await filhos(tok, drive, p.id), sub = dentro.find(i => i.folder && i.name === "Lancamentos app"); if (!sub) throw Object.assign(new Error("sem a pasta Lancamentos app"), { status: 404 });
+    // Pega o arquivo pelo mês em que foi lançado (AB12_2026-12.csv ou AB12_20261230-101441.csv). Uma saída pode ser lançada alguns dias antes: vale também o mês anterior.
+    const [a, m] = mes.split("-"), antes = m === "01" ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`, serve = i => { const k = /_(\d{4})-?(\d\d)/.exec(i.name); return i.file && /\.csv$/i.test(i.name) && !i.name.startsWith("000_") && (!k || `${k[1]}-${k[2]}` >= antes); };
+    const pega = async (i, le) => { const g = baixados.get(i.id); if (g?.tag === i.cTag) return g.x; const x = await le(await baixa(tok, drive, i)); baixados.set(i.id, { tag: i.cTag, x }); return x; };
+    const l = (await filhos(tok, drive, sub.id)).filter(serve), textos = []; while (l.length) textos.push(...await Promise.all(l.splice(0, 6).map(i => pega(i, r => r.text()))));
+    const livro = comPlanilha && dentro.filter(i => i.file && /^Controle de Estoque.*\.xlsx$/i.test(i.name) && !/\(antiga\)/i.test(i.name)).sort((x, y) => (y.lastModifiedDateTime || "").localeCompare(x.lastModifiedDateTime || ""))[0];
+    return { textos, planilha: livro ? await pega(livro, r => r.arrayBuffer()) : null };
+  }
+
   /* Fichas de preparo: só leitura. Traz a ficha liberada de cada dieta em uso e baixa só o que mudou. */
   const idLink = u => "u!" + btoa(unescape(encodeURIComponent(u))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
   async function pastaDietas(tok, link) {
@@ -364,5 +382,5 @@ const Nuvem = (() => {
     do await espera(); while ((rodando || denovo || conta && !estado.erro && app.lista().some(x => x.pend)) && Date.now() < ate);
     return !!conta && !rodando && !estado.erro && !app.lista().some(x => x.pend);
   }
-  return { iniciar, entregas, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, email: () => conta?.username || "", quem: () => conta?.name || conta?.username || "" };
+  return { iniciar, entregas, saidas, entrar, usaLink, linkPasta, sincronizar, emDia, sumico: () => sumico, voltaPasta, copias, leCopia, fazCopia, disponivel: () => !!pca, conectado: () => !!conta, estado: () => estado, email: () => conta?.username || "", quem: () => conta?.name || conta?.username || "" };
 })();

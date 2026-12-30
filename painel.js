@@ -2,7 +2,7 @@
 // Painel: o que as dietas em uso representam em um dia. "Em uso" aqui é a dieta que já está na bancada: em uso e liberada. Só lê, a não ser a proporção de frutas, legumes e folhas, que vale também para as dietas (proporcao.js), e Conferir, onde uma mudança salva pode ser liberada.
 //   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e pesagens previstas (itens × vasilhas), por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
-//   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Preços (precos.js): o preço de cada entrega de hortifrúti e capins. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
+//   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Preços (precos.js): o preço de cada entrega de hortifrúti e capins. Saídas semanais (saidas.js): o que saiu do Estoque no mês, por semana, com o Excel. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
 // Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em }, feira: { l: [{ desde, dias: [0, 3], antes: 1, uso: 1 }], em } }.
 // agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. feira é o mesmo para o hortifrúti: os dias em que chega, quantos dias antes é o pedido e se o uso começa no dia da entrega (0) ou no seguinte (1). Sem elas, valem os de AGENDA0.
@@ -233,27 +233,30 @@ const Painel = (() => {
   let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const TITULO = "Painel das dietas em uso";
-  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["saidas", "Saídas semanais", telaSaidas], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
   // No menu do lado, as partes ficam juntas por assunto. A que vier depois entra em um destes grupos.
-  const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Consultar", ["alimento", "conferir"]]];
+  const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Estoque", ["saidas"]], ["Consultar", ["alimento", "conferir"]]];
   const abas = () => ABAS.filter(x => x[0] !== "precos" || Precos.ve());
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra(qual) { aba = abas().some(x => x[0] === qual) ? qual : abas()[0][0]; Carnes.abre(); Precos.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra(qual) { aba = abas().some(x => x[0] === qual) ? qual : abas()[0][0]; Carnes.abre(); Precos.abre(); Saidas.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
     const esperam = Acesso.aprova() ? Liberacao.pedidos().length + Alimentos.esperando().length : 0;
     const botao = ([k, t]) => el("button", { "aria-pressed": String(k === aba), "data-aba": k, onclick: () => { aba = k; noPedido = false; novaAg = null; tela(); if (k === "entregas") Nuvem.entregas(); } }, icone(k, "20"), el("span", {}, t), k === "conferir" && esperam ? el("i", { cls: "nPed" }, String(esperam)) : null);
     const barra = el("nav", { cls: "pAbas", "aria-label": "Partes do painel" }, MENU.map(([g, l]) => [g && el("small", {}, g), abas().filter(x => l.includes(x[0])).map(botao)]));
-    janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
+    janela(TITULO, null, el("div", { cls: "corpo pCorpo" }, barra, el("div", { cls: "pTela" }, dados.usadas.length || aba === "saidas" ? ABAS.find(x => x[0] === aba)[2]() : el("p", { cls: "muted" }, "Nenhuma dieta em uso foi liberada para as bancadas ainda."))));
     d.dataset.aba = aba; if (!d.classList.contains("painel")) { d.classList.add("painel"); const fecha = () => { if (d.open) return; d.removeEventListener("close", fecha); d.classList.remove("painel"); delete d.dataset.aba; }; d.addEventListener("close", fecha); }
     // o nome da parte no alto: no celular o menu rola de lado e a parte escolhida pode ficar escondida
     d.querySelector(".cab h2").textContent = "Painel · " + ABAS.find(x => x[0] === aba)[1];
     const menu = d.querySelector(".pAbas"), ali = menu.querySelector("[aria-pressed=true]"); if (ali && menu.scrollWidth > menu.clientWidth) menu.scrollLeft = ali.offsetLeft - menu.offsetLeft - 12;
     d.scrollTop = nova ? 0 : y;
   }
+
+  // O que saiu do Estoque no mês, de 7 em 7 dias (saidas.js). Não depende das dietas.
+  function telaSaidas() { return Saidas.tela(() => { if ($("#dlg").open && $("#dlg .pCorpo") && aba === "saidas") tela(); }); }
 
   /* Visão geral. As quantidades são as previstas nas dietas, não o que foi consumido. */
   // Espécies pelo nome científico: "Leão (Panthera leo)", ou várias na mesma dieta, com vírgula. Subespécie conta com a espécie; sem nome científico, só conta se nenhuma outra tem o mesmo nome.
