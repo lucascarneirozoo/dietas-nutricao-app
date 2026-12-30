@@ -42,18 +42,20 @@ const Propria = (() => {
 
   /* ---------- a dieta nova ---------- */
   // A dieta g para um animal ou um recinto só. x: a linha dele; b: o animal ou o recinto.
+  // A de um recinto fica só com o nome comum da espécie; o recinto já aparece ao lado, nas listas e na ficha (Lucas, 30/12/2026).
   function monta(g, x, b, kg) {
     const { recintos, individual, plantel, ficha, elaborada, saiuDe, ...d } = semGuardados(arruma(g)), n = +d.animais || 1, fica = b.rec ? x.n : 1;
     if (b.rec) Manejo.diretosPorAnimal(d, 1);
     d.refeicoes.forEach(o => { if (o.porAnimal || n > 1 && +o.vasilhas === n) o.vasilhas = fica; delete o.porAnimal; });
     if (kg && kg !== +g.peso) d.itens.forEach(i => delete i.revisto); // o peso muda, e o arredondamento precisa ser visto de novo
-    return Nomes.acerta(Object.assign(d, { id: Date.now().toString(36), nome: "", animal: b.a, fora: false, animais: fica, peso: kg || g.peso, recinto: x.onde ?? x.r ?? "", setor: x.setor || g.setor || "", obs: [g.obs, x.obs].filter(Boolean).join("\n") }));
+    return Nomes.acerta(Object.assign(d, { id: Date.now().toString(36), nome: "", animal: b.rec ? (Nomes.comum(g) ? "" : Nomes.animal(g)) : b.a, fora: false, animais: fica, peso: kg || g.peso, recinto: x.onde ?? x.r ?? "", setor: x.setor || g.setor || "", obs: [g.obs, x.obs].filter(Boolean).join("\n") }));
   }
   function abreGrupo(id) { const g = salvas().find(x => x.id === id); if (!g) return; abre(g); animalAberto = true; desenha(); }
   function cria(x, b) {
     const g = salvas().find(y => y.id === D.id); if (sujo || !g) return toast("Salve esta dieta antes de separar.");
     const ja = acha(D.id, b); if (ja) return abre(ja);
     const n = monta(D, x, b, b.kg); n.saiuDe = { d: g.id, nome: g.nome, ...(b.i && { i: b.i }), a: b.a, ...(b.rec && { rec: true, r: b.r, ...(b.z && { z: b.z }), t: b.t, n: x.n }) };
+    if (Ajustes.vet(n.setor)) n.vet = true; else if (Recintos.setores(g).some(Ajustes.vet)) n.vet = false; // a prioridade segue o ponto dele
     abre(n); animalAberto = true; mudou(); scrollTo(0, 0); toast(`Dieta ${dele(b)} preenchida, com o histórico até aqui.` + (b.rec ? (b.kg && b.kg !== +g.peso ? ` Peso: ${nf(b.kg, 3)} kg, a média dos animais dele.` : "") + " Troque o nome, se quiser." : ""));
   }
   // O histórico dele no grupo até agora, e a dieta como ele a recebia, para a primeira liberação dizer o que mudou.
