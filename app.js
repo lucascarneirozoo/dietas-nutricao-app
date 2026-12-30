@@ -149,7 +149,7 @@ function desenha() {
   const dieta = cartaoDieta(r), manejo = Manejo.cartao(r), rd = resumoDieta(r), rm = Manejo.resumoEtapa(r);
   const pontos = pontosDe(r, dieta, manejo, rd, rm);
   const lib = r && D.itens.length && !D.padrao ? Liberacao.situacao(r) : null;
-  m.replaceChildren(el("div", { cls: "col" }, cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
+  m.replaceChildren(el("div", { cls: "col" }, el("button", { cls: "btn comparar", type: "button", "data-f": "comparar", onclick: Comparar.abre }, comIcone("comparar", "Comparar dietas")), cartaoAnimal(lib && Liberacao.faixa(r, lib, pontos.length)), etapa("dieta", dieta, rd), etapa("manejo", manejo, rm), lib && Liberacao.cartao(r, lib, pontos), D.itens.length && !D.padrao ? Historico.cartao() : null), el("div", { cls: "card fixo" }, resultado(r, pontos)));
   if (foco) m.querySelector(`[data-f="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, y);
   // O botão que a pessoa acabou de usar fica no mesmo lugar, mesmo que um aviso apareça acima dele.
@@ -157,6 +157,7 @@ function desenha() {
   // Nome de nutriente que quebraria a linha aparece pela sigla; o inteiro fica ao passar o mouse.
   [...m.querySelectorAll(".nut [data-sigla]")].filter(x => x.offsetHeight > 26).forEach(x => x.firstChild.data = x.dataset.sigla);
   if (yd) $(".fixo").scrollTop = yd;
+  Lado?.desenhou();
 }
 const campo = (rot, f, val, por, extra = {}) => el("label", { cls: "c" }, rot, el("input", { "data-f": f, value: val, inputmode: "decimal", autocomplete: "off", onchange: e => mudou(() => por(e.target.value)), ...extra }));
 const escolha = (rot, f, val, vazio, abre) => el("label", { cls: "c larga" }, rot, el("button", { cls: "sel" + (val ? "" : " vazio"), "data-f": f, type: "button", onclick: abre }, val || vazio));
@@ -454,11 +455,11 @@ async function voltaInicio() {
   }
   location.replace("inicio.html");
 }
-// A página inicial abre direto as Configurações ou o Painel: index.html#configuracoes, #instituicao, #painel ou #conferir.
+// A página inicial abre direto as Configurações, o Painel ou a comparação: index.html#configuracoes, #instituicao, #painel, #conferir ou #comparar.
 function veioDoInicio() {
-  const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir") }[h];
+  const h = location.hash, painel = h === "#painel" || h === "#conferir", vai = { "#configuracoes": Ajustes.tela, "#instituicao": Ajustes.pessoas, "#painel": () => Painel.abre(), "#conferir": () => Painel.abre("conferir"), "#comparar": Comparar.abre }[h];
   if (!vai) return; history.replaceState(null, "", location.pathname + location.search);
-  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : Acesso.aprova())) return;
+  if (!DB || !(painel ? Acesso.formula() || Acesso.atual() === "lider" : h === "#comparar" ? Acesso.formula() : Acesso.aprova())) return;
   doInicio = true; vai();
   if (!painel) return;
   const t = setInterval(() => { if (!doInicio) return clearInterval(t); if (Nuvem.estado().t === "Salvo no OneDrive") { clearInterval(t); Painel.atualiza(); } }, 300); setTimeout(() => clearInterval(t), 6e4);
@@ -503,7 +504,7 @@ function salvar(msg, historico) {
   saiu?.internados?.(); sujo = false; guarda.por("rascunho", D); desenha(); const falta = faltaTexto(pendencias(D)); toast(Nuvem.conectado() ? (navigator.onLine ? (typeof msg === "string" ? msg : "Dieta salva.") + (falta ? " " + falta + "." : "") : "Dieta salva aqui. Vai para o OneDrive quando a internet voltar.") : "Dieta salva neste computador."); Nuvem.sincronizar(); return true;
 }
 const semGuardados = d => { for (const k of ["data", "od", "pend", "historico", "ref", "alt", "herdado"]) delete d[k]; return d; }; // o que fica só na versão guardada
-function abre(d) { D = semGuardados(arruma(d)); cientes = new Set(); Solver.zera(); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; tirando = null; guarda.por("rascunho", D); desenha(); }
+function abre(d) { if (Lado && !Lado.pode(d.id)) return; D = semGuardados(arruma(d)); cientes = new Set(); Solver.zera(); aberta = nutAberto = null; maisCats = false; fechadas = {}; atAberta = false; animalAberto = !D.taxa && !D.kcalFixa; sujo = false; tirando = null; guarda.por("rascunho", D); desenha(); }
 // Espécie de cada dieta: o que está escrito nela ou, para as que vieram das fichas, o Especies.json da pasta de dados.
 // O mesmo arquivo traz a bancada sugerida, que vale até a dieta ser salva no app com a dela.
 // Formato do arquivo: { versao: 1, dietas: { id: "Nome comum (Nome científico)" }, bancadas: { id: "Aves" } }
@@ -606,7 +607,7 @@ function mostraNuvem() {
   const b = $("#bNuvem"), es = Nuvem.estado(), n = pendentes();
   b.classList.toggle("hidden", !Nuvem.disponivel()); b.classList.toggle("erro", es.erro && navigator.onLine);
   b.textContent = !Nuvem.conectado() ? es.erro ? es.t : "Entrar" : !navigator.onLine ? "Sem internet" + (n ? `: ${n} a enviar` : "") : es.t || "Sincronizar";
-  b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); if (!DB) desenha();
+  b.title = Nuvem.quem(); contaPedidos(); Copia.faixa(); Impressao.refaz(); Etiquetas.refaz(); Comparar.nuvem(); if (!DB) desenha();
 }
 $("#bNuvem").onclick = () => Nuvem.sumico() ? Copia.telaSumico() : Nuvem.conectado() ? Nuvem.sincronizar() : Nuvem.entrar();
 const trocaNaLista = (id, f, por = guarda.por) => por("lista", salvas().flatMap(x => x.id === id ? f(x) : [x]));
@@ -618,7 +619,7 @@ guarda.aoFaltar = () => {
 const ponte = {
   aoMudar: mostraNuvem, aviso: toast, lista: salvas, copia: Copia,
   bancoTag: () => DB?.tag,
-  async trocaBanco(buf, nome, tag) { const b = await Leitor.lerBanco(buf); b.arquivo = nome; b.tag = tag; const tinha = !!DB; prepara(b); if (!guarda.por("banco", b)) toast("O Banco não coube na memória deste navegador: será baixado de novo a cada abertura."); else if (tinha) toast("Banco atualizado pela pasta."); pedeDesenho(); },
+  async trocaBanco(buf, nome, tag) { const b = await Leitor.lerBanco(buf); b.arquivo = nome; b.tag = tag; const tinha = !!DB; prepara(b); Comparar.banco(b); if (!guarda.por("banco", b)) toast("O Banco não coube na memória deste navegador: será baixado de novo a cada abertura."); else if (tinha) toast("Banco atualizado pela pasta."); pedeDesenho(); },
   apagadas: () => guarda.ler("apagadas", {}),
   esqueceApagada(id) { const a = guarda.ler("apagadas", {}); delete a[id]; guarda.por("apagadas", a); },
   // O que está sendo enviado de cada dieta, até a pasta confirmar. Com a marca, guarda; sem ela, diz qual é.
@@ -664,8 +665,9 @@ $("#bLista").onclick = () => verLista(); $("#bPainel").onclick = () => Painel.ab
   if (ex?.antigos) Historico.recebe(ex.antigos);
   if (ex && !guarda.ler("lista", null)) guarda.por("lista", ex.dietas);
   if (salvas().some(d => d.itens.some(i => RENOMEADOS[i.alimento]))) guarda.por("lista", salvas().map(renomeia));
-  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Medidas.acerta(semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }))); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D); }
+  const d = guarda.ler("rascunho", null) || ex?.dietas[0]; if (d) { D = Medidas.acerta(semGuardados(Manejo.normaliza({ ...nova(), ...renomeia(d), especie: Especies.de(d), bancada: Especies.bancada(d) }))); animalAberto = !D.taxa && !D.kcalFixa; const s = guardadaAgora(); sujo = !!s && essencia(s) !== essencia(D) || !!Lado?.sujo; }
   desenha();
+  if (Lado) return Lado.pronto(); // metade de Comparar dietas: o OneDrive e a versão nova ficam com a página de fora
   Versao.inicia();
   for (const [b, i] of [["header .ini", "inicio"], ["#bLista", "dietas"], ["#bSalvar", "salvar"]]) $(b).prepend(icone(i), " ");
   $("#bAjustes i").replaceChildren(icone("config"));

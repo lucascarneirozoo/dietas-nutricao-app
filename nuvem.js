@@ -4,6 +4,7 @@
 // Se muitas dietas somem da pasta de uma vez, nada é enviado nem retirado até a pessoa resolver (copia.js). A cópia de segurança fica fora da pasta de dados, para não se perder junto com ela.
 // Os animais internados e a instituição (instituicao.js) ficam na pasta das dietas, porque a bancada só lê essa pasta.
 const Nuvem = (() => {
+  if (typeof Lado !== "undefined" && Lado) return Lado.nuvem; // metade de Comparar dietas: quem fala com o OneDrive é a página de fora
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
   const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
   // O link de compartilhamento da pasta de dados. Sozinho não abre nada: só entra a conta liberada pelo dono no OneDrive.

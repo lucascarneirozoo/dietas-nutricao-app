@@ -24,6 +24,7 @@ function mostra() {
     const a = APPS[k];
     return el("a", { cls: "app", href: k === "painel" && nota.painel ? "./#conferir" : a.href, "data-app": k }, icone(k, "52"), el("b", {}, a.nome), el("span", {}, DIZ[p]?.[k] || a.diz), nota[k] ? el("em", {}, nota[k]) : null);
   }));
+  $("#comparar i").replaceChildren(icone("comparar", "26")); $("#comparar").classList.toggle("hidden", !!p && p !== "rt" && p !== "formulador");
   $("#config i").replaceChildren(icone("config", "26")); $("#config").classList.toggle("hidden", p !== "rt"); Instituicao.convida(p === "rt");
   $("#perfil").textContent = p ? "Seu perfil: " + Acesso.PERFIS[p].nome : ""; Acesso.faixa();
 }
