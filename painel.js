@@ -381,12 +381,12 @@ const Painel = (() => {
   const dataDe = t => `${DIAS[semanaDe(t)]}, ${dm(t)}`, listaE = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
   // O pedido de capim da semana (pedido.js) usa as contas desta parte. O de hortifrúti (pedido-feira.js) usa daqui as datas e a volta.
   const PED = { DIAS, no, ehEntrega, semanaDe, iso, mais, dm, pasta, anota, porDia, setoresDe, totais, volumosos: () => separa()[0], tela: () => tela(), volta: () => { noPedido = false; tela(); } };
-  // Os dias de entrega: uma linha para todos e, para o responsável técnico, o quadro que muda. novaAg: { qual, r: a regra que está sendo escolhida e ainda não foi salva, hoje: vale já }.
+  // Os dias de entrega: uma linha para todos e, para o responsável técnico e o líder, o quadro que muda. novaAg: { qual, r: a regra que está sendo escolhida e ainda não foi salva, hoje: vale já }.
   const nosDias = l => l.length === 7 ? "todos os dias" : listaE(l.map((d, k) => k ? DIAS[d] : no(d))), maiuscula = t => t[0].toUpperCase() + t.slice(1);
   function linhaAgenda(qual) {
     const hj = iso(new Date()), vem = agenda(qual).l.find(x => x.desde > hj);
     return el("p", { cls: "muted" }, `Entrega ${nosDias(regraEm(hj, qual).dias)}. `, vem ? `A partir de ${dm(new Date(vem.desde + "T12:00"))}, ${nosDias(vem.dias)}. ` : "",
-      Acesso.aprova() && !novaAg ? el("button", { cls: "lnk", onclick: () => { const { desde, ...r } = agenda(qual).l.at(-1); novaAg = { qual, r: structuredClone(r), hoje: false }; tela(); } }, "Mudar os dias") : null);
+      ["rt", "lider"].includes(Acesso.atual()) && !novaAg ? el("button", { cls: "lnk", onclick: () => { const { desde, ...r } = agenda(qual).l.at(-1); novaAg = { qual, r: structuredClone(r), hoje: false }; tela(); } }, "Mudar os dias") : null);
   }
   function quadroAgenda() {
     const { qual, r, hoje: ja } = novaAg, deFeira = qual === "feira", hj = new Date(), seg = mais(hj, 7 - semanaDe(hj)), poeR = o => { Object.assign(r, o); tela(); }, mudou = semData(r) !== semData(agenda(qual).l.at(-1));

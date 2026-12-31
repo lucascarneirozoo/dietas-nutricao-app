@@ -68,7 +68,7 @@ const Saidas = (() => {
       feito = { mes: m, r: monta(m, l.textos.flatMap(leCsv), manuais, prods), falta: m === DA_PLANILHA && !manuais.length };
     } catch (e) {
       if (eu !== indo) return; console.warn("saídas do Estoque", e);
-      erro = !navigator.onLine ? "Sem internet. Este relatório precisa dela." : e.semConta ? "Entre com a conta Microsoft para buscar as saídas." : [400, 403, 404].includes(e.status) ? "Esta conta não abre a pasta do Estoque no OneDrive. Peça o acesso ao responsável." : "Não consegui buscar as saídas. Tente de novo.";
+      erro = !navigator.onLine ? "Sem internet. Este relatório precisa dela." : e.semConta ? "Entre com a conta Microsoft para buscar as saídas." : [400, 403, 404].includes(e.status) ? `A conta ${Nuvem.email() || "deste computador"} não abre a pasta do Estoque no OneDrive. Abra uma vez o convite "Controle Estoque", que chega por e-mail, e tente de novo. Se não chegou, peça ao responsável técnico. (código ${e.status})` : "Não consegui buscar as saídas. Tente de novo.";
     }
     refaz();
   }

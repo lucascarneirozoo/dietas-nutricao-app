@@ -11,7 +11,7 @@ const Acesso = (() => {
   const PERFIS = {
     rt: { nome: "Responsável técnico", faz: "Formula, aprova e libera as dietas, aprova os alimentos novos, anota os preços das entregas, muda as Configurações e define os perfis. No Estoque, faz tudo.", abre: ["formulacao", "painel", "preparo", "estoque"] },
     formulador: { nome: "Formulador", faz: "Cria e altera dietas e cadastra alimentos novos. A mudança só chega à bancada, e o alimento às dietas, depois de aprovados. No Estoque, lança saídas e entradas.", abre: ["formulacao", "painel", "preparo", "estoque"] },
-    lider: { nome: "Líder", faz: "No Estoque, faz tudo, também a contagem. Abre o Painel inteiro pela página inicial, sem a Formulação: não monta nem libera dietas. Anota os preços das entregas e abre as fichas de preparo.", abre: ["painel", "preparo", "estoque"] },
+    lider: { nome: "Líder", faz: "No Estoque, faz tudo, também a contagem. Abre o Painel inteiro pela página inicial, sem a Formulação: não monta nem libera dietas. Anota os preços e muda os dias das entregas, e abre as fichas de preparo.", abre: ["painel", "preparo", "estoque"] },
     preparador: { nome: "Preparador de alimentos", faz: "Abre só o Preparo, com as fichas do dia.", abre: ["preparo"] }
   };
   const ler = leitura("usuarios", {}), eu = leitura("acesso", null), pessoas = () => ler().pessoas || [];

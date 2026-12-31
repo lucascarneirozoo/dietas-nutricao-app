@@ -46,6 +46,34 @@ test("dezembro de 2026 soma a planilha; sem ela, avisa que falta", async t => {
   assert.deepEqual(await tabela(), [["000002", "CARNE B", "kg", "–", "–", "4", "–", "–", "4"], ["000001", "RAÇÃO A", "kg", "12,5", "–", "–", "25", "–", "37,5"]]);
 });
 
-test("conta sem acesso à pasta do Estoque: diz o que fazer", async t => {
-  const { abre, a } = await comeca(t, {}, { semPasta: true }); await abre(); assert.match(await a.p.textContent(".sAviso"), /não abre a pasta do Estoque/);
+// O líder não é dono: a pasta não está na conta dele, e o link antigo não abre mais. ve: os números que a conta consegue abrir.
+async function lider(t, ve) {
+  const x = await comeca(t, { "AB12_2027-01.csv": csv(L("1", "2027-01-07", "2027-01-07", "RAÇÃO A", "2")) }), { p } = x.a, G = "https://graph.microsoft.com/v1.0", pedidos = [];
+  const NUMERO = { CE: "4f89a8a61f5544868d935314804a7948", LA: "105148be07c743aeb41a4a731ac03af6" };
+  await p.route(u => u.href.startsWith(G) && /Controle(%20| )Estoque|BA31E598BB7F2C19|\/shares\//.test(u.href), r => {
+    const u = r.request().url(), qual = ["CE", "LA"].find(k => u.endsWith(NUMERO[k])); pedidos.push(qual || (/shares/.test(u) ? "link" : "própria"));
+    const ok = ve.includes(qual), i = x.s.itens[qual]; return r.fulfill({ status: ok ? 200 : qual ? 403 : 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: ok ? JSON.stringify({ id: i.id, name: i.name, folder: {}, parentReference: { driveId: "D" } }) : "{}" });
+  });
+  x.s.grava(x.s.itens.US, JSON.stringify({ versao: 1, pessoas: [{ nome: "Ana", conta: "ana@exemplo.com", perfil: "lider", lanca: "Ana" }], data: "2027-01-01" })); await x.a.sincroniza();
+  await p.evaluate(() => guarda.por("acesso", { conta: "ana@exemplo.com", dono: false })); assert.equal(await p.evaluate(() => Acesso.atual()), "lider");
+  return { ...x, pedidos };
+}
+const RACAO = [["000001", "RAÇÃO A", "kg", "25", "–", "–", "–", "–", "25"]];
+test("líder, com o link antigo sem valer: abre pelo número da pasta", async t => {
+  const { abre, tabela, pedidos } = await lider(t, ["CE", "LA"]); await abre("2027-01"); assert.deepEqual(await tabela(), RACAO); assert.ok(!pedidos.includes("link"));
+});
+test("líder que só vê a pasta dos lançamentos: abre o relatório", async t => {
+  const { abre, tabela, a } = await lider(t, ["LA"]); await abre("2027-01"); assert.deepEqual(await tabela(), RACAO);
+  await abre("2026-12"); assert.match(await a.p.textContent(".sAviso"), /faltam as saídas de 1 a 21/);
+});
+test("líder abre todas as partes do Painel e muda os dias de entrega", async t => {
+  const { a, s } = await lider(t, ["CE", "LA"]);
+  await a.p.evaluate(() => { const f = { bancada: "Herbívoros", liberada: "2026-12-01T10:00:00.000Z", refeicoes: [], itens: [] }; guarda.por("lista", [{ id: "d1", nome: "Dieta 1", itens: [], data: f.liberada, ficha: f }]); Painel.abre(); });
+  const abas = await a.p.$$eval(".pAbas button", l => l.map(b => b.dataset.aba)); assert.ok(abas.length >= 10, abas.join());
+  for (const k of abas) { await a.p.click(`.pAbas [data-aba="${k}"]`); await a.p.waitForTimeout(80); assert.match(await a.p.textContent(".cab h2"), /^Painel · /); assert.doesNotMatch(await a.p.textContent(".pTela"), /não abre|seu perfil/i, k); }
+  for (const k of ["volumosos", "feira"]) { await a.p.click(`.pAbas [data-aba="${k}"]`); await a.p.click("text=Mudar os dias"); assert.ok(await a.p.isVisible(".pAg"), k); }
+});
+
+test("conta sem acesso à pasta do Estoque: diz a conta e o que fazer", async t => {
+  const { abre, a } = await comeca(t, {}, { semPasta: true }); await abre(); const x = await a.p.textContent(".sAviso"); assert.match(x, /ana@exemplo\.com não abre a pasta do Estoque/); assert.match(x, /convite/);
 });
