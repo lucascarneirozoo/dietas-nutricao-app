@@ -106,7 +106,15 @@ const Ficha = (() => {
   const itensDe = t => t.replace(/\([^)]*\)/g, "").replace(/\b(dentre |e )?outr[ao]s? \S+ da (estação|época)/gi, "").split(/[,;.]| e /).map(x => limpa(x).replace(/\bcozid[oa]s?\b/g, "").trim()).filter(Boolean).sort().join("|");
   const noPe = (f, n) => { if (!f.mix?.[n]) return false; const l = (f.obs || "").split("\n").filter(t => /\bmix\b|\bvariad[oa]s\b/.test(limpa(t)) && DESCREVE[n].test(limpa(t))); return !l.length || l.length === 1 && l[0].includes(":") && itensDe(l[0].slice(l[0].indexOf(":") + 1)) === itensDe(Blocos.leTexto(f.mix[n]).map(x => x[0]).join(",")); };
   const obsPapel = f => observacoes(f).filter(t => !Object.keys(f.mix || {}).some(n => t === `${n}: ${f.mix[n]}`));
-  const mistura = (f, x) => { if (!noPe(f, x.nome) || x.un) return ""; const l = Blocos.leTexto(f.mix[x.nome]), t = l.reduce((s, y) => s + y[1], 0); return l.map(([n, p]) => `${n}\u00a0${pesa(Math.ceil(+(x.g * p / t).toFixed(4))).replace(" ", "\u00a0")}`).join(" · "); };
+  // As partes somam sempre o total da linha (Lucas, 30/12/2026): 10 g de quatro frutas são 3, 3, 2 e 2. Cada uma leva a parte inteira, e o que falta vai, de um em um, para as que ficaram mais longe da sua conta; no empate, para a que vem antes.
+  // O total é o que se lê na linha. A partir de 1 kg ele é escrito de 10 em 10 g, e as partes também. A que fica com zero, porque o total é menor que o número de alimentos, não aparece.
+  function reparte(g, partes) {
+    const kg = g >= 1000, total = kg ? acima(g / 1000) * 1000 : acima(g), p = kg ? 10 : [1, .1, .01].find(p => Math.abs(total / p - Math.round(total / p)) < 1e-6), n = Math.round(total / p), t = partes.reduce((s, y) => s + y[1], 0);
+    const l = partes.map(([nome, y]) => { const q = +(n * y / t).toFixed(6), i = Math.floor(q); return { nome, i, r: +(q - i).toFixed(6) }; });
+    [...l].sort((a, b) => b.r - a.r).slice(0, n - l.reduce((s, y) => s + y.i, 0)).forEach(y => y.i++);
+    return l.filter(y => y.i).map(y => [y.nome, +(y.i * p).toFixed(2)]);
+  }
+  const mistura = (f, x) => noPe(f, x.nome) && !x.un ? reparte(x.g, Blocos.leTexto(f.mix[x.nome])).map(([n, g]) => `${n}\u00a0${pesa(g).replace(" ", "\u00a0")}`).join(" · ") : "";
   const temMistura = (f, x) => noPe(f, x.nome) && !x.un, medidor = (f, x) => { const m = Medidores.naBancada(f, x, x.g).med; return m ? el("b", { cls: "mdr" }, m.replace(/ /g, "\u00a0")) : null; };
   // Com vários recintos, a medida de suplemento é comparada pelo que se serve: a conta e o passo por trás dela não aparecem na bancada.
   const servido = f => f.recintos ? { ...f, refeicoes: f.refeicoes.map(o => ({ ...o, itens: o.itens.map(i => i.med ? { ...i, a: grupos(f).map(g => porcao(i, o, g)), s: 0 } : i) })) } : f;
