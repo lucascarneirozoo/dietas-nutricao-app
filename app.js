@@ -22,7 +22,7 @@ const NOMES = { "PB (%MN)": "Proteína bruta", "EE (%MN)": "Gordura (EE)", "FB (
 // Siglas usuais, para onde o nome inteiro não cabe em uma linha.
 const SIGLAS = { "Proteína bruta": "PB", "Gordura (EE)": "EE", "Fibra bruta": "FB", "Carboidrato (ENN)": "ENN", "Matéria mineral": "MM", "Relação Ca/P": "Ca/P", "Energia por proteína (EM/PB)": "EM/PB", Cálcio: "Ca", Fósforo: "P", Sódio: "Na", Potássio: "K", Magnésio: "Mg", Ferro: "Fe", Cobre: "Cu", Zinco: "Zn", Manganês: "Mn", Iodo: "I", Selênio: "Se",
   Taurina: "Tau", Lisina: "Lis", Metionina: "Met", Histidina: "His", Leucina: "Leu", Isoleucina: "Ile", Fenilalanina: "Fen", Treonina: "Tre", Triptofano: "Trp", Valina: "Val", Arginina: "Arg", Glutamina: "Gln", Cisteína: "Cis", Tirosina: "Tir",
-  "AG Monoinsaturadas": "AG mono", "AG Polinsaturadas": "AG poli", "AG Saturadas": "AG sat.", "Ácido linoleico": "Linoleico", "Acido Linolênico": "Linolênico", "Ácido araquidônico": "Araquid.", "Fibra Dietética": "Fibra diet.", Hemicelulose: "Hemicel." };
+  "AG Monoinsaturadas": "AG mono", "AG Polinsaturadas": "AG poli", "AG Saturadas": "AG sat.", "Ácido linoleico": "Linoleico", "Ácido Linolênico": "Linolênico", "Ácido araquidônico": "Araquid.", "Fibra Dietética": "Fibra diet.", Hemicelulose: "Hemicel." };
 const sigla = n => SIGLAS[n.nome] || n.nome.replace(/^Vitamina (\w+).*/, "Vit. $1");
 const UN = { "Relação Ca/P": "", "EM/PB": " kcal/g" };
 function prepara(b) {
@@ -34,7 +34,7 @@ function prepara(b) {
   const c = b.al.cols, ini = c.indexOf("PB (%MN)"), fim = c.findIndex(x => /^Lactose/.test(x));
   const cols = c.slice(ini, fim + 1).filter(Boolean); cols.splice(1, 0, "EM/PB");
   const rq = {}; b.req.cols.forEach((x, i) => rq[/Kcal EM/.test(x) ? "EM/PB" : chave(x)] = i);
-  NUTS = cols.map(col => ({ col, nome: NOMES[col] || col.replace(/\s*\((%MN|mg\/kg|UI\/g)\)/g, "").trim(), un: UN[col] ?? (/mg\/kg/.test(col) ? " mg/kg" : /UI\/g/.test(col) ? " UI/g" : "%"), grupo: grupoNut(col), iReq: rq[col === "EM/PB" ? col : chave(col)] }));
+  NUTS = cols.map(col => ({ col, nome: NOMES[col] || col.replace(/\s*\((%MN|mg\/kg|UI\/g)\)/g, "").replace(/\bAcido\b/g, "Ácido").replace("Pantotenico", "Pantotênico").trim(), un: UN[col] ?? (/mg\/kg/.test(col) ? " mg/kg" : /UI\/g/.test(col) ? " UI/g" : "%"), grupo: grupoNut(col), iReq: rq[col === "EM/PB" ? col : chave(col)] }));
   b.req.linhas.forEach(l => REQ[l[0]] = l);
 }
 const refNut = n => { const l = REQ[D.recom]; if (!l) return 0; if (n.col === "Relação Ca/P") { const g = k => l[NUTS.find(x => x.col === k).iReq] || 0; return g("P (%MN)") ? g("Ca (%MN)") / g("P (%MN)") : 0; } const v = n.iReq == null ? 0 : l[n.iReq]; return typeof v === "number" ? v : 0; };
@@ -354,6 +354,19 @@ function linhaCat(c, r, calado, sol) {
 
 // Vale o que é pesado de verdade, também com o arredondamento de cada recinto (Real).
 const estaBaixo = (r, n) => refNut(n) > 0 && Real.de(r).real.nutriente(n.col) < refNut(n) * .995;
+// O zero do Banco quase sempre é falta de análise, e por isso conta como sem dado (Lucas, 30/12/2026). Estes são os zeros verdadeiros, só os óbvios: na dúvida, fica como sem dado.
+// Zero verdadeiro fora da lista: escrever 0,00001 no Banco. No alimento cadastrado no app (novo), o que não foi preenchido fica vazio, e o 0 digitado vale. As contas não mudam: vazio e zero somam zero.
+const FIBRAS = "FB|Fibra Diet|Celulose|Hemicelulose|Lignina|FDN|FDA", ZEROS = [
+  { grupos: ["Carnes", "Pescado"], cols: `${FIBRAS}|Amido|Lactose`, menos: /camar[ãa]o|caranguejo|siri/i }, // a casca do camarão e do caranguejo tem quitina, que a análise mede como fibra
+  { grupos: ["Derivados OA"], cols: `${FIBRAS}|Amido` }, // ovos, leite e derivados
+  { grupos: ["Frutas", "Legumes", "Verduras", "Volumosos", "Cereais", "Sementes"], cols: "Vitamina B12|Taurina|Lactose", menos: /matinais|silagem/i },
+  { grupos: ["Gorduras"], cols: `PB|${FIBRAS}|Amido|Lactose`, so: /^([óo]leo|azeite|banha)/i }
+].map(z => ({ ...z, cols: new RegExp(`^(${z.cols})`) }));
+const zeroCerto = (a, col) => ZEROS.some(z => z.grupos.includes(a["Grupo alimentar"]) && z.cols.test(col) && !z.menos?.test(a.Alimento) && (!z.so || z.so.test(a.Alimento)));
+const temDado = (a, col) => typeof a[col] === "number" && (a[col] !== 0 || !!a.novo || zeroCerto(a, col));
+// Abaixo do recomendado, mas com menos de 75% da matéria seca da dieta com o valor no Banco: aparece em cinza, e não em vermelho (Lucas, 30/12/2026).
+// Muda só a cor: o nutriente continua contando como abaixo nos avisos e no solver, que usam estaBaixo.
+const POUCO = 75, dadosDe = (r, n) => Math.round(Resumo.dados(Real.de(r).real, n.col)), poucoDado = (r, n) => estaBaixo(r, n) && dadosDe(r, n) < POUCO;
 const nutsAvisados = r => r ? NUTS.filter(n => D.nuts.includes(n.col) && estaBaixo(r, n) && !jaViu("nut " + n.col)) : [];
 function nutsBaixos(r) {
   const l = nutsAvisados(r);
@@ -392,10 +405,10 @@ function resultado(r, pontos) {
   const pesoDia = Manejo.media(real.porAnimal), menor = r.todos.some(x => Manejo.dias(x.item).length < 7) ? "Média por dia" : "Por dia";
   const avisados = nutsAvisados(r), vistos = NUTS.filter(n => D.nuts.includes(n.col)), col = rb && vistos.some(n => dg(rb.nutriente(n.col)) !== dg(real.nutriente(n.col)));
   const linha = n => {
-    const v = real.nutriente(n.col), vp = plano.nutriente(n.col), unid = n.un === "%" ? "(%MS)" : /\/k?g$/.test(n.un) ? `(${n.un.trim()} MS)` : "", ref = refNut(n), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col), va = col && dg(rb.nutriente(n.col)), alerta = baixo && !jaViu("nut " + n.col);
-    return [el("button", { cls: "nut" + (alerta ? " falta1" : ""), "aria-expanded": String(ab), "data-f": "n" + n.col, onclick: () => { nutAberto = ab ? null : n.col; desenha(); } },
-      el("span", { "data-sigla": sigla(n), title: n.nome }, n.nome, sm && unid ? el("i", { cls: "base" }, " " + unid) : null), el("small", {}, dg(vp)), el("small", {}, ref ? dg(ref) : "–"), col ? el("small", { cls: "antes" }, va !== dg(v) ? va : "") : null, el("b", {}, dg(v)), el("small", { cls: baixo ? "baixo" : "" }, ref ? difere(v / ref - 1) : ""),
-      alerta && sm ? el("small", { cls: "baixo quanto" }, falta(v, ref, n.un)) : null),
+    const v = real.nutriente(n.col), vp = plano.nutriente(n.col), unid = n.un === "%" ? "(%MS)" : /\/k?g$/.test(n.un) ? `(${n.un.trim()} MS)` : "", ref = refNut(n), baixo = estaBaixo(r, n), ab = nutAberto === n.col, sm = !/Ca\/P|EM\/PB/.test(n.col), va = col && dg(rb.nutriente(n.col)), alerta = baixo && !jaViu("nut " + n.col), pouco = poucoDado(r, n), cor = pouco ? "pouco" : baixo ? "baixo" : "";
+    return [el("button", { cls: "nut" + (alerta ? " falta1" : "") + (alerta && pouco ? " pouco1" : ""), title: pouco ? `Só ${dadosDe(r, n)}% da dieta tem este nutriente no Banco: o teor real pode ser maior` : null, "aria-expanded": String(ab), "data-f": "n" + n.col, onclick: () => { nutAberto = ab ? null : n.col; desenha(); } },
+      el("span", { "data-sigla": sigla(n), title: n.nome }, n.nome, sm && unid ? el("i", { cls: "base" }, " " + unid) : null), el("small", {}, dg(vp)), el("small", {}, ref ? dg(ref) : "–"), col ? el("small", { cls: "antes" }, va !== dg(v) ? va : "") : null, el("b", {}, dg(v)), el("small", { cls: cor }, ref ? difere(v / ref - 1) : ""),
+      alerta && sm ? el("small", { cls: cor + " quanto" }, falta(v, ref, n.un), pouco ? ` · só ${dadosDe(r, n)}% dos dados` : "") : null),
       ab && sm && fontes(real, n, v, ref)];
   };
   return [cab, el("div", { cls: "ener" },
@@ -407,7 +420,7 @@ function resultado(r, pontos) {
       el("div", { cls: "nut cabn" }, el("span", {}, el("h2", {}, "Nutrientes"), el("button", { cls: "lnk", "data-f": "nuts", onclick: escolheNuts }, "Escolher")), el("small", { title: "Como foi formulada, antes dos arredondamentos" }, "Planej."), el("small", { title: "Recomendado" }, "Recom."), col ? el("small", {}, "Antes") : null, el("small", { title: "O que é pesado, depois dos arredondamentos e das unidades" }, "Real"), el("small", { title: "Diferença entre o real e o recomendado" }, "Difer.")),
       !D.recom && el("div", { cls: "muted" }, "Sem recomendação escolhida: aparece só o teor."),
       vistos.map(linha)),
-    avisados.length ? el("div", { cls: "cienteNuts" }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null,
+    avisados.length ? el("div", { cls: "cienteNuts" + (avisados.every(n => poucoDado(r, n)) ? " pouco" : "") }, el("button", { cls: "lnk", type: "button", "data-f": "vaiNuts", onclick: vai({ k: "fixo", s: ".falta1", todos: true }) }, `${avisados.length} abaixo do recomendado`), bCiente(avisados.map(n => "nut " + n.col))) : null,
     el("div", { cls: "fim fimRes" }, el("button", { cls: "btn", type: "button", "data-f": "resumo", onclick: Resumo.tela }, "Resumo técnico para imprimir"), botaoComparar()), perguntaComparar()];
 }
 // Comparar dietas, com uma confirmação antes de abrir, para um clique errado não trocar a tela (Lucas, 29/12/2026).
@@ -440,7 +453,7 @@ function fontes(r, n, v, ref) {
   const l = r.todos.map(x => ({ x, teor: x.ms > 0 ? (+x.a[n.col] || 0) / x.ms : 0, parte: v ? r.parte(x, n.col) / v * 100 : 0 })).sort((a, b) => b.parte - a.parte), t = x => nf(x, casas(x)) + n.un;
   return el("div", { cls: "fonte" },
     l.map(({ x, teor, parte }) => el("div", { cls: "fo" }, el("span", {}, Manejo.nomeInteiro(x.item)), el("b", {}, teor > 0 ? t(teor) : "–"),
-      el("small", {}, teor > 0 ? `traz ${nf(parte)}% do total` : "sem valor no Banco: o teor real pode ser maior"),
+      el("small", {}, teor > 0 ? `traz ${nf(parte)}% do total` : temDado(x.a, n.col) ? "não tem este nutriente" : "sem valor no Banco: o teor real pode ser maior"),
       teor > 0 && ref > 0 ? el("small", { cls: teor >= ref ? "alto" : "baixo" }, teor >= ref ? "▲ acima do recomendado" : "▼ abaixo do recomendado") : null,
       teor > 0 && el("i", { "aria-hidden": "true" }, el("i", { style: `width:${Math.min(100, parte)}%` })))));
 }
