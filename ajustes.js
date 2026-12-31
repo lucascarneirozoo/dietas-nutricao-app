@@ -1,6 +1,6 @@
 "use strict";
 // Configurações do setor, em um lugar só: as pessoas e os perfis (acesso.js), a instituição (instituicao.js), os setores de entrega, as rações em uso (marcas.js), as presas e os pesos por unidade (medidas.js), os animais internados (internados.js), a cópia de segurança (copia.js) e o Banco de alimentos.
-// Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], busca: [pontos que buscam na cozinha, fora da lista do motorista], blocos: { bancada: [nomes, na ordem] }, geladeira: { bancada: [ids das dietas com caixa própria] }, data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
+// Os setores ficam em "Configuracoes.json", na pasta de dados: { versao: 1, setores: ["Safari"], busca: [pontos que buscam na cozinha, fora da lista do motorista], siglas: { ponto: a abreviatura dele nas etiquetas }, blocos: { bancada: [nomes, na ordem] }, geladeira: { bancada: [ids das dietas com caixa própria] }, data }. Sem o arquivo, valem os de PADRAO, sem nenhum bloco; ele é criado na primeira mudança.
 const Ajustes = (() => {
   const ARQUIVO = "Configuracoes.json", PADRAO_SETORES = ["Veterinária", "Extra aves", "Extra mamíferos", "Herpeto", "Safari", "Setor de aves", "Cozinha 23", "Alameda Lobos", "Chimpanzé", "Território 1", "Girafas", "Rinocerontes", "Colônia", "126", "Planície"];
   const ler = () => guarda.ler("config", {}), alfabeto = new Intl.Collator("pt", { numeric: true }), ordem = l => [...l].sort(alfabeto.compare);
@@ -9,6 +9,17 @@ const Ajustes = (() => {
   // O nome como está na lista, mesmo que venha com outra maiúscula ou acento. Vazio: não está na lista.
   const oficial = s => s ? setores().find(x => igual(x, s)) || "" : "";
   const vet = s => igual(s, "Veterinária");
+  // A abreviatura de cada ponto, que vai na etiqueta da vasilha (Lucas, 30/12/2026). Sai do nome (Cozinha 23: C23; Chimpanzé: CHI; Extra aves: EXAV) até alguém escrever outra em Configurações. Nunca há duas iguais.
+  const abrevia = s => { const w = limpa(s).split(/[^a-z0-9]+/).filter(x => x && !/^(d[aeo]s?|e)$/.test(x)).slice(0, 2), num = w.some(x => /^\d/.test(x)); return (w.length < 2 ? (w[0] || "").slice(0, 3) : w.map(x => /^\d/.test(x) ? x : x.slice(0, num ? 1 : 2)).join("")).toUpperCase().slice(0, 5); };
+  const asSiglas = leitura("config", {}, c => {
+    const l = ordem(c.setores || PADRAO_SETORES), m = new Map(), usadas = new Set(), poe = (s, x) => { m.set(limpa(s), x); usadas.add(x); };
+    for (const s in c.siglas || {}) if (l.some(x => igual(x, s)) && !usadas.has(c.siglas[s])) poe(s, c.siglas[s]);
+    l.forEach(s => { if (m.has(limpa(s))) return; const a = abrevia(s), junto = limpa(s).replace(/[^a-z0-9]/g, "").toUpperCase(); let x = [a, junto.slice(0, 4), junto.slice(0, 5)].find(y => y && !usadas.has(y)); for (let n = 2; !x; n++) if (!usadas.has(a.slice(0, 3) + n)) x = a.slice(0, 3) + n; poe(s, x); });
+    return m;
+  });
+  const sigla = s => s?.trim() ? asSiglas().get(limpa(s.trim())) || abrevia(s) : "";
+  // As da lista l, para guardar: assim um ponto novo nunca muda a abreviatura de outro, que já está impressa.
+  const siglas = (l = setores()) => Object.fromEntries(l.filter(s => asSiglas().has(limpa(s))).map(s => [s, sigla(s)]));
   // Os blocos de preparo de uma bancada, na ordem em que são feitos. O último, Rações, existe sempre e não fica na lista.
   const blocos = b => ler().blocos?.[b] || [];
   // O que vai na ficha da dieta que está no bloco n da bancada b.
@@ -24,18 +35,19 @@ const Ajustes = (() => {
 
   /* ---------- pasta de dados ---------- */
   const valida = l => Array.isArray(l) && l.length > 0 && l.every(x => typeof x === "string" && x.trim());
-  const conteudo = () => JSON.stringify({ versao: 1, setores: setores(), busca: ler().busca, blocos: ler().blocos, geladeira: ler().geladeira, data: ler().data }, null, 1);
+  const conteudo = () => JSON.stringify({ versao: 1, setores: setores(), busca: ler().busca, siglas: ler().siglas, blocos: ler().blocos, geladeira: ler().geladeira, data: ler().data }, null, 1);
   // Vale a lista alterada por último.
   function junta(la, tag) {
     if (!valida(la?.setores)) throw new Error("formato");
     const b = la.blocos; if (b != null && (typeof b !== "object" || Array.isArray(b) || !Object.values(b).every(l => Array.isArray(l) && l.every(x => typeof x === "string" && x.trim())))) throw new Error("formato");
     if (la.geladeira != null && !(typeof la.geladeira === "object" && Object.values(la.geladeira).every(l => Array.isArray(l) && l.every(x => typeof x === "string")))) throw new Error("formato");
     if (la.busca != null && !(Array.isArray(la.busca) && la.busca.every(x => typeof x === "string"))) throw new Error("formato");
-    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.exige("config", { ...c, tag }); else guarda.exige("config", { setores: la.setores, busca: la.busca || undefined, blocos: b || undefined, geladeira: la.geladeira, data: la.data, tag });
+    if (la.siglas != null && !(typeof la.siglas === "object" && !Array.isArray(la.siglas) && Object.values(la.siglas).every(x => typeof x === "string" && x.trim()))) throw new Error("formato");
+    const c = ler(); if (c.pend && (c.data || "") > (la.data || "")) guarda.exige("config", { ...c, tag }); else guarda.exige("config", { setores: la.setores, busca: la.busca || undefined, siglas: la.siglas || undefined, blocos: b || undefined, geladeira: la.geladeira, data: la.data, tag });
     pedeDesenho();
   }
   function enviado(texto, tag) { guarda.exige("config", { ...ler(), tag, pend: conteudo() !== texto }); }
-  const grava = (l, b) => gravaTudo({ setores: ordem(l), ...(b && { busca: b }) });
+  const grava = (l, b, sg) => gravaTudo({ setores: ordem(l), siglas: { ...siglas(l), ...sg }, ...(b && { busca: b }) });
   const busca = () => ler().busca || Entregas.PADRAO_BUSCA.filter(oficial);
   function gravaTudo(o) {
     if (!guarda.por("config", { ...ler(), ...o, data: new Date().toISOString(), pend: true })) { toast("Não consegui guardar neste navegador."); return false; }
@@ -132,11 +144,13 @@ const Ajustes = (() => {
     const diz = t => aviso.replaceChildren(t), vale = (v, menos) => !v ? "Escreva o nome do ponto de distribuição." : l.some(x => x !== menos && igual(x, v)) ? `${v} já está na lista.` : "";
     const desfaz = (t, l0) => [t + " ", el("button", { cls: "lnk", onclick: () => { if (grava(l0)) telaSetores(); } }, "Desfazer")];
     const acrescenta = e => { e.preventDefault(); const v = nome(novoIn.value), p = vale(v); if (p) return diz(p); if (grava([...l, v])) telaSetores(desfaz(`${v}: na lista.`, l)); };
-    function renomeia(s, v) {
-      v = nome(v); if (v === s) { mudando = null; return telaSetores(); }
-      const p = vale(v, s); if (p) return diz(p);
+    // sg: a abreviatura. Vazia, volta a sair do nome.
+    function renomeia(s, v, sg) {
+      v = nome(v); sg = sg.trim().toUpperCase().replace(/\s+/g, "") || abrevia(v); if (v === s && sg === sigla(s)) { mudando = null; return telaSetores(); }
+      const outro = l.find(x => x !== s && sigla(x) === sg), p = vale(v, s) || (outro ? `${sg} já é a abreviatura de ${outro}.` : ""); if (p) return diz(p);
+      if (v === s) { mudando = null; if (grava(l, null, { [s]: sg })) telaSetores(`${s}: ${sg} nas próximas etiquetas. Imprima a legenda de novo.`); return; }
       const n = trocaEmTodas(x => igual(x, s) ? v : x); if (n < 0) return diz("Não consegui salvar neste navegador. Nada mudou.");
-      mudando = null; if (grava(l.map(x => x === s ? v : x), busca().map(x => igual(x, s) ? v : x))) telaSetores(`${s} agora é ${v}${n ? `, também em ${nDietas(n)}` : ""}.`);
+      mudando = null; if (grava(l.map(x => x === s ? v : x), busca().map(x => igual(x, s) ? v : x), { [v]: sg })) telaSetores(`${s} agora é ${v}${n ? `, também em ${nDietas(n)}` : ""}.`);
     }
     function tira(s, n, lin) {
       const vai = () => { if (grava(l.filter(x => x !== s))) telaSetores(desfaz(`${s}: fora da lista.`, l)); }; if (!n) return vai();
@@ -145,15 +159,15 @@ const Ajustes = (() => {
     function linha(s) {
       const n = conta(s);
       if (mudando === s) {
-        const i = el("input", { cls: "sel", "aria-label": "Novo nome de " + s, value: s, autocomplete: "off", maxlength: 40 }); setTimeout(() => i.select(), 0);
-        return el("form", { cls: "marca setor", onsubmit: e => { e.preventDefault(); renomeia(s, i.value); } }, i, el("button", { cls: "btn pri" }, "Salvar"), el("button", { cls: "btn", type: "button", onclick: () => { mudando = null; telaSetores(); } }, "Cancelar"));
+        const i = el("input", { cls: "sel", "aria-label": "Novo nome de " + s, value: s, autocomplete: "off", maxlength: 40 }), g = el("input", { cls: "sel sgl", "aria-label": "Abreviatura na etiqueta", title: "Abreviatura na etiqueta, até 5 letras", value: sigla(s), autocomplete: "off", maxlength: 5 }); setTimeout(() => i.select(), 0);
+        return el("form", { cls: "marca setor", onsubmit: e => { e.preventDefault(); renomeia(s, i.value, g.value); } }, g, i, el("button", { cls: "btn pri" }, "Salvar"), el("button", { cls: "btn", type: "button", onclick: () => { mudando = null; telaSetores(); } }, "Cancelar"));
       }
-      const lin = el("div", { cls: "marca setor" }, el("div", {}, el("b", {}, s), el("small", {}, n ? nDietas(n) + " em uso" : "Nenhuma dieta")),
-        el("label", { cls: "chk busca" }, el("input", { type: "checkbox", checked: Entregas.buscam(s, busca()), "aria-label": s + ": busca na cozinha", onchange: e => { const v = e.target.checked, b = busca().filter(x => !igual(x, s)); if (gravaTudo({ busca: v ? [...b, s] : b })) telaSetores(v ? `${s}: busca na cozinha. Não aparece para o motorista.` : `${s}: o motorista entrega.`); } }), "Busca na cozinha"), el("button", { cls: "btn uso1", "aria-label": "Mudar o nome de " + s, onclick: () => { mudando = s; telaSetores(); } }, "Mudar o nome"), l.length > 1 && el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + s, onclick: () => tira(s, n, lin) }, "✕"));
+      const lin = el("div", { cls: "marca setor" }, el("span", { cls: "sigla" }, sigla(s)), el("div", {}, el("b", {}, s), el("small", {}, n ? nDietas(n) + " em uso" : "Nenhuma dieta")),
+        el("label", { cls: "chk busca" }, el("input", { type: "checkbox", checked: Entregas.buscam(s, busca()), "aria-label": s + ": busca na cozinha", onchange: e => { const v = e.target.checked, b = busca().filter(x => !igual(x, s)); if (gravaTudo({ busca: v ? [...b, s] : b })) telaSetores(v ? `${s}: busca na cozinha. Não aparece para o motorista.` : `${s}: o motorista entrega.`); } }), "Busca na cozinha"), el("button", { cls: "btn uso1", "aria-label": "Mudar o nome ou a abreviatura de " + s, onclick: () => { mudando = s; telaSetores(); } }, "Mudar"), l.length > 1 && el("button", { cls: "x", title: "Tirar da lista", "aria-label": "Tirar " + s, onclick: () => tira(s, n, lin) }, "✕"));
       return lin;
     }
     const fora = emUso.filter(Recintos.foraDaLista).length;
-    janela("Pontos de distribuição", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes. O ponto que busca na cozinha fica fora da lista do motorista."), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com ponto de distribuição fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
+    janela("Pontos de distribuição", null, corpo(el("p", { cls: "muted" }, "É onde a cozinha deixa a dieta para os tratadores. Nas dietas, só dá para escolher um destes. O ponto que busca na cozinha fica fora da lista do motorista. A abreviatura é a que sai na etiqueta."), el("p", {}, el("button", { cls: "btn", "data-f": "legenda", onclick: () => Etiquetas.legenda() }, "Imprimir a legenda")), fora ? el("div", { cls: "aviso" }, `${nDietas(fora)} com ponto de distribuição fora desta lista. `, el("button", { onclick: () => { naLista.filtro = "setor"; naLista.altura = 0; verLista(); } }, "Ver quais")) : null, aviso,
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha)));
   }
   const resumoBlocos = () => { const n = BANCADAS.reduce((s, b) => s + blocos(b).length, 0); return n ? n === 1 ? " (1 bloco)" : ` (${n} blocos)` : ""; };
@@ -197,5 +211,5 @@ const Ajustes = (() => {
       el("form", { cls: "marca setor", onsubmit: acrescenta }, novoIn, el("button", { cls: "btn pri" }, "Acrescentar")), l.map(linha), l.length ? [el("label", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, "Legumes na geladeira"), el("small", {}, "Picados no fim do dia e porcionados só no dia")), el("input", { type: "checkbox", style: "width:24px;height:24px;accent-color:var(--verde)", checked: geladeira(b), onchange: e => telaBlocos(gravaGeladeira(b, e.target.checked ? [] : null) ? `Legumes na geladeira: ${e.target.checked ? "ligado" : "desligado"} em ${b}.` : erro) })), geladeira(b) ? asCaixas() : null,
         el("div", { cls: "marca setor bloco" }, el("div", {}, el("b", {}, Blocos.RACOES), el("small", {}, "Sempre o último. Reúne as rações da bancada" + (dele(Blocos.RACOES).length ? ` e ${nDietas(dele(Blocos.RACOES).length)} que só ${dele(Blocos.RACOES).length > 1 ? "têm" : "tem"} ração` : ""))))] : null));
   }
-  return { ARQUIVO, busca, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, grupo, arquivos, pessoas, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, busca, sigla, siglas, blocos, naFicha, comCaixa, geladeira, gravaGeladeira, gravaBlocos, setores, oficial, vet, trocaSetor, trocaEmTodas, tela, grupo, arquivos, pessoas, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

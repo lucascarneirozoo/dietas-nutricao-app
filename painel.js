@@ -343,7 +343,7 @@ const Painel = (() => {
     return [semana(), el("div", { cls: "pAcao" }, el("p", { cls: "muted" }, "Manhã e tarde pela hora de preparo. Toque no ponto de distribuição para ver o que vai."), el("button", { cls: "btn", onclick: () => Ficha.imprime([folhaEntregas(l)]) }, "Imprimir")),
       hj && total ? el("p", { cls: "pConf", role: "status" }, el("b", {}, fez < total ? `Hoje: ${fez} de ${total} entregues` : "Hoje: tudo entregue"), " Marcado pelo motorista, no Preparo. ", Entregas.recado()) : null,
       pts.map(p => { const ab = aberto === p.s, n = feitas(p), ok = hj && !p.busca && n === p.cs.length;
-        return el("div", { cls: "pSet" + (ok ? " ok" : "") }, el("div", { cls: "pLin" }, el("button", { cls: "pNome", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : p.s; tela(); } }, el("b", {}, p.s), el("small", {}, p.partes.map(t => t.n ? `${t.t}: ${t.n}` : "Volumosos, rações e frutas").join(" · "))),
+        return el("div", { cls: "pSet" + (ok ? " ok" : "") }, el("div", { cls: "pLin" }, el("button", { cls: "pNome", "aria-expanded": String(ab), onclick: () => { aberto = ab ? null : p.s; tela(); } }, el("b", {}, Ajustes.sigla(p.s) ? el("span", { cls: "sigla" }, Ajustes.sigla(p.s)) : null, p.s), el("small", {}, p.partes.map(t => t.n ? `${t.t}: ${t.n}` : "Volumosos, rações e frutas").join(" · "))),
           el("span", {}, p.n ? vas(p.n) : ""), p.busca ? el("small", { cls: "muted" }, "Busca na cozinha") : !hj ? null : ok ? el("b", { cls: "pOk" }, "✓ Entregue") : el("b", {}, `${n} de ${p.cs.length}`)),
           ab && hj && !p.busca && !ok ? el("p", { cls: "pTudo" }, el("button", { cls: "btn", onclick: () => marca(p.cs.filter(c => !sim[c]), true) }, n ? "Marcar o que falta" : "Marcar tudo como entregue")) : null,
           ab ? p.partes.map(t => [el("h4", {}, t.n ? `${t.t}: ${vas(t.n)}` : t.t), t.l.map(i => linha(i, p))]) : null); })];
@@ -368,7 +368,7 @@ const Painel = (() => {
   let levou = null;
   function levar() {
     if (!DB) return null; const k = JSON.stringify([iso(new Date()), salvas().map(d => [d.id, d.data, d.od?.tag, d.fora]), ...["painelPasta", "config", "medidas", "marcas", "internados"].map(x => guarda.ler(x, 0))]);
-    if (levou?.k !== k) levou = { k, x: { busca: Ajustes.busca(), ...levarDias(reune().trat) } }; return levou.x;
+    if (levou?.k !== k) levou = { k, x: { busca: Ajustes.busca(), siglas: Ajustes.siglas(), ...levarDias(reune().trat) } }; return levou.x;
   }
   const naTela = () => $("#dlg").open && $("#dlg .pCorpo") && aba === "entregas";
   setInterval(() => { if (naTela() && document.visibilityState === "visible") Nuvem.entregas(); }, 3e5);

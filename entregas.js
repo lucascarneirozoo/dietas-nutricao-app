@@ -1,7 +1,7 @@
 "use strict";
 // A conferência da entrega: o motorista marca, no Preparo, o que deixou em cada ponto de distribuição, e o Painel mostra a hora e o que falta. Usado pelas duas páginas.
 // O que há para entregar em um dia: as dietas, uma por ponto e turno, e o total do dia do que o motorista leva sem passar pela cozinha (volumosos, ração e frutas "Direto pelo tratador").
-// Na pasta das dietas, que a conta do tablet só lê, "Levar.json": { versao: 1, busca: [pontos que buscam na cozinha], dias: { "2026-12-29": [{ s: ponto, l: [{ n: item, q: quanto }] }] }, pasta: { drive, id, url } }. Quem escreve é a formulação, no computador (nuvem.js), com as contas do Painel.
+// Na pasta das dietas, que a conta do tablet só lê, "Levar.json": { versao: 1, busca: [pontos que buscam na cozinha], siglas: { ponto: abreviatura na etiqueta }, dias: { "2026-12-29": [{ s: ponto, l: [{ n: item, q: quanto }] }] }, pasta: { drive, id, url } }. Quem escreve é a formulação, no computador (nuvem.js), com as contas do Painel.
 // Na pasta "Entregas", onde essa conta grava, um arquivo por dia e por aparelho, dentro da pasta do mês: "2026-12/2026-12-29 ab12cd.json", com { versao: 1, dia, m: { chave: { h: "09:40", t: quando, nao: 1 se foi desmarcada, p: 1 se veio do Painel } } }.
 // Cada aparelho só escreve o seu arquivo, então um não apaga a marca do outro. De cada entrega vale a marca mais nova.
 // No aparelho, em "entregas": { ap: o nome deste aparelho, meus: { dia: { m, pend: [chaves por enviar] } }, la: { dia, arqs: { id: { tag, m } } } }; em "levar", o arquivo da pasta e a sua versão.
@@ -15,6 +15,7 @@ const Entregas = (() => {
 
   /* ---------- a lista do motorista ---------- */
   const levar = () => guarda.ler("levar", null)?.x || null, busca = () => levar()?.busca || PADRAO_BUSCA, buscam = (s, l = busca()) => l.some(x => limpa(x) === limpa(s));
+  const sigla = s => Object.entries(levar()?.siglas || {}).find(([x]) => limpa(x) === limpa(s))?.[1] || ""; // sem a lista ainda, nada
   // fichas: as dietas na bancada; dia: "2026-12-29"; d: o dia da semana. Devolve [{ t: turno, pontos: [{ s, l: [{ chave, nome, onde }] }] }], sem as partes vazias.
   function lista(fichas, dia, d) {
     const t = TURNOS.map(() => new Map()), poe = (k, s, x) => { s ||= SEM; if (buscam(s)) return; const c = limpa(s); if (!t[k].has(c)) t[k].set(c, { s, l: [] }); t[k].get(c).l.push(x); };
@@ -61,5 +62,5 @@ const Entregas = (() => {
     if (!navigator.onLine) return "Sem internet: " + q;
     return falha === "acesso" ? `As marcas estão só neste aparelho: a conta não consegue gravar na pasta ${PASTA}. Avise o responsável pelas dietas` : falha ? "Não consegui enviar: " + q : "";
   }
-  return { PASTA, ARQ_LEVAR, SEM, LEVAR, TURNOS, PADRAO_BUSCA, iso, hoje, turno, chave, busca, buscam, lista, todas, temLevar, marca, marcas, faltam, porEnviar, enviado, meu, conhecidos, vale, recebe, recebeLevar, tagLevar: () => guarda.ler("levar", null)?.tag, pasta: () => levar()?.pasta || null, situa, recado, liga(o) { avisa = o.avisa; pede = o.pede; } };
+  return { PASTA, ARQ_LEVAR, SEM, LEVAR, TURNOS, PADRAO_BUSCA, iso, hoje, turno, chave, busca, buscam, sigla, lista, todas, temLevar, marca, marcas, faltam, porEnviar, enviado, meu, conhecidos, vale, recebe, recebeLevar, tagLevar: () => guarda.ler("levar", null)?.tag, pasta: () => levar()?.pasta || null, situa, recado, liga(o) { avisa = o.avisa; pede = o.pede; } };
 })();
