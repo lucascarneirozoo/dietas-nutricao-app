@@ -234,11 +234,22 @@ const Nuvem = (() => {
   /* ---------- saídas do Estoque (saidas.js) ---------- */
   // Só leitura. Devolve os textos dos .csv que podem ter saídas do mês e, se pedida, a planilha do Estoque. O que já foi baixado e não mudou não é baixado de novo.
   const baixados = new Map();
+  // Quem não é dono abre a pasta direto pelo número dela, que vale para toda conta com permissão, mesmo que o link de compartilhamento mude. É assim que o app do Estoque grava. O link fica para quem ainda não aceitou o convite.
+  // Se a conta só vê "Lancamentos app", o relatório sai sem a planilha, e a tela avisa quando ela faz falta.
+  const DONO = "/drives/BA31E598BB7F2C19/items/BA31E598BB7F2C19!s", ESTOQUE = DONO + "4f89a8a61f5544868d935314804a7948", LANCAMENTOS = DONO + "105148be07c743aeb41a4a731ac03af6";
+  async function pastaEstoque(tok) {
+    let erro; const lanc = l => l.find(i => i.folder && i.name === "Lancamentos app");
+    for (const abre of [() => graph(tok, `/me/drive/root:/${cam(PASTA_ESTOQUE)}`), () => graph(tok, ESTOQUE), () => porLink(tok, LINK_ESTOQUE)]) {
+      try { const p = await abre(), drive = p.parentReference.driveId, dentro = await filhos(tok, drive, p.id), sub = lanc(dentro); if (sub) return { drive, dentro, sub }; }
+      catch (e) { if (!SEM_PASTA.includes(e.status)) throw e; erro = e; }
+    }
+    try { const sub = await graph(tok, LANCAMENTOS); return { drive: sub.parentReference.driveId, dentro: [], sub }; }
+    catch (e) { if (!SEM_PASTA.includes(e.status)) throw e; throw erro || e; }
+  }
   async function saidas(mes, comPlanilha) {
     if (!conta) throw Object.assign(new Error("sem conta"), { semConta: true });
     let tok; try { tok = await token(); } catch (e) { throw navigator.onLine ? Object.assign(e, { semConta: true }) : e; }
-    let p; try { p = await graph(tok, `/me/drive/root:/${cam(PASTA_ESTOQUE)}`); } catch (e) { if (!SEM_PASTA.includes(e.status)) throw e; p = await porLink(tok, LINK_ESTOQUE); }
-    const drive = p.parentReference.driveId, dentro = await filhos(tok, drive, p.id), sub = dentro.find(i => i.folder && i.name === "Lancamentos app"); if (!sub) throw Object.assign(new Error("sem a pasta Lancamentos app"), { status: 404 });
+    const { drive, dentro, sub } = await pastaEstoque(tok);
     // Pega o arquivo pelo mês em que foi lançado (AB12_2026-12.csv ou AB12_20261230-101441.csv). Uma saída pode ser lançada alguns dias antes: vale também o mês anterior.
     const [a, m] = mes.split("-"), antes = m === "01" ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`, serve = i => { const k = /_(\d{4})-?(\d\d)/.exec(i.name); return i.file && /\.csv$/i.test(i.name) && !i.name.startsWith("000_") && (!k || `${k[1]}-${k[2]}` >= antes); };
     const pega = async (i, le) => { const g = baixados.get(i.id); if (g?.tag === i.cTag) return g.x; const x = await le(await baixa(tok, drive, i)); baixados.set(i.id, { tag: i.cTag, x }); return x; };
