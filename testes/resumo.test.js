@@ -43,3 +43,12 @@ test("folha: faixa do alto, unidades, cinza e responsável no fim", async t => {
   assert.equal(x.cab[0], "Nutriente"); assert.deepEqual(x.ferro, ["Ferro (mg/kg)", "1,82", "rtP pouco"]); assert.equal(x.zinco, "rtP baixo"); assert.ok(x.b5);
   assert.equal(x.fim, "Responsável: Ana Exemplo"); assert.match(x.rod, /Em cinza: .*menos de 75%/); assert.match(x.tudo, /Emitido em/); assert.doesNotMatch(x.tudo, /Liberada em|Elaborada em|Ponto de distribuição|NaN|undefined/);
 });
+
+test("zero do Banco: sem dado, menos os óbvios, os do cadastro e o 0,00001", async t => {
+  const p = await abre(t), v = await p.evaluate(() => { const x = (g, c, v = 0, m = {}) => temDado({ Alimento: "Exemplo", "Grupo alimentar": g, [c]: v, ...m }, c), nome = n => ({ Alimento: n }); return {
+    sim: [x("Carnes", "FB (%MN)"), x("Pescado", "FDN (%MN)"), x("Derivados OA", "FB (%MN)"), x("Frutas", "Vitamina B12 (Cobalamina) (mg/kg)"), x("Verduras", "Taurina (%MN)"), x("Gorduras", "PB (%MN)", 0, nome("Óleo de milho")), x("Ração", "Taurina (%MN)", 0, { novo: "n1" }), x("Carnes", "Taurina (%MN)", .00001), x("Ração", "Fe (mg/kg)", 5)],
+    nao: [x("Carnes", "Taurina (%MN)"), x("Presa", "FB (%MN)"), x("Pescado", "FB (%MN)", 0, nome("Camarão")), x("Frutas", "FB (%MN)"), x("Ração", "Taurina (%MN)"), x("Gorduras", "PB (%MN)", 0, nome("Manteiga")), x("Carnes", "Fe (mg/kg)"), x("Carnes", "FB (%MN)", null), x("Ração", "Taurina (%MN)", null, { novo: "n1" })] }; });
+  assert.ok(v.sim.every(x => x), JSON.stringify(v.sim)); assert.ok(v.nao.every(x => !x), JSON.stringify(v.nao));
+  // Na dieta: com a fruta em zero de ferro, a dieta inteira fica sem dado de ferro.
+  assert.equal(await p.evaluate(() => { ALIM["Fruta exemplo"]["Fe (mg/kg)"] = 0; return Resumo.dados(Real.de(calcula()).real, "Fe (mg/kg)"); }), 0);
+});

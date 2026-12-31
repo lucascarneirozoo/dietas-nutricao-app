@@ -5,10 +5,10 @@
 const Resumo = (() => {
   const GRUPOS = ["Básicos", "Minerais", "Vitaminas", "Aminoácidos", "Gorduras", "Fibras e açúcares"];
   const n1 = v => nf(v, 1), pct = v => nf(v, casas(v)) + "%", gramas = v => nf(v, v < 10 ? 1 : 0);
-  // Quanto da dieta, em matéria seca, tem este nutriente informado no Banco. Na relação, vale o menor dos dois.
+  // Quanto da dieta, em matéria seca, tem este nutriente informado no Banco. Na relação, vale o menor dos dois. O zero do Banco só conta quando é verdadeiro (temDado, app.js).
   function dados(real, col) {
     if (col === "Relação Ca/P") return Math.min(dados(real, "Ca (%MN)"), dados(real, "P (%MN)")); if (col === "EM/PB") return dados(real, "PB (%MN)");
-    return real.ms ? real.todos.reduce((s, x) => s + (typeof x.a[col] === "number" ? x.msG : 0), 0) / real.ms * 100 : 0;
+    return real.ms ? real.todos.reduce((s, x) => s + (temDado(x.a, col) ? x.msG : 0), 0) / real.ms * 100 : 0;
   }
   const tab = (cls, cab, linhas) => el("table", { cls }, el("thead", {}, el("tr", {}, cab.map(t => el("th", {}, t)))), el("tbody", {}, linhas));
   const td = (...f) => el("td", {}, ...f), dado = (r, v) => v ? el("div", {}, el("small", {}, r), el("b", {}, v)) : null;

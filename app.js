@@ -354,6 +354,16 @@ function linhaCat(c, r, calado, sol) {
 
 // Vale o que é pesado de verdade, também com o arredondamento de cada recinto (Real).
 const estaBaixo = (r, n) => refNut(n) > 0 && Real.de(r).real.nutriente(n.col) < refNut(n) * .995;
+// O zero do Banco quase sempre é falta de análise, e por isso conta como sem dado (Lucas, 30/12/2026). Estes são os zeros verdadeiros, só os óbvios: na dúvida, fica como sem dado.
+// Zero verdadeiro fora da lista: escrever 0,00001 no Banco. No alimento cadastrado no app (novo), o que não foi preenchido fica vazio, e o 0 digitado vale. As contas não mudam: vazio e zero somam zero.
+const FIBRAS = "FB|Fibra Diet|Celulose|Hemicelulose|Lignina|FDN|FDA", ZEROS = [
+  { grupos: ["Carnes", "Pescado"], cols: `${FIBRAS}|Amido|Lactose`, menos: /camar[ãa]o|caranguejo|siri/i }, // a casca do camarão e do caranguejo tem quitina, que a análise mede como fibra
+  { grupos: ["Derivados OA"], cols: `${FIBRAS}|Amido` }, // ovos, leite e derivados
+  { grupos: ["Frutas", "Legumes", "Verduras", "Volumosos", "Cereais", "Sementes"], cols: "Vitamina B12|Taurina|Lactose", menos: /matinais|silagem/i },
+  { grupos: ["Gorduras"], cols: `PB|${FIBRAS}|Amido|Lactose`, so: /^([óo]leo|azeite|banha)/i }
+].map(z => ({ ...z, cols: new RegExp(`^(${z.cols})`) }));
+const zeroCerto = (a, col) => ZEROS.some(z => z.grupos.includes(a["Grupo alimentar"]) && z.cols.test(col) && !z.menos?.test(a.Alimento) && (!z.so || z.so.test(a.Alimento)));
+const temDado = (a, col) => typeof a[col] === "number" && (a[col] !== 0 || !!a.novo || zeroCerto(a, col));
 // Abaixo do recomendado, mas com menos de 75% da matéria seca da dieta com o valor no Banco: aparece em cinza, e não em vermelho (Lucas, 30/12/2026).
 // Muda só a cor: o nutriente continua contando como abaixo nos avisos e no solver, que usam estaBaixo.
 const POUCO = 75, dadosDe = (r, n) => Math.round(Resumo.dados(Real.de(r).real, n.col)), poucoDado = (r, n) => estaBaixo(r, n) && dadosDe(r, n) < POUCO;
@@ -443,7 +453,7 @@ function fontes(r, n, v, ref) {
   const l = r.todos.map(x => ({ x, teor: x.ms > 0 ? (+x.a[n.col] || 0) / x.ms : 0, parte: v ? r.parte(x, n.col) / v * 100 : 0 })).sort((a, b) => b.parte - a.parte), t = x => nf(x, casas(x)) + n.un;
   return el("div", { cls: "fonte" },
     l.map(({ x, teor, parte }) => el("div", { cls: "fo" }, el("span", {}, Manejo.nomeInteiro(x.item)), el("b", {}, teor > 0 ? t(teor) : "–"),
-      el("small", {}, teor > 0 ? `traz ${nf(parte)}% do total` : "sem valor no Banco: o teor real pode ser maior"),
+      el("small", {}, teor > 0 ? `traz ${nf(parte)}% do total` : temDado(x.a, n.col) ? "não tem este nutriente" : "sem valor no Banco: o teor real pode ser maior"),
       teor > 0 && ref > 0 ? el("small", { cls: teor >= ref ? "alto" : "baixo" }, teor >= ref ? "▲ acima do recomendado" : "▼ abaixo do recomendado") : null,
       teor > 0 && el("i", { "aria-hidden": "true" }, el("i", { style: `width:${Math.min(100, parte)}%` })))));
 }
