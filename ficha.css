@@ -38,14 +38,13 @@
 #papel{display:none}
 @page{size:A4 landscape;margin:8mm}
 @media print{html,body{background:#fff!important}body>*:not(#papel){display:none!important}body>#papel{display:block!important}.folha{break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}.folha:last-child{break-after:auto}}
-/* A abreviatura do ponto de distribuição: na etiqueta e na legenda (papel) e ao lado do nome do ponto (telas) */
-.pt,.sigla{display:inline-block;font-style:normal;font-weight:800;white-space:nowrap;text-align:center;background:#000;color:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}.pt{padding:.25mm 1mm;border-radius:.6mm;letter-spacing:.02em}.sigla{background:#30582F;border-radius:5px;padding:1px 7px;margin-right:8px;font-size:15px;min-width:52px}
+/* O ponto de distribuição no alto da etiqueta, e a etiqueta de título de cada bloco */
+.pt{display:inline-block;font-style:normal;font-weight:800;font-size:1.08em;line-height:1.1;padding:.2mm 1mm;border-radius:.6mm;background:#000;color:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .etqV.tit>div{border:.5mm solid #000;border-radius:1mm;padding:0 1.2mm;text-align:center}
-.legP .lados{display:grid;grid-template-columns:1fr 1fr;gap:0 10mm;margin-top:4mm}.legP td{height:var(--h);border-bottom:.5pt solid #A9B08A}.folha.legP td{text-align:left}.legP td:first-child{width:36mm}.legP .pt{font-size:22pt;line-height:1.1;min-width:31mm;padding:1mm 1.5mm}.legP td b{font-size:19pt;line-height:1.05}.legP td small{display:block;font-size:10pt;color:#444}
 /* Etiquetas das vasilhas (etiquetas.js), em folha A4 em pé, sem margem: cada uma tem o seu lugar em mm */
 .etqF{position:relative;width:210mm;height:296.5mm;overflow:hidden;background:#fff;color:#000;break-after:page;font:9.2pt/1.08 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.etqF:last-child{break-after:auto}.etqF *{box-sizing:border-box}
 .etqV{position:absolute;padding:.9mm 1.6mm}.etqV>div{height:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.2mm;font-size:calc(1em*var(--z,1))}.etqV>div>*{flex:none;overflow-wrap:break-word}.etqV>div>b{font-size:1.24em;line-height:1;letter-spacing:-.01em}.etqV strong,.etqV .dt b{font-weight:700}
-.etqV .pe{display:flex;justify-content:space-between;align-items:flex-end;gap:1mm}.etqV .pe>div{flex:none;display:flex;flex-direction:column;gap:.2mm;white-space:nowrap}.etqV .pe img{flex:0 1 3.4em;min-width:0;width:3.4em;height:2.05em;object-fit:contain;object-position:right bottom}
+.etqV .pe{font-size:.88em;display:flex;justify-content:space-between;align-items:baseline;gap:1mm;white-space:nowrap}.etqV .dt{font-size:.82em}
 .tst{border:.3mm solid #000}.tst>div{align-items:center}
 /* Aviso de versão nova. Com uma ficha aberta ele não cobre a tela: fica só um ponto no Menu, e o botão dentro dele. */
 .versao{position:fixed;right:16px;bottom:16px;z-index:15;display:flex;align-items:center;gap:12px;background:#fff;color:#1E2A1D;border:2px solid #767E45;border-radius:12px;padding:6px 6px 6px 14px;font-size:16px;font-weight:600;box-shadow:0 3px 12px rgba(30,42,29,.25)}.versao button{min-height:44px;border:0;border-radius:9px;padding:0 16px;background:#30582F;color:#fff;font-weight:700}

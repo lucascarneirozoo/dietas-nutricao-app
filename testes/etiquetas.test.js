@@ -1,5 +1,5 @@
 "use strict";
-// As etiquetas das vasilhas: a ordem é a da pasta de fichas, com um título por bloco, e a abreviatura do ponto de distribuição nunca se repete. Só dados inventados.
+// As etiquetas das vasilhas: a ordem é a da pasta de fichas, com um título por bloco. Só dados inventados.
 const { test } = require("node:test"), assert = require("node:assert/strict"), monta = require("./pasta-falsa.js");
 const TODOS = [0, 1, 2, 3, 4, 5, 6], item = (nome, ant) => ({ nome, a: 100, g: 100, s: 1, dias: TODOS, un: 0, forma: "", ...(ant && { ant: 1 }) });
 const ref = (n, prep, itens) => ({ nome: n + "ª refeição", prep, vasilhas: 1, itens }), ficha = x => ({ v: 1, comum: "", bancada: "Primatas", animais: 1, recinto: "1", setor: "Norte", obs: "", secos: { "Ração": 1 }, liberada: "2026-01-01T00:00:00Z", refeicoes: [ref(1, "07:00", [item("Ração", true)]), ref(2, "10:30", [item("Banana")]), ref(3, "14:00", [item("Uva")])], ...x });
@@ -20,14 +20,8 @@ test("sem blocos na bancada não há títulos", async t => {
   assert.equal(await p.evaluate(f => Etiquetas.comTitulos(Etiquetas.doDia([f], 3, [f])).filter(e => e.titulo).length, f), 0);
 });
 
-test("abreviaturas: saem do nome, sem repetir, e um ponto novo não muda as que já existem", async t => {
-  const { p } = await abre(t);
-  const de = l => p.evaluate(l => { guarda.por("config", { setores: l }); return Ajustes.siglas(); }, l);
-  assert.deepEqual(await de(["Cozinha 23", "126", "Extra aves", "Setor de aves", "Colônia", "Colina"]), { "126": "126", "Colina": "COL", "Colônia": "COLO", "Cozinha 23": "C23", "Extra aves": "EXAV", "Setor de aves": "SEAV" });
-  await p.evaluate(() => { guarda.por("config", { setores: ["Colônia"] }); Ajustes.tela(); }); await p.getByText("Pontos de distribuição e blocos").click();
-  await p.getByLabel("Nome do novo ponto de distribuição").fill("Colina"); await p.getByRole("button", { name: "Acrescentar" }).click();
-  assert.deepEqual(await p.evaluate(() => Ajustes.siglas()), { "Colina": "COLI", "Colônia": "COL" });
-  const muda = async v => { await p.getByLabel("Mudar o nome ou a abreviatura de Colina").click(); await p.getByLabel("Abreviatura na etiqueta").fill(v); await p.getByRole("button", { name: "Salvar" }).click(); };
-  await muda("col"); assert.match(await p.locator("#dlg .recado").innerText(), /COL já é a abreviatura de Colônia/); await p.getByRole("button", { name: "Cancelar" }).click();
-  await muda("lin"); assert.equal(await p.evaluate(() => Ajustes.sigla("Colina")), "LIN"); assert.equal(await p.evaluate(() => JSON.parse(Ajustes.conteudo()).siglas.Colina), "LIN");
+test("a etiqueta leva o nome inteiro do ponto de distribuição, sem a logo", async t => {
+  const { p } = await abre(t), f = ficha({ id: "a", nome: "Alfa", setor: "Extra mamíferos" });
+  const r = await p.evaluate(async f => { window.print = () => {}; const l = [f]; Etiquetas.liga({ fichas: () => l, bancadas: () => ["Primatas"], situacao: () => "", atualiza() {} }); Etiquetas.abre(); document.querySelector("[data-f=etqVai]").click(); const e = document.querySelector("#papel .etqV:not(.tit)"); return [e.querySelector(".pt").textContent, !!e.querySelector("img"), e.querySelector(".dt").textContent]; }, f);
+  assert.equal(r[0], "Extra mamíferos"); assert.equal(r[1], false); assert.match(r[2], /^Prep\. \d\d\/\d\d$/);
 });
