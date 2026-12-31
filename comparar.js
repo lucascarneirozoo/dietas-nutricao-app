@@ -60,7 +60,7 @@ const Comparar = (() => {
       });
       if (R) NUTS.forEach((n, k) => {
         if (!D.nuts.includes(n.col)) return; const v = R.nutriente(n.col), ref = refNut(n), t = x => nf(x, casas(x)) + n.un;
-        nut.push({ k: n.col, o: k, rot: n.nome, v: t(v), s: ref > 0 ? `${nf(v / ref * 100)}% do recomendado (${t(ref)})` : "sem recomendação", ruim: estaBaixo(r, n) });
+        nut.push({ k: n.col, o: k, rot: n.nome, v: t(v), s: ref > 0 ? `${nf(v / ref * 100)}% do recomendado (${t(ref)})` : "sem recomendação", ruim: estaBaixo(r, n) && !poucoDado(r, n) });
       });
       return { "Animal": animal, "Bancada e entrega": mane, "Energia, por animal": energ, "Alimentos, por animal no dia (média)": alim, "Nutrientes, na matéria seca": nut };
     });
