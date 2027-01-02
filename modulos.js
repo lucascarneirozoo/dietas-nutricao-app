@@ -4,7 +4,7 @@
 // A conta do dono grava em "Trocas/Dietas/Resumo.json", ao lado da pasta de dados (poeResumo, em nuvem.js). Os outros módulos só leem, e aqui nada é lido de lá. Na tela, é a parte Para os módulos do Painel.
 // Formato: { versao: 1, em, dietas: [{ id, nome, especie, liberada, internado (1: dieta de animal internado), incompleta (1: não deu para calcular o que o tratador oferece),
 //   recintos: [{ z: [o recinto como está no ZIMS, pode ser mais de um ou nenhum], r: como está na dieta, animal: GAN, só na dieta de um animal, n: animais, ponto: onde a cozinha deixa,
-//     refeicoes: [{ nome, tipo ("enriquecimento" ou "condicionamento"), hora da oferta, vasilhas, itens: [{ item, quantidade e unidade (em cada vasilha: "2" e "unidades"), nota ("unidade de 50 g"), forma, dias }] }], tratador: [{ item, quantidade (no recinto, por dia), dias }], obs }],
+//     refeicoes: [{ nome, tipo ("enriquecimento" ou "condicionamento"), hora da oferta, vasilhas, itens: [{ item, quantidade e unidade (em cada vasilha: "2" e "unidades"), nota ("unidade de 50 g"), forma, dias }] }], tratador: [{ item, refeicao, tipo, hora, quantidade (no recinto, naquela refeição), dias }], obs }],
 //   ordem: [os alimentos da cozinha, na ordem da ficha], obs: [as observações, uma por linha, com a proporção dos variados], mudou: [{ em, r, item, antes, agora }], o que mudou para o tratador nos últimos 7 dias }] }
 // O desenho da ficha, igual para todos os módulos, está em ficha-tratador.js.
 // dias: segunda é 0; sem ele, é todo dia. Campo vazio não aparece.
@@ -19,7 +19,9 @@ const Modulos = (() => {
   function monta({ trat, usadas, semConta }) {
     const grupos = new Map(); Atribuir.confere().grupos.forEach(g => g.dietas.forEach(d => { if (!grupos.has(d.id)) grupos.set(d.id, []); grupos.get(d.id).push(g); }));
     const bichos = new Map(Populacao.animais().filter(a => a.i).map(a => [a.i, a])), chave = (id, r) => id + "|" + r, doTrat = new Map(), mudou = new Map();
-    Painel.oferta(trat).forEach(x => { const k = chave(x.id, x.r); doTrat.set(k, [...(doTrat.get(k) || []), ...x.itens.flatMap(i => i.ps.map(p => ({ item: i.nome, quantidade: escrito(Painel.quantoT(i, p.g)), ...emDias(p.ds) })))]); });
+    // Cada refeição à parte: o que a dieta divide em mais de uma alimentação aparece dividido (Lucas, 02/01/2027).
+    const refs = new Map(); trat.forEach(x => refs.has(x.o.nome) ? refs.get(x.o.nome).push(x) : refs.set(x.o.nome, [x]));
+    [...refs].forEach(([refeicao, l]) => Painel.oferta(l).forEach(x => { const o = l.find(y => y.id === x.id).o; const k = chave(x.id, x.r); doTrat.set(k, [...(doTrat.get(k) || []), ...x.itens.flatMap(i => i.ps.map(p => ({ item: i.nome, refeicao, ...(o.tipo && { tipo: o.tipo }), ...(o.oferta && { hora: o.oferta }), quantidade: escrito(Painel.quantoT(i, p.g)), ...emDias(p.ds) })))]); }));
     Painel.mudancasT(usadas).forEach(t => { if (!mudou.has(t.id)) mudou.set(t.id, []); mudou.get(t.id).push({ em: t.em, ...(t.r && { r: t.r }), item: t.nome, ...(t.a && { antes: escrito(t.a) }), ...(t.b && { agora: escrito(t.b) }) }); });
     return usadas.map(({ d, f }) => {
       const recintos = (f.recintos ? Ficha.grupos(f) : [null]).flatMap(g => (g ? g.recs : [{ r: f.recinto || "", n: +f.animais || 1 }]).map(x => {

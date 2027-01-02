@@ -14,20 +14,24 @@ const FichaTratador = (() => {
     const alto = no("div", "ft-quem", no("h3", "", nome, comum && !nome.toLowerCase().startsWith(comum.toLowerCase()) ? no("small", "", comum) : null), d.internado ? no("span", "ft-vet", "VETERINÁRIA") : null,
       no("div", "ft-dados", dado("Recinto", ondeZ), x.animal && x.r !== ondeZ && x.r !== nome ? dado("Nome", x.r) : null, dado("Animais", x.n), dado("Ponto", x.ponto), d.liberada ? dado("Liberada em", new Date(d.liberada).toLocaleDateString("pt-BR")) : null),
       mudou.map(m => no("p", "ft-muda", `Mudou em ${curta(m.em)}: ${m.item}, `, m.antes && m.agora ? [`de ${m.antes} para `, no("b", "", m.agora)] : m.agora ? ["entrou, ", no("b", "", m.agora)] : no("b", "", "não oferecer mais"))));
-    // Uma linha por alimento, uma coluna por refeição do dia, pela hora em que é oferecida.
-    const cols = x.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vai(dia)) })).filter(o => o.itens.length).sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99")), linhas = [];
-    cols.forEach((o, k) => o.itens.forEach(i => { let l = linhas.find(y => y.item === i.item && y.forma === i.forma && y.nota === i.nota && !y.cels[k]); if (!l) linhas.push(l = { item: i.item, forma: i.forma, nota: i.nota, cels: [] }); l.cels[k] = i; }));
-    const ord = n => { const k = (d.ordem || []).indexOf(n); return k < 0 ? 999 : k; }; linhas.sort((a, b) => ord(a.item) - ord(b.item));
-    const trat = (x.tratador || []).filter(vai(dia)), cada = cols.some(o => o.vasilhas > 1), alimento = l => no("td", "ft-al", no("b", "", l.item), " ", no("small", "", [l.forma, l.nota].filter(Boolean).join(", ")));
-    // ks: as refeições desta tabela; comT: com a parte do tratador embaixo.
-    const tabela = (ks, comT) => { const n = Math.max(1, ks.length), c = e => { e.colSpan = n; return e; }, faixa = no("th", "", "Direto pelo tratador", no("small", "", "total do recinto no dia")); faixa.colSpan = n + 1;
+    // Uma linha por alimento, uma coluna por refeição do dia, pela hora em que é oferecida. O que é direto pelo tratador fica embaixo, nas mesmas colunas; a refeição que só tem itens dele também é uma coluna.
+    const cols = x.refeicoes.map(o => ({ ...o, itens: o.itens.filter(vai(dia)), trat: [] })).filter(o => o.itens.length);
+    (x.tratador || []).filter(vai(dia)).forEach(i => { let o = cols.find(o => o.nome === i.refeicao); if (!o) cols.push(o = { nome: i.refeicao, tipo: i.tipo, hora: i.hora, itens: [], trat: [] }); o.trat.push(i); });
+    cols.sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99"));
+    const junta = campo => { const l = []; cols.forEach((o, k) => o[campo].forEach(i => { let y = l.find(y => y.item === i.item && y.forma === i.forma && y.nota === i.nota && !y.cels[k]); if (!y) l.push(y = { item: i.item, forma: i.forma, nota: i.nota, cels: [] }); y.cels[k] = i; })); return l; };
+    const ord = n => { const k = (d.ordem || []).indexOf(n); return k < 0 ? 999 : k; }, linhas = junta("itens").sort((a, b) => ord(a.item) - ord(b.item)), trat = junta("trat"), cada = cols.some(o => o.vasilhas > 1);
+    const alimento = l => no("td", "ft-al", no("b", "", l.item), " ", no("small", "", [l.forma, l.nota].filter(Boolean).join(", ")));
+    // "3 feixes (24 kg)": o que oferecer em destaque, e o peso menor, embaixo.
+    const dele = i => { const k = i.quantidade.indexOf(" ("); return k < 0 ? no("span", "ft-qt", no("b", "", i.quantidade)) : no("span", "ft-qt", no("b", "", i.quantidade.slice(0, k)), " ", no("small", "ft-peso", i.quantidade.slice(k + 1))); };
+    // ks: as refeições desta tabela.
+    const tabela = ks => { const tipo = k => "ft-q ft-" + (cols[k].tipo || "comum"), daqui = l => l.filter(y => ks.some(k => y.cels[k])), coz = daqui(linhas), seu = daqui(trat), faixa = no("th", "", "Direto pelo tratador", no("small", "", "quantidade no recinto")); faixa.colSpan = ks.length + 1;
+      const corpo = (l, cel) => l.map(y => no("tr", "", alimento(y), ks.map(k => no("td", tipo(k), y.cels[k] ? cel(y.cels[k], cols[k]) : null))));
       return no("table", "ft-tab",
-        ks.length ? no("thead", "", no("tr", "", no("th", "ft-al", "Da cozinha", cada ? no("small", "", "quantidade em cada vasilha") : null), ks.map(k => cols[k]).map(o => no("th", "ft-q ft-" + (o.tipo || "comum"), no("b", "", o.hora || "–"), no("span", "", o.nome)))), no("tr", "ft-vas", no("th", "", "Vasilhas"), ks.map(k => no("td", "", String(cols[k].vasilhas))))) : null,
-        ks.length ? no("tbody", "", linhas.filter(l => ks.some(k => l.cels[k])).map(l => no("tr", "", alimento(l), ks.map(k => no("td", "ft-q ft-" + (cols[k].tipo || "comum"), l.cels[k] ? quanto(l.cels[k], cols[k].vasilhas) : null))))) : null,
-        comT && trat.length ? no("tbody", "ft-trat", no("tr", "ft-faixa", faixa), trat.map(i => no("tr", "", no("td", "ft-al", no("b", "", i.item)), c(no("td", "ft-q", quanto({ quantidade: i.quantidade })))))) : null); };
+        no("thead", "", no("tr", "", no("th", "ft-al", coz.length ? ["Da cozinha", cada ? no("small", "", "quantidade em cada vasilha") : null] : "Alimentação"), ks.map(k => no("th", tipo(k), no("b", "", cols[k].hora || "–"), no("span", "", cols[k].nome)))), coz.length ? no("tr", "ft-vas", no("th", "", "Vasilhas"), ks.map(k => no("td", "", String(cols[k].vasilhas || "–")))) : null),
+        coz.length ? no("tbody", "", corpo(coz, (i, o) => quanto(i, o.vasilhas))) : null, seu.length ? no("tbody", "ft-trat", no("tr", "ft-faixa", faixa), corpo(seu, dele)) : null); };
     // No celular, de duas em duas refeições, uma tabela embaixo da outra: nenhuma refeição fica escondida ao lado.
     const ks = cols.map((_, k) => k), partes = ks.filter(k => k % 2 === 0).map(k => ks.slice(k, k + 2));
-    const tab = !cols.length && !trat.length ? no("p", "ft-nada", "Nada a oferecer neste dia.") : cols.length < 3 ? tabela(ks, true) : [no("div", "ft-largo", tabela(ks, true)), no("div", "ft-estreito", partes.map((p, n) => tabela(p, n === partes.length - 1)))];
+    const tab = !cols.length ? no("p", "ft-nada", "Nada a oferecer neste dia.") : cols.length < 3 ? tabela(ks) : [no("div", "ft-largo", tabela(ks)), no("div", "ft-estreito", partes.map(p => tabela(p)))];
     const obs = [...(d.obs || []), ...(x.obs ? [x.obs] : [])];
     return no("article", "ft", alto, d.incompleta ? no("p", "ft-muda", no("b", "", "Falta a parte do tratador: "), "confira com a Nutrição.") : null, tab, obs.length ? no("div", "ft-obs", no("b", "", "Observações"), obs.map(t => no("p", "", t))) : null);
   }
