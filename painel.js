@@ -3,6 +3,7 @@
 //   Visão geral: o setor em números, também para mostrar a quem não é da Nutrição. Bancadas: vasilhas, quilos e pesagens previstas (itens × vasilhas), por bancada e por horário. Entregas: o que cada setor recebe. Volumosos: quanto levar para alguns dias.
 //   Tratador: o que ele oferece direto no recinto, por setor, com a parte de cada animal e o que mudou nos últimos dias.
 //   Carnes e presas (carnes.js): o que retirar do congelador e do Biotério para outro dia. Hortifrúti: a lista de cada pedido. Preços (precos.js): o preço de cada entrega de hortifrúti e capins. Saídas semanais (saidas.js): o que saiu do Estoque no mês, por semana, com o Excel. Alimento: onde ele entra e quanto sai. Conferir: o que falta preencher ou liberar.
+//   Para os módulos (modulos.js): o resumo das dietas que os outros módulos recebem.
 // Vale a ficha que está na bancada, com o desconto dos internados. O que o tratador oferece não está nela: é calculado da dieta como foi liberada (ref, do historico.js).
 // Na pasta de dados, em "Painel.json", para valer em qualquer computador: { versao: 1, entregas: { "2026-12-25": { peso: { item: g }, ok (ficha impressa), nao (não teve entrega), em } }, perda: { item: % }, caixa: { item: kg }, em: { "perda:item": quando mudou }, mistura: { fruta: % }, misturas: { Legumes: { item: % }, Verduras: { item: % } }, data, agenda: { l: [{ desde: "" ou "2026-12-28", dias: [0, 2, 4] }], em }, feira: { l: [{ desde, dias: [0, 3], antes: 1, uso: 1 }], em } }.
 // agenda são os dias de entrega dos volumosos nesta instituição (segunda é 0), cada lista valendo a partir da sua data, para o que já passou continuar com os dias daquela época. feira é o mesmo para o hortifrúti: os dias em que chega, quantos dias antes é o pedido e se o uso começa no dia da entrega (0) ou no seguinte (1). Sem elas, valem os de AGENDA0.
@@ -233,14 +234,14 @@ const Painel = (() => {
   let aba = "geral", dia = 0, total = false, dados = null, pedido = null, busca = "", aberto = null, tem = {}, entrega = 0, noPedido = false, novaAg = null;
   let teste = null, passo = null; // a proporção que está sendo mudada e ainda não foi aplicada; passo: { t: recado }, { conferindo } ou { a: o que muda nas dietas }
   const TITULO = "Painel das dietas em uso";
-  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["saidas", "Saídas semanais", telaSaidas], ["alimento", "Alimento", telaAlimento], ["conferir", "Conferir", telaConferir]];
+  const ABAS = [["geral", "Visão geral", telaGeral], ["bancadas", "Bancadas", telaBancadas], ["entregas", "Entregas", telaEntregas], ["carnes", "Carnes e presas", telaCarnes], ["volumosos", "Volumosos", telaVolumosos], ["tratador", "Tratador", telaTratador], ["feira", "Hortifrúti", telaFeira], ["precos", "Preços", telaPrecos], ["saidas", "Saídas semanais", telaSaidas], ["alimento", "Alimento", telaAlimento], ["modulos", "Para os módulos", () => Modulos.tela()], ["conferir", "Conferir", telaConferir]];
   // No menu do lado, as partes ficam juntas por assunto. A que vier depois entra em um destes grupos.
-  const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Estoque", ["saidas"]], ["Consultar", ["alimento", "conferir"]]];
+  const MENU = [["", ["geral"]], ["Cozinha", ["bancadas", "entregas", "carnes"]], ["Tratador e compras", ["volumosos", "tratador", "feira", "precos"]], ["Estoque", ["saidas"]], ["Consultar", ["alimento", "conferir", "modulos"]]];
   const abas = () => ABAS.filter(x => x[0] !== "precos" || Precos.ve());
   const escolhe = (rot, ops, atual, vai) => el("div", { cls: "pSel", role: "group", "aria-label": rot }, ops.map((t, k) => el("button", { "aria-pressed": String(k === atual), onclick: () => vai(k) }, t)));
   const numero = (v, t) => el("div", {}, el("b", {}, v), t), campo = (rot, v, max, vai) => el("label", {}, rot[0], el("input", { cls: "sel", inputmode: "numeric", value: v, onchange: e => vai(Math.min(max, Math.max(0, Math.round(lerNum(e.target.value))))) }), rot[1]);
   const semana = () => escolhe("Dia da semana", DIAS.map(d => d[0].toUpperCase() + d.slice(1)), dia, k => { dia = k; tela(); });
-  function mostra(qual) { aba = abas().some(x => x[0] === qual) ? qual : abas()[0][0]; Carnes.abre(); Precos.abre(); Saidas.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
+  function mostra(qual) { aba = abas().some(x => x[0] === qual) ? qual : abas()[0][0]; Carnes.abre(); Precos.abre(); Saidas.abre(); Modulos.abre(); noPedido = false; novaAg = null; dia = hoje(); total = false; pedido = null; busca = ""; aberto = null; tem = {}; entrega = 0; conf = {}; dados = reune(); tela(); Nuvem.sincronizar(); } // traz o que outra pessoa preencheu
   function tela() {
     dados ||= reune(); // depois de liberar uma dieta, a conta é refeita
     const d = $("#dlg"), y = d.open ? d.scrollTop : 0, nova = d.dataset.aba !== aba;
@@ -365,10 +366,13 @@ const Painel = (() => {
     return { dias };
   }
   // Para o Levar.json. A conta só é refeita quando muda o dia, uma dieta ou uma configuração. Sem o Banco não há como calcular.
-  let levou = null;
-  function levar() {
+  let levou = null, junto = null;
+  function reunido() {
     if (!DB) return null; const k = JSON.stringify([iso(new Date()), salvas().map(d => [d.id, d.data, d.od?.tag, d.fora]), ...["painelPasta", "config", "medidas", "marcas", "internados"].map(x => guarda.ler(x, 0))]);
-    if (levou?.k !== k) levou = { k, x: { busca: Ajustes.busca(), ...levarDias(reune().trat) } }; return levou.x;
+    if (junto?.k !== k) junto = { k, r: reune() }; return junto.r;
+  }
+  function levar() {
+    const r = reunido(); if (!r) return null; if (levou?.r !== r) levou = { r, x: { busca: Ajustes.busca(), ...levarDias(r.trat) } }; return levou.x;
   }
   const naTela = () => $("#dlg").open && $("#dlg .pCorpo") && aba === "entregas";
   setInterval(() => { if (naTela() && document.visibilityState === "visible") Nuvem.entregas(); }, 3e5);
@@ -424,9 +428,9 @@ const Painel = (() => {
 
   /* O que cada tratador oferece, por animal. A mudança fica em destaque por uma semana, porque ela não passa pela ficha da cozinha e ninguém avisa o tratador (Lucas). */
   const RECENTE = 7, onde = x => !x.r ? "" : /^recinto/i.test(x.r) || x.f.recintos?.some(y => y.onde != null) ? x.r : "Recinto " + x.r;
-  function mudancasT() {
+  function mudancasT(usadas = dados.usadas) {
     const desde = new Date(Date.now() - RECENTE * 864e5).toISOString(), l = [];
-    for (const { d, f } of dados.usadas) {
+    for (const { d, f } of usadas) {
       const m = new Map(); (d?.historico || []).filter(h => h.trat && h.em > desde).forEach(h => h.trat.filter(t => t.a !== t.b).forEach(t => { const k = [t.r || "", t.nome].join("|"), x = m.get(k); m.set(k, { ...t, a: x ? x.a : t.a, em: h.em }); }));
       m.forEach(t => { if (t.a !== t.b) l.push({ ...t, id: d.id, dieta: f.nome, f, s: setorDe(f, f.recintos?.find(x => limpa(x.r || "") === limpa(t.r || "")) || {}) }); });
     }
@@ -615,5 +619,5 @@ const Painel = (() => {
   }));
   // Aberto pela página inicial, antes de a pasta responder: refaz as contas quando ela responde.
   function atualiza() { const d = $("#dlg"); if (d.open && $("#dlg .pCorpo") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { dados = null; tela(); } }
-  return { TITULO, levar, marcou: () => { if (naTela()) tela(); }, volta: () => tela(), atualiza, PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
+  return { TITULO, reunido, quantoT, setorDe, mudancasT, levar, marcou: () => { if (naTela()) tela(); }, volta: () => tela(), atualiza, PED, poeProporcao, abre: mostra, reune, linhas, oferta, porRecinto, mudouOferta, pesoFeixe, emFeixe, emFeno, emSaco, ARQUIVO, conteudo, junta, enviado, pend: () => !!pasta().pend, tag: () => pasta().tag, porBancada, porSetor, resumoDia, contaEspecies, levar, porDia, entregas, poeAgenda, pedidosFeira, alerta, feira, divide, cem, pede, caixas };
 })();

@@ -105,3 +105,4 @@ dialog.painel .pCorpo{display:grid;grid-template-columns:212px minmax(0,1fr);gap
 .prN.duvida,.prN.falta{background:var(--ambar-cl)}.prN.falta div>.sel:first-child{border-color:var(--alerta-t);box-shadow:0 0 0 1px var(--alerta-t)}.prN.fora>span,.prN.fora>b{opacity:.55}.prN.prNC{min-height:0;border-bottom:2px solid var(--oliva)}.prNC small{font-weight:600}.prNC small:nth-child(n+3){text-align:right}
 .prFim{display:flex;flex-wrap:wrap;gap:10px;max-width:900px;margin:0 0 8px}.prFim .prRec{flex:1 1 100%;margin:0}
 @media(max-width:700px){.prN{grid-template-columns:minmax(0,1fr) auto}.prN>span:first-child,.prN>div{grid-column:1/-1}.prN>span+div+span{text-align:left}.prN.prNC{display:none}}
+.mTopo{display:flex;gap:8px;margin-bottom:10px}.mTopo span{flex:1}.mTopo .btn:disabled{opacity:.5}.mFic b{display:block;color:var(--verde);font-size:var(--l3)}.pTela .ft{margin-top:14px}
