@@ -10,7 +10,7 @@ const Nuvem = (() => {
   // O link de compartilhamento da pasta de dados. Sozinho não abre nada: só entra a conta liberada pelo dono no OneDrive.
   const LINK_PASTA = "https://1drv.ms/f/c/BA31E598BB7F2C19/Au8QrPGTYtFHnPrLbqg00Mc?e=v5mXMN", SEM_PASTA = [400, 403, 404];
   // O mesmo para a pasta "Controle Estoque". É o link que o app de Estoque usa.
-  const LINK_ESTOQUE = "https://1drv.ms/f/c/ba31e598bb7f2c19/IgCmqIlPVR-GRI2TUxSASnlIAZE391OoltMtqKeL_3xHAd4?e=kKVPvh";
+  const LINK_ESTOQUE = "https://1drv.ms/f/c/BA31E598BB7F2C19/AqaoiU9VH4ZEjZNTFIBKeUg?e=j25o6e";
   // Endereço registrado no Entra; usado mesmo se o app for aberto por um link um pouco diferente.
   const OFICIAL = "https://lucascarneirozoo.github.io/dietas-nutricao-app/";
   const redirect = location.hostname.endsWith("github.io") ? OFICIAL : location.origin + location.pathname.replace(/index\.html$/, "");
