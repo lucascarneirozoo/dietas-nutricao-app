@@ -653,7 +653,7 @@ const ponte = {
   situacao(id, fora) { trocaNaLista(id, x => [{ ...x, fora }], guarda.exige); if (D.id === id) { D.fora = fora; guarda.por("rascunho", D); pedeDesenho(); } },
   recebida(d) { d = renomeia(d); const l = salvas().filter(x => x.id !== d.id); l.push(d); l.sort((a, b) => (b.data || "").localeCompare(a.data || "")); guarda.exige("lista", l); if (D.id === d.id && !sujo) abre(d); else if (D.id === d.id) toast("Esta dieta foi alterada em outro aparelho."); },
   padroes: Padroes, alimentos: Alimentos, precos: Precos, populacao: Populacao, atribuir: Atribuir,
-  acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
+  acesso: Acesso, marcas: Marcas, ajustes: Ajustes, instituicao: Instituicao, modulos: Modulos, medidas: Medidas, painel: Painel, internados: Internados, perfis: Perfis, especies: Especies, antigos: Historico,
   // Depois de trocar tudo com a pasta: põe nas dietas já liberadas a marca dos volumosos, uma única vez. Diz se alguma precisa ser enviada.
   ajusta() {
     if (!Acesso.aprova()) return;

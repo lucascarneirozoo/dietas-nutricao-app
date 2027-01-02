@@ -198,6 +198,16 @@ const Nuvem = (() => {
     }
     comumVisto = true;
   }
+  // O resumo das dietas liberadas (modulos.js), em "Trocas/Dietas", com as mesmas regras.
+  let resumoVisto = false;
+  async function poeResumo(tok, drive, raiz) {
+    const M = app.modulos, c = M.conteudo(); if (!c || resumoVisto && M.ler().h === c.h) return;
+    let pai = raiz.parentReference.id; for (const nome of [M.PASTA, M.SUB]) pai = ((await filhos(tok, drive, pai)).find(i => i.folder && i.name === nome) || await novaPasta(tok, drive, pai, nome)).id;
+    if (M.ler().h !== c.h || !(await filhos(tok, drive, pai)).some(i => i.file && i.name === M.ARQUIVO)) {
+      const em = new Date().toISOString(); await graph(tok, `/drives/${drive}/items/${pai}:/${encodeURIComponent(M.ARQUIVO)}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: M.arquivo(c.t, em) }); M.enviado(c.h, em);
+    }
+    resumoVisto = true;
+  }
   async function copias() { const tok = await token(), raiz = await raizDe(tok); return (await listaCopias(tok, raiz.parentReference.driveId, raiz)).prontas.map(i => ({ id: i.id, data: i.name })); }
   async function leCopia(id) {
     const tok = await token(), drive = (await raizDe(tok)).parentReference.driveId, i = (await filhos(tok, drive, id)).find(x => x.file && x.name === "Dietas.json");
@@ -393,6 +403,7 @@ const Nuvem = (() => {
       }
       if (!denovo) try { await poeLevar(tok, drive, raiz, dentro, (await pasta(false)).id, lev); entregas(); } catch (e) { console.warn("o que levar", e); } // as dietas já estão salvas: tenta de novo na próxima vez
       if (app.acesso.dono() && !denovo) try { await poeComum(tok, drive, raiz); } catch (e) { console.warn("pasta Comum", e); } // não impede nada aqui: tenta de novo na próxima vez
+      if (app.acesso.dono() && !denovo) try { await poeResumo(tok, drive, raiz); } catch (e) { console.warn("resumo das dietas", e); } // idem
       if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       recusas = recusou ? recusas + 1 : 0;
