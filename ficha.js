@@ -78,6 +78,7 @@ const Ficha = (() => {
   const daFicha = f => f.refeicoes.flatMap(o => o.itens.map(i => ({ nome: i.nome, ant: i.ant, seco: f.secos?.[i.nome] || (SEMENTE.test(limpa(i.nome)) ? 2 : 0) })));
   // As linhas da ficha na ordem dela. As do mesmo alimento continuam juntas.
   const naOrdem = (f, linhas) => { const s = sequencia(daFicha(f), f.ordem), k = new Map(s.map((n, z) => [n, z])); return linhas.sort((a, b) => k.get(a.nome) - k.get(b.nome)); };
+  const ordemDe = f => sequencia(daFicha(f), f.ordem);
   const comOrdem = (f, l, nome) => {
     const secos = {}; l.forEach(x => { const s = SECO[ALIM[x.item.alimento]["Grupo alimentar"]], n = nome(x.item); if (s && f.refeicoes.some(o => o.itens.some(i => i.nome === n))) secos[n] = s; });
     const g = Object.keys(secos).length ? { ...f, secos } : f; if (!D.ordem) return g;
@@ -320,5 +321,5 @@ const Ficha = (() => {
     const tt = f => titulo(f.parte ? { ...f, parte: null } : f).t; // as fichas da mesma dieta ficam juntas
     return l.slice().sort((a, b) => g(a) - g(b) || n(a) - n(b) || c(bl(a), bl(b)) || !h(a) - !h(b) || b.vet - a.vet || c(v(a), v(b)) || c(a.setor, b.setor) || c(a.recinto, b.recinto) || c(tt(a), tt(b)) || c(a.nome, b.nome) || (a.dieta && b.dieta ? c(a.dieta, b.dieta) || a.parte.k - b.parte.k : 0));
   }
-  return { DIAS, VARIADOS, monta, emOrdem, sequencia, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, lugares, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, cabeca, chamada, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
+  return { DIAS, VARIADOS, monta, emOrdem, sequencia, ordemDe, SECO, SEMENTE, vasNo, servidas, porAnimal, igual, versao, onde, lugares, soNomes, setorDe, chave, pesoBase, fator, setores, porSetor, separa, grupos, rotGrupo, vasRegras, vasTexto, porcao, serve, observacoes, doDia, temTrabalho, trabalho, refaz, emenda, pronto, TURNOS, expede, quais, curto, pesa, folha, imprime, ordena, horaDoDia, titulo, cabeca, chamada, data, quanto, partido, presa, conta, fracao, cada, uma, presaUma, NOMEDIA };
 })();
