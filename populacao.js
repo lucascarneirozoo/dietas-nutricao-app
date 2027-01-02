@@ -20,6 +20,8 @@ const Populacao = (() => {
 
   /* ---------- pasta de dados ---------- */
   const conteudo = () => { const { tag, pend, ...x } = ler(); return JSON.stringify({ versao: 1, ...x }); };
+  // A cópia para os outros módulos (pasta Comum, nuvem.js): os animais de agora, sem o peso, que é só da nutrição, e sem a diferença para o envio anterior, que também traz pesos.
+  const paraComum = () => { const c = ler(); return c.data && !c.pend ? JSON.stringify({ versao: 1, em: c.em, arq: c.arq, animais: animais().map(({ kg, em, ...x }) => x), data: c.data }) : ""; };
   // Vale o envio mais novo.
   function junta(la, tag) {
     if (!Array.isArray(la?.animais) || !la.animais.every(x => x && typeof x.g === "string" && typeof x.z === "string" && typeof x.e === "string")) throw new Error("formato");
@@ -154,5 +156,5 @@ const Populacao = (() => {
   // O plantel como a lista que plantel.js lê do arquivo: serve à escolha dos recintos na dieta. A idade é a de hoje.
   const mesesDe = x => { if (!x.n) return x.m ?? null; const [a, m, d] = x.n.split("-"), h = new Date(); return Math.max(0, (h.getFullYear() - a) * 12 + h.getMonth() + 1 - m - (h.getDate() < +d ? 1 : 0)); };
   const comoArquivo = (f = () => true) => animais().filter(f).map(x => ({ especie: x.e, recinto: x.z, meses: mesesDe(x), ...(x.i && { i: x.i }), ...(x.a && { a: x.a }), ...(x.kg && { kg: x.kg }), ...(x.em && { em: x.em }), ...(x.c && { grupo: true }) }));
-  return { ARQUIVO, tem, lista: comoArquivo, meses: mesesDe, dia: () => ler().arq || "", animais, conta, comum, nomeE, leComuns, resumo, aviso, velho, tela, compara, volta, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, tem, lista: comoArquivo, meses: mesesDe, dia: () => ler().arq || "", animais, conta, comum, nomeE, leComuns, resumo, aviso, velho, tela, compara, volta, conteudo, paraComum, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

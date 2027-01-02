@@ -25,6 +25,7 @@ const Instituicao = (() => {
   const campos = c => ({ nome: c.nome, logo: c.logo }), limite = 60;
   const valida = l => l === undefined || l === "" || typeof l === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l);
   const conteudo = () => JSON.stringify({ versao: 1, ...campos(ler()), data: ler().data });
+  const paraComum = () => ler().data && !ler().pend ? conteudo() : ""; // a cópia para os outros módulos (nuvem.js)
   // Vale o que foi alterado por último. O campo que nunca foi preenchido neste aparelho vem sempre da pasta, para não apagar o de lá.
   function junta(la, tag) {
     if (!la || !valida(la.logo) || la.nome !== undefined && typeof la.nome !== "string") throw new Error("formato");
@@ -73,5 +74,5 @@ const Instituicao = (() => {
     return cx;
   }
   aplica(); addEventListener("storage", aplica); // a página inicial fica aberta enquanto a logo muda em outra aba
-  return { ARQUIVO, img, cabeca, assina, naTela, convida, quadro, resumo, conteudo, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
+  return { ARQUIVO, img, cabeca, assina, naTela, convida, quadro, resumo, conteudo, paraComum, junta, enviado, pend: () => !!ler().pend, tag: () => ler().tag };
 })();

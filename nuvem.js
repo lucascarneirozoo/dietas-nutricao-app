@@ -6,7 +6,7 @@
 const Nuvem = (() => {
   if (typeof Lado !== "undefined" && Lado) return Lado.nuvem; // metade de Comparar dietas: quem fala com o OneDrive é a página de fora
   const CLIENT_ID = "08079724-bb68-4a8b-8cf7-5fa77964af9a", ESCOPOS = ["Files.ReadWrite.All"], GRAPH = "https://graph.microsoft.com/v1.0";
-  const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12;
+  const PASTA = "Nutri SP/Sistema formulação SP", PASTA_ESTOQUE = "Nutri SP/Controle Estoque", SUBPASTA = "Dietas", SUBFORA = "Dietas descontinuadas", ARQ_MARCAS = "Marcas.json", PASTA_COPIAS = "Cópia de segurança das dietas", COPIAS = 12, PASTA_COMUM = "Comum";
   // O link de compartilhamento da pasta de dados. Sozinho não abre nada: só entra a conta liberada pelo dono no OneDrive.
   const LINK_PASTA = "https://1drv.ms/f/c/BA31E598BB7F2C19/Au8QrPGTYtFHnPrLbqg00Mc?e=v5mXMN", SEM_PASTA = [400, 403, 404];
   // O mesmo para a pasta "Controle Estoque". É o link que o app de Estoque usa.
@@ -184,6 +184,19 @@ const Nuvem = (() => {
   async function perfisNoEstoque(tok) {
     const p = await graph(tok, `/me/drive/root:/${cam(PASTA_ESTOQUE)}`), corpo = app.acesso.paraEstoque();
     await graph(tok, `/drives/${p.parentReference.driveId}/items/${p.id}:/${encodeURIComponent(app.acesso.ARQ_ESTOQUE)}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: corpo }); app.acesso.estoqueEnviado(corpo);
+  }
+  /* ---------- pasta Comum: o que os outros módulos leem ---------- */
+  // Uma cópia do plantel, sem o peso, e da instituição, ao lado da pasta de dados. Só a conta do dono grava. Os outros módulos só leem, e aqui nada é lido de lá.
+  // Cada aparelho guarda a hora do que já mandou e, uma vez por abertura, confere se os arquivos continuam na pasta.
+  let comumVisto = false;
+  async function poeComum(tok, drive, raiz) {
+    const feito = guarda.ler("comum", {}), l = [app.populacao, app.instituicao].map(m => [m.ARQUIVO, m.paraComum()]).filter(([, t]) => t).map(([nome, t]) => [nome, t, JSON.parse(t).data]);
+    if (!l.length || comumVisto && l.every(([nome, , data]) => feito[nome] === data)) return;
+    const pai = raiz.parentReference.id, p = (await filhos(tok, drive, pai)).find(i => i.folder && i.name === PASTA_COMUM) || await novaPasta(tok, drive, pai, PASTA_COMUM), la = await filhos(tok, drive, p.id);
+    for (const [nome, t, data] of l) if (feito[nome] !== data || !la.some(i => i.file && i.name === nome)) {
+      await graph(tok, `/drives/${drive}/items/${p.id}:/${encodeURIComponent(nome)}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: t }); feito[nome] = data; guarda.por("comum", feito);
+    }
+    comumVisto = true;
   }
   async function copias() { const tok = await token(), raiz = await raizDe(tok); return (await listaCopias(tok, raiz.parentReference.driveId, raiz)).prontas.map(i => ({ id: i.id, data: i.name })); }
   async function leCopia(id) {
@@ -379,6 +392,7 @@ const Nuvem = (() => {
         if (i && i.cTag !== alvo.tag()) try { alvo.recebe(await (await baixa(tok, drive, i)).json(), i.cTag); } catch (e) { console.warn(nome + " ignorado", e); }
       }
       if (!denovo) try { await poeLevar(tok, drive, raiz, dentro, (await pasta(false)).id, lev); entregas(); } catch (e) { console.warn("o que levar", e); } // as dietas já estão salvas: tenta de novo na próxima vez
+      if (app.acesso.dono() && !denovo) try { await poeComum(tok, drive, raiz); } catch (e) { console.warn("pasta Comum", e); } // não impede nada aqui: tenta de novo na próxima vez
       if (app.acesso.dono() && !denovo && !app.lista().some(x => x.pend)) try { const fez = await copia(tok, drive, raiz); if (pedida) { pedida(!!fez); pedida = null; } }
         catch (e) { console.warn("cópia", e); if (pedida) { pedida(false); pedida = null; } else app.aviso("Não consegui fazer a cópia de segurança. O app tenta de novo mais tarde."); }
       recusas = recusou ? recusas + 1 : 0;
